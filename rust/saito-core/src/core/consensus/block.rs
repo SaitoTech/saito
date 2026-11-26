@@ -1789,9 +1789,28 @@ impl Block {
                                     i += 1;
                                 }
 
+				//
+				// remove any tuples that cannot be rebroadcast even in theory
+				//
+				// * no saito deposit
+				// * no other tuples by same owner with deposit and same nft id
+				//
+				nft_tuples.retain(|tuple| {
+				    if tuple.1.amount > 0 {
+				        return true;
+				    }
+
+				    nft_tuples.iter().any(|other| {
+				        other.1.public_key == tuple.1.public_key
+				        && other.2.public_key == tuple.2.public_key
+        				&& other.1.amount > 0
+    				    })
+				});
+
+
 
                                 //
-                                // Generate a single ATR rebroadcast transaction for all NFT tuples
+                                // generate a single ATR rebroadcast transaction for all NFT tuples
                                 // so they move together as one UTXO in the network.
                                 //
                                 if !nft_tuples.is_empty() {
