@@ -126,6 +126,11 @@ class StoreHeader extends SaitoHeader {
         if (!key) {
           return;
         }
+        const onAdmin = !!document.querySelector('.store.admin-store');
+        if (onAdmin) {
+          this.mod.main?.openStorefront?.(key, { admin: false, asPublic: true });
+          return;
+        }
         this.mod.main?.openStorefront?.(key, { admin: true });
       });
     }
@@ -153,15 +158,25 @@ class StoreHeader extends SaitoHeader {
     if (!banner && !footer) {
       return;
     }
-    const onAdmin = !!document.querySelector(
-      '.saito-container .store.admin-store, .saito-container .store.store-moderate'
-    );
+    const onModerate = !!document.querySelector('.saito-container .store.store-moderate');
+    const onAdmin = !!document.querySelector('.saito-container .store.admin-store');
     const hasStore = Boolean(String(this.mod?.returnProfileStoreUrl?.() || '').trim());
+    const dismissed = !!this.ownBannerDismissed;
+    const showVisit = onAdmin && !onModerate && hasStore && !dismissed;
+    const showManage = !onAdmin && !onModerate && hasStore && !dismissed;
     if (banner) {
-      banner.hidden = onAdmin || !hasStore || !!this.ownBannerDismissed;
+      banner.hidden = !(showVisit || showManage);
+      const manage = banner.querySelector('[data-banner-copy="manage"]');
+      const visit = banner.querySelector('[data-banner-copy="visit"]');
+      if (manage) {
+        manage.hidden = !showManage;
+      }
+      if (visit) {
+        visit.hidden = !showVisit;
+      }
     }
     if (footer) {
-      footer.hidden = onAdmin || hasStore;
+      footer.hidden = onAdmin || onModerate || hasStore;
     }
   }
 

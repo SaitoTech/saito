@@ -419,16 +419,34 @@ class Main {
   }
 
   /**
-   * Same entry as List Item / Create when this key has no store yet.
+   * Open preparation on the administration page. Closing the completion
+   * overlay leaves the user there, not on the public storefront.
    */
   openStoreCreation(defaults = {}) {
     if (!this.prepare_store || this.prepare_store.overlay?.visible) {
       return;
     }
+    const key = String(this.mod.publicKey || '').trim();
     this.prepare_store.onDismiss = () => {
-      this.creation_dismissed_for = String(this.mod.publicKey || '').trim();
+      this.creation_dismissed_for = key;
     };
-    this.prepare_store.render(defaults || {});
+
+    const present = () => {
+      this.prepare_store.render(defaults || {});
+    };
+    const onAdmin = !!document.querySelector('.store.admin-store');
+    if (!onAdmin && key) {
+      this.menu.dashboardView = 'store-admin';
+      this.setComposition('admin');
+      this.setAdminUrl(key);
+      void this.manager.showStorefront(key, {
+        viewMode: 'admin',
+        adminSection: 'home',
+        category: '',
+        featured: false
+      });
+    }
+    present();
   }
 
   maybeOfferStoreCreation(key = '') {

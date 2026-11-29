@@ -2,7 +2,10 @@ module.exports = () => {
   return `
     <div class="store">
       <div class="store-invitation store-own-banner" data-own-store hidden>
-        <button type="button" class="store-own-banner-link" data-manage-store>click here to manage your store</button>
+        <button type="button" class="store-own-banner-link" data-manage-store>
+          <span data-banner-copy="manage">click here to manage your store</span>
+          <span data-banner-copy="visit" hidden>Your Store · Visit your storefront →</span>
+        </button>
         <button type="button" class="store-own-banner-close" data-dismiss-banner aria-label="Dismiss store banner">×</button>
       </div>
       <nav class="store-catalog-nav" aria-label="Store"></nav>

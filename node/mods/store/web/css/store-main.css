@@ -22,9 +22,16 @@
 
 .store.admin-store > .store-page-footer,
 .store.store-moderate > .store-page-footer,
-.store.admin-store > .store-own-banner,
 .store.store-moderate > .store-own-banner {
   display: none;
+}
+
+.store.admin-store > .store-own-banner {
+  grid-column: 1 / -1;
+  width: calc(100% + 2 * var(--saito-space-lg));
+  margin-top: -0.75rem;
+  margin-left: calc(-1 * var(--saito-space-lg));
+  margin-right: calc(-1 * var(--saito-space-lg));
 }
 
 /* The invitation is one full-width bar. It lives outside the content gutter
@@ -152,12 +159,12 @@ body.store-body:has(.store > .store-own-banner:not([hidden])) #saito-header.stor
   font-size: 2.15rem;
   font-weight: 400;
   letter-spacing: 0.01em;
-  line-height: 1.3;
+  line-height: 1;
   text-decoration-line: underline;
   text-decoration-style: dashed;
   text-decoration-thickness: 1.5px;
   text-decoration-color: color-mix(in srgb, var(--saito-muted-foreground) 85%, var(--saito-primary));
-  text-underline-offset: 0.28em;
+  text-underline-offset: 0.16em;
   cursor: pointer;
 }
 
@@ -1320,6 +1327,15 @@ body.store-body:has(.store > .store-own-banner:not([hidden])) #saito-header.stor
     padding-left: max(var(--saito-space-md), env(safe-area-inset-left, 0px));
     padding-right: max(var(--saito-space-md), env(safe-area-inset-right, 0px));
     padding-bottom: calc(var(--saito-space-xl) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .store.admin-store > .store-own-banner {
+    width: calc(
+      100% + max(var(--saito-space-md), env(safe-area-inset-left, 0px)) +
+        max(var(--saito-space-md), env(safe-area-inset-right, 0px))
+    );
+    margin-left: calc(-1 * max(var(--saito-space-md), env(safe-area-inset-left, 0px)));
+    margin-right: calc(-1 * max(var(--saito-space-md), env(safe-area-inset-right, 0px)));
   }
 
   .store {

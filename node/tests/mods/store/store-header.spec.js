@@ -290,7 +290,10 @@ describe('StoreHeader', () => {
       'beforeend',
       `<div class="saito-container"><div class="store">
         <div class="store-invitation store-own-banner" hidden>
-          <button type="button" data-manage-store>click here to manage your store</button>
+          <button type="button" data-manage-store>
+            <span data-banner-copy="manage">click here to manage your store</span>
+            <span data-banner-copy="visit" hidden>Your Store · Visit your storefront →</span>
+          </button>
           <button type="button" data-dismiss-banner aria-label="Dismiss store banner">×</button>
         </div>
         <footer class="store-invitation store-page-footer" hidden>
@@ -329,8 +332,15 @@ describe('StoreHeader', () => {
 
     document.querySelector('.store').classList.add('admin-store');
     header.syncOwnStoreBanner();
-    expect(banner.hidden).toBe(true);
+    expect(banner.hidden).toBe(false);
     expect(footer.hidden).toBe(true);
+    expect(banner.querySelector('[data-banner-copy="visit"]').hidden).toBe(false);
+    expect(banner.querySelector('[data-banner-copy="manage"]').hidden).toBe(true);
+    banner.click();
+    expect(header.mod.main.openStorefront).toHaveBeenCalledWith(OWN, {
+      admin: false,
+      asPublic: true
+    });
     document.querySelector('.store').classList.remove('admin-store');
 
     header.mod.returnProfileStoreUrl = () => '';

@@ -86,6 +86,21 @@ describe('own storefront initialization', () => {
     expect(main.prepare_store.render).toHaveBeenCalledTimes(2);
   });
 
+  test('creating a store opens administration before the overlay', async () => {
+    const main = buildMain();
+    main.openStoreCreation();
+    expect(main.setComposition).toHaveBeenCalledWith('admin');
+    expect(main.manager.showStorefront).toHaveBeenCalledWith(
+      OWN,
+      expect.objectContaining({ viewMode: 'admin', adminSection: 'home' })
+    );
+    expect(main.setAdminUrl).toHaveBeenCalledWith(OWN);
+    expect(main.prepare_store.render).toHaveBeenCalledTimes(1);
+
+    main.prepare_store.onDismiss();
+    expect(main.prepare_store.render).toHaveBeenCalledTimes(1);
+  });
+
   test('another person\'s storefront never starts creation', async () => {
     const main = buildMain();
     await main.openStorefront(OTHER, { admin: false });

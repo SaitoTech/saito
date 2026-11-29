@@ -247,10 +247,7 @@ class PrepareStoreOverlay {
 
     this.wizard_key = key;
     ready.innerHTML = PrepareStoreTemplate.ready({
-      state: this.wizard_state,
-      actions,
-      store_url,
-      awaiting_mint: !!this.awaiting_mint_tx
+      store_url
     });
     this.attachReadyEvents();
   }
