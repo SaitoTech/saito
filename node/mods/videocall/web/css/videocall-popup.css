@@ -48,8 +48,13 @@
   color: var(--stun-noir-danger-text);
 }
 
-.videocall-popup .record-control.recording {
+.videocall-popup .record-control.recording,
+.videocall-popup .swarmcast-control.recording {
   background: var(--saito-destructive);
+  color: var(--saito-primary-foreground);
+}
+
+.videocall-popup .swarmcast-control.recording i {
   color: var(--saito-primary-foreground);
 }
 

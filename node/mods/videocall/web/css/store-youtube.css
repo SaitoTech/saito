@@ -1,0 +1,78 @@
+.swarmcast-setup .videocall-youtube-link {
+  margin-right: auto;
+  align-self: center;
+}
+
+.saito-overlay:has(.videocall-youtube) {
+  width: min(720px, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+}
+
+.videocall-youtube.saito-overlay-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+  box-sizing: border-box;
+  width: min(720px, calc(100vw - 2rem));
+  min-width: min(640px, calc(100vw - 2rem));
+  min-height: 22rem;
+  padding: 1.6rem 1.7rem 1.4rem;
+}
+
+.videocall-youtube-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.videocall-youtube-field span {
+  font-size: 1.6rem;
+  line-height: 1.2;
+  color: var(--saito-muted-foreground);
+}
+
+.videocall-youtube-field input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.videocall-youtube-status {
+  margin: 0;
+  font-size: var(--font-size-tiny);
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--saito-muted-foreground);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.videocall-youtube-status[data-youtube-state='error'] {
+  color: var(--saito-status-danger, var(--saito-foreground));
+}
+
+.videocall-youtube-actions {
+  justify-content: flex-end;
+  margin-top: auto;
+}
+
+.videocall-youtube-actions button {
+  min-width: 11rem;
+}
+
+.videocall-youtube-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .saito-overlay:has(.videocall-youtube),
+  .videocall-youtube.saito-overlay-form {
+    width: calc(100vw - 1.5rem);
+    min-width: 0;
+  }
+
+  .videocall-youtube.saito-overlay-form {
+    min-height: 0;
+    padding: 1.2rem 1rem 1rem;
+  }
+}

@@ -74,6 +74,10 @@ class CallLaunch {
     //
 
     this.attachEvents(this.app, this.mod);
+    const embedded = document.getElementById('embedded_call_switch');
+    embedded?.addEventListener('change', () => {
+      this.mod.savePresentation?.(embedded.checked ? 'embedded' : 'standalone');
+    });
   }
 
   attachEvents(app, mod) {
@@ -176,6 +180,7 @@ class CallLaunch {
     if (input) {
       return input.checked ? 'embedded' : 'standalone';
     }
+    if (typeof this.mod.savedPresentation === 'function') return this.mod.savedPresentation();
     return this.mod.browser_active ? 'standalone' : 'embedded';
   }
 

@@ -44,6 +44,20 @@ describe('landing screen presentation', () => {
     expect(created.callPresentation({ presentation: 'standalone' })).toBe('standalone');
   });
 
+  test('a saved presentation choice survives a new landing screen', () => {
+    const remember = { browser_active: 0, savedPresentation: () => 'standalone' };
+    const html = splash({}, remember, []);
+    expect(html).not.toContain('id="embedded_call_switch" checked');
+
+    const previous = global.document;
+    global.document = { getElementById: () => null };
+    try {
+      expect(CallLaunch.prototype.presentationChoice.call({ mod: remember })).toBe('standalone');
+    } finally {
+      global.document = previous;
+    }
+  });
+
   test('changing the choice does not replace an interface that is already open', () => {
     const created = Object.create(Videocall.prototype);
     const existing = { name: 'open-call' };

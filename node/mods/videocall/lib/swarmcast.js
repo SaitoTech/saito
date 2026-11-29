@@ -1748,10 +1748,13 @@ class Swarmcasts {
   if (!control) return;
   const label = control.querySelector('label');
   const icon = control.querySelector('i');
-  control.classList.toggle('recording', active);
-  icon?.classList.toggle('recording', active);
-  control.title = active ? 'Stop Swarmcast' : 'Swarmcast';
-  if (label) label.innerText = active ? 'Stop' : 'Swarmcast';
+  const youtubeState = mod.youtube?.state;
+  const youtubeLive = youtubeState === 'starting' || youtubeState === 'broadcasting' || youtubeState === 'stopping';
+  const on = !!active || youtubeLive;
+  control.classList.toggle('recording', on);
+  icon?.classList.toggle('recording', on);
+  control.title = mod.swarmcast ? (on ? 'Stop Swarmcast' : 'Swarmcast') : (youtubeLive ? 'YouTube' : 'Swarmcast');
+  if (label) label.innerText = on ? 'Stop' : 'Swarmcast';
   }
 
   watchBroadcastNegotiation(peerId, pc) {
