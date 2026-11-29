@@ -248,7 +248,7 @@ class ModerateView {
     if (!total) {
       host.innerHTML = `
         <div class="storefront-empty">
-          <div class="empty">
+          <div class="empty store-empty-state">
             <h2>Nothing to moderate</h2>
             <p>There are no listings waiting for review.</p>
           </div>

@@ -110,7 +110,7 @@ module.exports = ({ loading = true, denied = false } = {}) => {
   if (denied) {
     return `
     <section class="catalog storefront-catalog moderation-page" data-moderation-root>
-      <div class="empty" role="status">
+      <div class="empty store-empty-state" role="status">
         <h2>Not available</h2>
         <p>You are not authorized to moderate Store listings.</p>
       </div>

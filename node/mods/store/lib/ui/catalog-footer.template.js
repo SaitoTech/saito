@@ -25,7 +25,7 @@ module.exports = ({ pagination = null, empty = false, categoryLabel = '', showAl
     if (empty) {
       const where = categoryLabel ? ` in ${escapeHtml(categoryLabel)}` : '';
       return `
-      <div class="catalog-empty empty">
+      <div class="catalog-empty empty store-empty-state">
         <h2>Nothing here yet...</h2>
         <p>There isn't anything for sale${where} right now.</p>
       </div>

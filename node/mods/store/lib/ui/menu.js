@@ -19,6 +19,7 @@ class Menu {
     this.has_store = false;
     this.store_check_done = false;
     this._checking_store = false;
+    this.checked_key = '';
 
     this.app.connection.on('store-listing-lifecycle', (entry) => {
       if (entry?.phase === 'complete' && !this.has_store) {
@@ -95,16 +96,23 @@ class Menu {
    * or at least one listing). Reuses returnProfileStoreUrl + loadListingsPage.
    */
   async refreshHasStore() {
-    if (this.has_store || this._checking_store || this.store_check_done) {
-      return;
+    const key = String(this.mod.publicKey || '').trim();
+    if (this.checked_key !== key) {
+      this.has_store = false;
+      this.store_check_done = false;
+      this._checking_store = false;
+      this.checked_key = key;
     }
-    if (!this.mod.publicKey) {
+    if (!key) {
       this.store_check_done = true;
+      this.mod.header?.syncOwnStoreBanner?.();
       return;
     }
     if (this.mod.returnProfileStoreUrl?.()) {
       this.has_store = true;
+      this.store_check_done = true;
       this.renderBrowseIfVisible();
+      this.mod.header?.syncOwnStoreBanner?.();
       return;
     }
 
@@ -115,11 +123,19 @@ class Menu {
       storefront.activeSummaries?.length > 0
     ) {
       this.has_store = true;
+      this.store_check_done = true;
       this.renderBrowseIfVisible();
+      this.mod.header?.syncOwnStoreBanner?.();
+      return;
+    }
+
+    if (this._checking_store || this.store_check_done) {
+      this.mod.header?.syncOwnStoreBanner?.();
       return;
     }
 
     if (!this.mod.store_public_key) {
+      this.mod.header?.syncOwnStoreBanner?.();
       return;
     }
 
@@ -142,6 +158,7 @@ class Menu {
       // Peer not ready — retry on store-render-listings.
     } finally {
       this._checking_store = false;
+      this.mod.header?.syncOwnStoreBanner?.();
     }
   }
 

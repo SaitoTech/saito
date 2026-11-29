@@ -285,7 +285,8 @@ class StorefrontView {
           this.mod.main?.openStorefront?.(this.publicKey, {
             category: next.category_id,
             featured: false,
-            admin: false
+            admin: false,
+            asPublic: this.viewMode === 'public' && this.isOwnStorefront()
           });
           return;
         }
@@ -446,32 +447,16 @@ class StorefrontView {
   }
 
   renderVisitorEmpty(teasersEl) {
-    const path = this.mod.returnStorefrontPath?.('') || `/${this.mod.returnSlug?.() || 'store'}`;
-    const safePath = String(path)
-      .replace(/&/g, '&amp;')
-      .replace(/"/g, '&quot;')
-      .replace(/</g, '&lt;');
     teasersEl.innerHTML = '';
     const host = document.createElement('div');
     host.className = 'storefront-empty storefront-visitor-empty';
     host.innerHTML = `
-      <div class="empty">
-        <h2>Nothing to see here yet...</h2>
-        <p>If you're looking for something to buy, why not visit the <a href="${safePath}">Saito Store</a>?</p>
+      <div class="empty store-empty-state">
+        <h2>Your store is waiting for its first listing</h2>
+        <p>Create a listing to make your first item available in the Saito Store.</p>
       </div>
     `;
     teasersEl.appendChild(host);
-    host.querySelector('a')?.addEventListener('click', (event) => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
-        return;
-      }
-      event.preventDefault();
-      if (typeof navigateWindow === 'function') {
-        navigateWindow(path);
-        return;
-      }
-      window.location.assign(path);
-    });
   }
 
   renderAdminTable() {

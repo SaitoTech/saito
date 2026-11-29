@@ -64,6 +64,9 @@ class Main {
     this.product_overlay = null;
     this.listing_overlay = null;
     this.purchase_flow = null;
+    this.creation_for_key = '';
+    this.creation_offered_for = '';
+    this.creation_dismissed_for = '';
 
     this.app.connection.on('store-render-listings', () => {
       this.manager.reloadBrowsePage();
@@ -100,6 +103,7 @@ class Main {
     if (store) {
       store.classList.toggle('user-store', next === 'user-store');
       store.classList.toggle('admin-store', next === 'admin');
+      store.classList.remove('store-moderate');
     }
 
     const sellerKey = next === 'marketplace' ? '' : String(publicKey || '').trim();
@@ -109,11 +113,13 @@ class Main {
       this.menu.setMode('dashboard', {
         dashboardView: this.menu.dashboardView || 'store-admin'
       });
+      this.mod.header?.syncOwnStoreBanner?.();
       return;
     }
 
     this.menu.mode = 'browse';
     this.mod.header?.paintCatalog?.();
+    this.mod.header?.syncOwnStoreBanner?.();
   }
 
   onPathChange() {
@@ -197,6 +203,7 @@ class Main {
     if (this.mod.header) {
       this.mod.header.searchBox = this.searchBox;
       this.mod.header.attachCatalog(`${this.container} .store > .store-catalog-nav`);
+      this.mod.header.attachPublicChrome();
     }
     if (this.menu.mode === 'dashboard') {
       this.menu.render();
@@ -212,7 +219,7 @@ class Main {
     }
 
     if (view === 'view-store') {
-      this.openStorefront(this.mod.publicKey, { admin: false });
+      this.openStorefront(this.mod.publicKey, { admin: false, asPublic: true });
       return;
     }
 
@@ -271,9 +278,12 @@ class Main {
   }
 
   /**
-   * Open a creator storefront or seller admin page.
-   * Public /store/<pk> always shows the public storefront (even for the owner).
-   * Admin /store/<pk>/admin requires the logged-in wallet to match <pk>.
+   * Open a creator storefront or the owner's administration page.
+   * Another seller's /store/<pk> is their public storefront.
+   * The logged-in owner's own key is the administration interface, including
+   * /store/<pk> and /store/<pk>/admin. A store that has never been created
+   * still opens that admin page, then the existing creation overlay.
+   * View Store is the one owner path that previews the public storefront.
    */
   async openStorefront(
     publicKey = '',
@@ -282,6 +292,7 @@ class Main {
       celebrate = false,
       dashboardView = 'store-admin',
       admin = false,
+      asPublic = false,
       category = '',
       featured
     } = {}
@@ -292,8 +303,25 @@ class Main {
     }
 
     const isOwn = !!this.mod.publicKey && key === this.mod.publicKey;
+    let destinationAdmin = !!admin;
+    let offerCreation = false;
 
-    if (admin) {
+    if (isOwn && this.creation_for_key !== key) {
+      this.creation_for_key = key;
+      this.creation_offered_for = '';
+      this.creation_dismissed_for = '';
+    }
+
+    if (isOwn) {
+      const exists = await this.ownStoreRecordExists();
+      const publicPreview = !!asPublic && exists !== false;
+      if (!publicPreview) {
+        destinationAdmin = true;
+        offerCreation = exists === false;
+      }
+    }
+
+    if (destinationAdmin) {
       if (isOwn) {
         const view = celebrate
           ? 'store-admin'
@@ -316,8 +344,11 @@ class Main {
         await this.manager.showStorefront(key, { viewMode: 'admin-denied', category });
       }
 
-      if (updateUrl) {
+      if (updateUrl || offerCreation) {
         this.setAdminUrl(key);
+      }
+      if (offerCreation) {
+        this.maybeOfferStoreCreation(key);
       }
       return;
     }
@@ -334,6 +365,85 @@ class Main {
     if (updateUrl) {
       this.setStorefrontUrl(key, showFeatured ? '' : category);
     }
+  }
+
+  /**
+   * The store record is the profile store URL published by creation, or any
+   * listing already saved for this key. An initialized store with no listings
+   * still counts. Unknown checks do not count as absence.
+   */
+  async ownStoreRecordExists() {
+    const key = String(this.mod.publicKey || '').trim();
+    if (!key) {
+      return null;
+    }
+    if (String(this.mod.returnProfileStoreUrl?.() || '').trim()) {
+      return true;
+    }
+    const menu = this.menu;
+    if (menu?.has_store && (!menu.checked_key || menu.checked_key === key)) {
+      return true;
+    }
+    const storefront = this.manager?.storefront;
+    if (
+      storefront?.inventoryLoaded &&
+      storefront.publicKey === key &&
+      (storefront.activeSummaries?.length || 0) > 0
+    ) {
+      return true;
+    }
+    if (menu?.store_check_done && menu.checked_key === key && !menu.has_store) {
+      return false;
+    }
+    if (!this.mod.store_public_key) {
+      return null;
+    }
+
+    try {
+      const { loadListingsPage } = require('./browse-listings');
+      const result = await loadListingsPage(this.app, this.mod, {
+        public_key: key,
+        category: '',
+        offset: 0,
+        page_size: 1
+      });
+      if (String(this.mod.returnProfileStoreUrl?.() || '').trim()) {
+        return true;
+      }
+      const total = Number(result?.pagination?.total ?? result?.listings?.length ?? 0);
+      return total > 0;
+    } catch (err) {
+      console.warn('Store: existence check failed', err?.message || err);
+      return null;
+    }
+  }
+
+  /**
+   * Same entry as List Item / Create when this key has no store yet.
+   */
+  openStoreCreation(defaults = {}) {
+    if (!this.prepare_store || this.prepare_store.overlay?.visible) {
+      return;
+    }
+    this.prepare_store.onDismiss = () => {
+      this.creation_dismissed_for = String(this.mod.publicKey || '').trim();
+    };
+    this.prepare_store.render(defaults || {});
+  }
+
+  maybeOfferStoreCreation(key = '') {
+    const own = String(key || '').trim();
+    if (!own || own !== String(this.mod.publicKey || '').trim()) {
+      return;
+    }
+    if (this.creation_dismissed_for === own || this.creation_offered_for === own) {
+      return;
+    }
+    if (this.prepare_store?.overlay?.visible) {
+      return;
+    }
+    this.creation_offered_for = own;
+    this.openStoreCreation();
   }
 
   openSales() {
@@ -390,6 +500,7 @@ class Main {
 
   openModerate({ updateUrl = true } = {}) {
     this.setComposition('marketplace');
+    this.storeRoot()?.classList.add('store-moderate');
     this.menu.setActive('moderation');
     void this.manager.showModerate();
     if (updateUrl) {
@@ -452,7 +563,7 @@ class Main {
     }
 
     if (this.prepare_store && !this.hasOwnStore()) {
-      this.prepare_store.render(next);
+      this.openStoreCreation(next);
       return;
     }
 

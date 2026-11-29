@@ -285,6 +285,62 @@ describe('StoreHeader', () => {
     );
   });
 
+  test('own-store banner and creation footer are mutually exclusive', () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `<div class="saito-container"><div class="store">
+        <div class="store-invitation store-own-banner" hidden>
+          <button type="button" data-manage-store>click here to manage your store</button>
+          <button type="button" data-dismiss-banner aria-label="Dismiss store banner">×</button>
+        </div>
+        <footer class="store-invitation store-page-footer" hidden>
+          <button type="button" data-create-store>create your own</button>
+        </footer>
+      </div></div>`
+    );
+    header.mod.returnProfileStoreUrl = () => '';
+    header.mod.main.menu.has_store = true;
+    header.mod.main.menu.store_check_done = false;
+    header.setStorefront(SELLER);
+    header.attachPublicChrome();
+    const banner = document.querySelector('.store-own-banner');
+    const footer = document.querySelector('.store-page-footer');
+    expect(banner.hidden).toBe(true);
+    expect(footer.hidden).toBe(false);
+
+    header.mod.returnProfileStoreUrl = () => `https://saito.example/store/${OWN}`;
+    header.syncOwnStoreBanner();
+    expect(banner.hidden).toBe(false);
+    expect(footer.hidden).toBe(true);
+
+    document.querySelector('[data-dismiss-banner]').click();
+    expect(banner.hidden).toBe(true);
+    expect(footer.hidden).toBe(true);
+    expect(header.mod.main.openStorefront).not.toHaveBeenCalled();
+    header.syncOwnStoreBanner();
+    expect(banner.hidden).toBe(true);
+
+    header.ownBannerDismissed = false;
+    header.syncOwnStoreBanner();
+    expect(banner.hidden).toBe(false);
+    banner.click();
+    expect(header.mod.main.openStorefront).toHaveBeenCalledWith(OWN, { admin: true });
+    expect(header.mod.main.openStorefront).not.toHaveBeenCalledWith(SELLER, expect.anything());
+
+    document.querySelector('.store').classList.add('admin-store');
+    header.syncOwnStoreBanner();
+    expect(banner.hidden).toBe(true);
+    expect(footer.hidden).toBe(true);
+    document.querySelector('.store').classList.remove('admin-store');
+
+    header.mod.returnProfileStoreUrl = () => '';
+    header.syncOwnStoreBanner();
+    expect(banner.hidden).toBe(true);
+    expect(footer.hidden).toBe(false);
+    document.querySelector('[data-create-store]').click();
+    expect(header.mod.main.openSell).toHaveBeenCalled();
+  });
+
   test('other applications still construct the standard header', () => {
     const arcade = fs.readFileSync(
       path.join(__dirname, '../../../mods/arcade/arcade.js'),

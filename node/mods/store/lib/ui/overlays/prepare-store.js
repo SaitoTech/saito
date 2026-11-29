@@ -48,6 +48,9 @@ class PrepareStoreOverlay {
     this.overlay.show(PrepareStoreTemplate.overlay(), () => {
       this.stopPreparation();
       this.stopPolling();
+      if (typeof this.onDismiss === 'function') {
+        this.onDismiss();
+      }
     });
 
     this.startPreparation();

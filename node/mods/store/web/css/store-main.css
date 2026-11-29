@@ -15,8 +15,188 @@
 }
 
 .store.admin-store {
+  display: grid;
   grid-template-columns: 15rem minmax(0, 1fr);
   gap: var(--saito-space-xxl);
+}
+
+.store.admin-store > .store-page-footer,
+.store.store-moderate > .store-page-footer,
+.store.admin-store > .store-own-banner,
+.store.store-moderate > .store-own-banner {
+  display: none;
+}
+
+/* The invitation is one full-width bar. It lives outside the content gutter
+   so it lines up with the header, not the padded catalogue. */
+.saito-container.store-container > .store {
+  flex: 1 0 auto;
+  min-height: 100%;
+  width: 100%;
+}
+
+.saito-container.store-container > .store:not(.admin-store) {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.saito-container.store-container > .store:not(.admin-store) > .main-column {
+  flex: 1 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.75rem var(--saito-space-lg) var(--saito-space-xl);
+}
+
+.saito-container.store-container > .store:not(.admin-store) > .store-catalog-nav {
+  box-sizing: border-box;
+  padding-top: 1rem;
+  padding-left: var(--saito-space-lg);
+  padding-right: var(--saito-space-lg);
+}
+
+.saito-container.store-container > .store.admin-store {
+  box-sizing: border-box;
+  padding: 0.75rem var(--saito-space-lg) var(--saito-space-xl);
+}
+
+.saito-container.store-container > .store > .store-invitation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 100%;
+  height: 5.5rem;
+  min-height: 5.5rem;
+  margin: 0;
+  padding: 0 var(--saito-space-lg);
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--saito-border);
+  background: color-mix(in srgb, var(--saito-foreground) 4%, var(--saito-background));
+  color: var(--saito-muted-foreground);
+  font-family: var(--saito-font);
+  font-size: 1.35rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.saito-container.store-container > .store > .store-invitation[hidden] {
+  display: none;
+}
+
+.saito-container.store-container > .store > button.store-invitation {
+  cursor: pointer;
+}
+
+.store-invitation p {
+  margin: 0;
+}
+
+.store-page-footer button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--saito-foreground);
+  font: inherit;
+  line-height: inherit;
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+}
+
+.saito-container.store-container > .store > .store-own-banner {
+  --store-banner-line: color-mix(in srgb, var(--saito-primary) 30%, #7a5c46);
+  position: relative;
+  border-top: 1px solid var(--store-banner-line);
+  border-bottom: 1px solid var(--store-banner-line);
+  color: color-mix(in srgb, var(--saito-muted-foreground) 70%, var(--saito-background));
+  background-color: color-mix(in srgb, #3a2c24 22%, var(--saito-background));
+  background-image:
+    repeating-linear-gradient(
+      135deg,
+      transparent 0,
+      transparent 12px,
+      color-mix(in srgb, #c4a484 16%, transparent) 12px,
+      color-mix(in srgb, #c4a484 16%, transparent) 13px
+    ),
+    repeating-linear-gradient(
+      45deg,
+      transparent 0,
+      transparent 12px,
+      color-mix(in srgb, var(--saito-primary) 9%, transparent) 12px,
+      color-mix(in srgb, var(--saito-primary) 9%, transparent) 13px
+    );
+}
+
+body.store-body:has(.store > .store-own-banner:not([hidden])) #saito-header.store {
+  border-bottom-color: color-mix(in srgb, var(--saito-primary) 30%, #7a5c46);
+}
+
+.saito-container.store-container > .store > .store-own-banner .store-own-banner-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 2.6rem;
+  border: 0;
+  background: transparent;
+  color: var(--saito-muted-foreground);
+  font-family: inherit;
+  font-size: 2.15rem;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: color-mix(in srgb, var(--saito-muted-foreground) 85%, var(--saito-primary));
+  text-underline-offset: 0.28em;
+  cursor: pointer;
+}
+
+.saito-container.store-container > .store > .store-own-banner .store-own-banner-link:hover,
+.saito-container.store-container > .store > .store-own-banner .store-own-banner-link:focus-visible {
+  color: var(--saito-foreground);
+  text-decoration-color: var(--saito-foreground);
+}
+
+.store-own-banner-close {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.55rem;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--saito-muted-foreground);
+  font-size: 1.45rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.store-own-banner-close:hover,
+.store-own-banner-close:focus-visible {
+  color: var(--saito-foreground);
+}
+
+.store-own-banner-link:focus-visible,
+.store-own-banner-close:focus-visible {
+  outline: 1px solid var(--saito-border);
+  outline-offset: 2px;
 }
 
 .store:not(.admin-store) > .menu {
@@ -898,7 +1078,16 @@
 }
 
 .store .catalog-empty {
-  min-height: 14rem;
+  min-height: 0;
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+.store .catalog-footer:has(.catalog-empty) {
+  align-items: center;
+  justify-content: center;
+  width: 100%;
 }
 
 .store .teasers .storefront-visitor-empty {
@@ -908,28 +1097,17 @@
   width: 100%;
 }
 
-.store .teasers .storefront-visitor-empty .empty {
+.store .teasers > .storefront-visitor-empty {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  flex: 1 0 100%;
+}
+
+.store .teasers > .storefront-visitor-empty .empty {
+  width: auto;
   align-items: center;
   text-align: center;
-  max-width: 34rem;
-  min-height: 12rem;
-  margin-inline: auto;
-  padding-top: var(--saito-space-xl);
-}
-
-.store .teasers .storefront-visitor-empty .empty h2 {
-  font-size: 1.7rem;
-}
-
-.store .teasers .storefront-visitor-empty .empty p {
-  max-width: 32rem;
-  font-size: 1.25rem;
-}
-
-.store .teasers .storefront-visitor-empty .empty a {
-  color: var(--saito-foreground);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.18em;
 }
 
 /* Empty panels — Saito empty-state tokens */
@@ -979,6 +1157,80 @@
   font-size: 1.25rem;
   line-height: 1.5;
   color: var(--saito-empty-state-text-foreground);
+}
+
+.store.user-store:has(.storefront-visitor-empty) > .main-column,
+.store:not(.admin-store):has(.catalog-empty) > .main-column {
+  display: flex;
+  flex-direction: column;
+}
+
+.store.user-store:has(.storefront-visitor-empty) > .main-column > .manager,
+.store.user-store:has(.storefront-visitor-empty) > .main-column > .manager > [data-panel].is-active,
+.store.user-store .storefront-catalog:has(.storefront-visitor-empty),
+.store:not(.admin-store):has(.catalog-empty) > .main-column > .manager,
+.store:not(.admin-store):has(.catalog-empty) > .main-column > .manager > [data-panel].is-active,
+.store:not(.admin-store) .catalog:has(.catalog-empty) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.store.user-store .storefront-catalog:has(.storefront-visitor-empty) .teasers,
+.store:not(.admin-store) .catalog:has(.catalog-empty) .catalog-footer {
+  flex: 1 1 auto;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  min-height: 28rem;
+  padding-top: 0;
+  padding-bottom: 7vh;
+  box-sizing: border-box;
+}
+
+.store .teasers > .storefront-visitor-empty .empty,
+.store .store-empty-state {
+  width: max-content;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+}
+
+.store .store-empty-state h2,
+.store .store-empty-state h3 {
+  max-width: none;
+  margin: 0 0 1.15rem;
+  font-size: 4rem;
+  line-height: 1.12;
+  font-family: var(--saito-font-medium);
+  color: var(--saito-foreground);
+}
+
+.store .store-empty-state p {
+  max-width: none;
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 1.45;
+  color: var(--saito-muted-foreground);
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .store .store-empty-state h2,
+  .store .store-empty-state h3 {
+    font-size: 2.7rem;
+  }
+
+  .store .store-empty-state p {
+    font-size: 1.5rem;
+    white-space: normal;
+  }
+
+  .store .store-empty-state,
+  .store .teasers > .storefront-visitor-empty .empty {
+    width: 100%;
+  }
 }
 
 .nft-picker .empty p {
@@ -1057,6 +1309,19 @@
 }
 
 @media (max-width: 600px) {
+  .saito-container.store-container > .store:not(.admin-store) > .main-column,
+  .saito-container.store-container > .store:not(.admin-store) > .store-catalog-nav,
+  .saito-container.store-container > .store > .store-invitation {
+    padding-left: max(var(--saito-space-md), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--saito-space-md), env(safe-area-inset-right, 0px));
+  }
+
+  .saito-container.store-container > .store.admin-store {
+    padding-left: max(var(--saito-space-md), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--saito-space-md), env(safe-area-inset-right, 0px));
+    padding-bottom: calc(var(--saito-space-xl) + env(safe-area-inset-bottom, 0px));
+  }
+
   .store {
     gap: var(--saito-space-lg);
   }

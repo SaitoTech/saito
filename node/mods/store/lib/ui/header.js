@@ -20,6 +20,7 @@ class StoreHeader extends SaitoHeader {
     this.featuredVisible = true;
     this.searchBox = null;
     this.catalogNav = null;
+    this.ownBannerDismissed = false;
   }
 
   async initialize(app) {
@@ -29,12 +30,20 @@ class StoreHeader extends SaitoHeader {
         this.paintIdentity();
       }
     });
+    app.connection.on('wallet-updated', () => {
+      void this.mod.main?.menu?.refreshHasStore?.();
+      this.syncOwnStoreBanner();
+    });
+    app.connection.on('store-profile-link-updated', () => {
+      this.syncOwnStoreBanner();
+    });
   }
 
   async render() {
     await super.render();
     this.paintIdentity();
     this.syncUtilityMenu();
+    this.syncOwnStoreBanner();
   }
 
   resetHeaderLogo() {
@@ -56,6 +65,7 @@ class StoreHeader extends SaitoHeader {
     this.paintIdentity();
     this.paintCatalog();
     this.syncUtilityMenu();
+    this.syncOwnStoreBanner();
   }
 
   setCatalog({ categories = [], active = this.catalogActive, featuredVisible } = {}) {
@@ -101,6 +111,60 @@ class StoreHeader extends SaitoHeader {
     this.paintCatalog();
   }
 
+  attachPublicChrome() {
+    const banner = document.querySelector('.store-own-banner');
+    if (banner && banner.dataset.bound !== '1') {
+      banner.dataset.bound = '1';
+      banner.addEventListener('click', (event) => {
+        event.preventDefault();
+        if (event.target.closest?.('[data-dismiss-banner]')) {
+          this.ownBannerDismissed = true;
+          this.syncOwnStoreBanner();
+          return;
+        }
+        const key = String(this.mod?.publicKey || '').trim();
+        if (!key) {
+          return;
+        }
+        this.mod.main?.openStorefront?.(key, { admin: true });
+      });
+    }
+    const create = document.querySelector('[data-create-store]');
+    if (create && create.dataset.bound !== '1') {
+      create.dataset.bound = '1';
+      create.addEventListener('click', (event) => {
+        event.preventDefault();
+        this.mod.main?.openSell?.();
+      });
+    }
+    this.syncOwnStoreBanner();
+  }
+
+  /**
+   * The strip follows the logged-in wallet's store record (the Profile store
+   * URL), never the storefront on screen and never a listing count.
+   * A URL shows the banner. No URL shows the creation footer. Logged-out
+   * visitors have no store, so they see the footer. Dismissal lasts for this
+   * page visit only.
+   */
+  syncOwnStoreBanner() {
+    const banner = document.querySelector('.store > .store-own-banner');
+    const footer = document.querySelector('.store > .store-page-footer');
+    if (!banner && !footer) {
+      return;
+    }
+    const onAdmin = !!document.querySelector(
+      '.saito-container .store.admin-store, .saito-container .store.store-moderate'
+    );
+    const hasStore = Boolean(String(this.mod?.returnProfileStoreUrl?.() || '').trim());
+    if (banner) {
+      banner.hidden = onAdmin || !hasStore || !!this.ownBannerDismissed;
+    }
+    if (footer) {
+      footer.hidden = onAdmin || hasStore;
+    }
+  }
+
   onCatalogClick(event) {
     const button = event.target.closest?.('[data-nav]');
     if (!button || !this.catalogNav?.contains(button)) {
@@ -121,10 +185,16 @@ class StoreHeader extends SaitoHeader {
 
   openCatalog(category = '', featured = false) {
     if (this.storeKey) {
+      const own = String(this.mod?.publicKey || '').trim() === String(this.storeKey || '').trim();
+      const preview =
+        own &&
+        !!document.querySelector('.store.user-store') &&
+        !document.querySelector('.store.admin-store');
       this.mod.main?.openStorefront?.(this.storeKey, {
         category: featured ? '' : category,
         featured,
-        admin: false
+        admin: false,
+        ...(preview ? { asPublic: true } : {})
       });
       return;
     }
