@@ -101,6 +101,26 @@
   margin: 0 0 0 auto;
 }
 
+.store-manage-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--saito-muted-foreground);
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.store-manage-link i {
+  font-size: 1.15rem;
+}
+
+.store > .store-catalog-nav:has(.store-manage-link:not([hidden])) .store-search-slot {
+  margin-left: var(--saito-space-lg);
+}
+
 .store-catalog-nav .store-search input {
   padding: 0.35rem 2.4rem 0.35rem 0.8rem;
   font-size: 1.35rem;
@@ -124,5 +144,9 @@
     flex-basis: 100%;
     width: 100%;
     margin-left: 0;
+  }
+
+  .store-manage-link {
+    display: none;
   }
 }

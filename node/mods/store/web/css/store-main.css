@@ -18,20 +18,13 @@
   display: grid;
   grid-template-columns: 15rem minmax(0, 1fr);
   gap: var(--saito-space-xxl);
+  align-content: start;
+  align-items: start;
 }
 
 .store.admin-store > .store-page-footer,
-.store.store-moderate > .store-page-footer,
-.store.store-moderate > .store-own-banner {
+.store.store-moderate > .store-page-footer {
   display: none;
-}
-
-.store.admin-store > .store-own-banner {
-  grid-column: 1 / -1;
-  width: calc(100% + 2 * var(--saito-space-lg));
-  margin-top: -0.75rem;
-  margin-left: calc(-1 * var(--saito-space-lg));
-  margin-right: calc(-1 * var(--saito-space-lg));
 }
 
 /* The invitation is one full-width bar. It lives outside the content gutter
@@ -63,6 +56,10 @@
 }
 
 .saito-container.store-container > .store.admin-store {
+  flex: 0 0 auto;
+  min-height: 0;
+  align-content: start;
+  align-items: start;
   box-sizing: border-box;
   padding: 0.75rem var(--saito-space-lg) var(--saito-space-xl);
 }
@@ -114,96 +111,6 @@
   text-decoration-thickness: 1.5px;
   text-underline-offset: 0.22em;
   cursor: pointer;
-}
-
-.saito-container.store-container > .store > .store-own-banner {
-  --store-banner-line: color-mix(in srgb, var(--saito-primary) 30%, #7a5c46);
-  position: relative;
-  border-top: 1px solid var(--store-banner-line);
-  border-bottom: 1px solid var(--store-banner-line);
-  color: color-mix(in srgb, var(--saito-muted-foreground) 70%, var(--saito-background));
-  background-color: color-mix(in srgb, #3a2c24 22%, var(--saito-background));
-  background-image:
-    repeating-linear-gradient(
-      135deg,
-      transparent 0,
-      transparent 12px,
-      color-mix(in srgb, #c4a484 16%, transparent) 12px,
-      color-mix(in srgb, #c4a484 16%, transparent) 13px
-    ),
-    repeating-linear-gradient(
-      45deg,
-      transparent 0,
-      transparent 12px,
-      color-mix(in srgb, var(--saito-primary) 9%, transparent) 12px,
-      color-mix(in srgb, var(--saito-primary) 9%, transparent) 13px
-    );
-}
-
-body.store-body:has(.store > .store-own-banner:not([hidden])) #saito-header.store {
-  border-bottom-color: color-mix(in srgb, var(--saito-primary) 30%, #7a5c46);
-}
-
-.saito-container.store-container > .store > .store-own-banner .store-own-banner-link {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0 2.6rem;
-  border: 0;
-  background: transparent;
-  color: var(--saito-muted-foreground);
-  font-family: inherit;
-  font-size: 2.15rem;
-  font-weight: 400;
-  letter-spacing: 0.01em;
-  line-height: 1;
-  text-decoration-line: underline;
-  text-decoration-style: dashed;
-  text-decoration-thickness: 1.5px;
-  text-decoration-color: color-mix(in srgb, var(--saito-muted-foreground) 85%, var(--saito-primary));
-  text-underline-offset: 0.16em;
-  cursor: pointer;
-}
-
-.saito-container.store-container > .store > .store-own-banner .store-own-banner-link:hover,
-.saito-container.store-container > .store > .store-own-banner .store-own-banner-link:focus-visible {
-  color: var(--saito-foreground);
-  text-decoration-color: var(--saito-foreground);
-}
-
-.store-own-banner-close {
-  position: absolute;
-  top: 0.4rem;
-  right: 0.55rem;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.8rem;
-  height: 1.8rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--saito-muted-foreground);
-  font-size: 1.45rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.store-own-banner-close:hover,
-.store-own-banner-close:focus-visible {
-  color: var(--saito-foreground);
-}
-
-.store-own-banner-link:focus-visible,
-.store-own-banner-close:focus-visible {
-  outline: 1px solid var(--saito-border);
-  outline-offset: 2px;
 }
 
 .store:not(.admin-store) > .menu {
@@ -906,10 +813,18 @@ body.store-body:has(.store > .store-own-banner:not([hidden])) #saito-header.stor
   text-align: left;
 }
 
+.store .admin-listings-table td.listings-featured {
+  vertical-align: middle;
+  line-height: 0;
+}
+
 .store .admin-listings-table .listings-featured input {
+  display: block;
+  width: 1.6rem;
+  height: 1.6rem;
   margin: 0;
   accent-color: var(--saito-primary);
-  vertical-align: middle;
+  cursor: pointer;
 }
 
 .store .moderation-toolbar {
@@ -1327,15 +1242,6 @@ body.store-body:has(.store > .store-own-banner:not([hidden])) #saito-header.stor
     padding-left: max(var(--saito-space-md), env(safe-area-inset-left, 0px));
     padding-right: max(var(--saito-space-md), env(safe-area-inset-right, 0px));
     padding-bottom: calc(var(--saito-space-xl) + env(safe-area-inset-bottom, 0px));
-  }
-
-  .store.admin-store > .store-own-banner {
-    width: calc(
-      100% + max(var(--saito-space-md), env(safe-area-inset-left, 0px)) +
-        max(var(--saito-space-md), env(safe-area-inset-right, 0px))
-    );
-    margin-left: calc(-1 * max(var(--saito-space-md), env(safe-area-inset-left, 0px)));
-    margin-right: calc(-1 * max(var(--saito-space-md), env(safe-area-inset-right, 0px)));
   }
 
   .store {

@@ -296,6 +296,10 @@ describe('StoreHeader', () => {
           </button>
           <button type="button" data-dismiss-banner aria-label="Dismiss store banner">×</button>
         </div>
+        <nav class="store-catalog-nav" aria-label="Store">
+          <div class="store-catalog-links"></div>
+          <div data-store-search></div>
+        </nav>
         <footer class="store-invitation store-page-footer" hidden>
           <button type="button" data-create-store>create your own</button>
         </footer>
@@ -313,34 +317,21 @@ describe('StoreHeader', () => {
 
     header.mod.returnProfileStoreUrl = () => `https://saito.example/store/${OWN}`;
     header.syncOwnStoreBanner();
-    expect(banner.hidden).toBe(false);
-    expect(footer.hidden).toBe(true);
-
-    document.querySelector('[data-dismiss-banner]').click();
+    const manage = document.querySelector('[data-manage-nav]');
     expect(banner.hidden).toBe(true);
     expect(footer.hidden).toBe(true);
-    expect(header.mod.main.openStorefront).not.toHaveBeenCalled();
-    header.syncOwnStoreBanner();
-    expect(banner.hidden).toBe(true);
+    expect(manage.hidden).toBe(false);
+    expect(manage.textContent).toContain('Manage Store');
 
-    header.ownBannerDismissed = false;
-    header.syncOwnStoreBanner();
-    expect(banner.hidden).toBe(false);
-    banner.click();
+    manage.click();
     expect(header.mod.main.openStorefront).toHaveBeenCalledWith(OWN, { admin: true });
     expect(header.mod.main.openStorefront).not.toHaveBeenCalledWith(SELLER, expect.anything());
 
     document.querySelector('.store').classList.add('admin-store');
     header.syncOwnStoreBanner();
-    expect(banner.hidden).toBe(false);
+    expect(banner.hidden).toBe(true);
+    expect(manage.hidden).toBe(true);
     expect(footer.hidden).toBe(true);
-    expect(banner.querySelector('[data-banner-copy="visit"]').hidden).toBe(false);
-    expect(banner.querySelector('[data-banner-copy="manage"]').hidden).toBe(true);
-    banner.click();
-    expect(header.mod.main.openStorefront).toHaveBeenCalledWith(OWN, {
-      admin: false,
-      asPublic: true
-    });
     document.querySelector('.store').classList.remove('admin-store');
 
     header.mod.returnProfileStoreUrl = () => '';

@@ -10,7 +10,7 @@ module.exports = (
   data = {},
   listingAttrs = '',
   mediaClass = '',
-  mediaBackground = '',
+  mediaHtml = '',
   showLoading = false
 ) => {
   const cart =
@@ -27,11 +27,11 @@ module.exports = (
   const price = escapeHtml(data.price || '');
   const label = `View listing: ${title}`;
   const attrs = listingAttrs ? ` ${listingAttrs}` : '';
-  const safeBackground = escapeHtml(mediaBackground || '');
 
   return `
     <article class="teaser"${attrs} role="button" tabindex="0" aria-label="${label}">
-      <div class="media ${escapeHtml(mediaClass)}${loadingClass}" style="background: ${safeBackground};">
+      <div class="media framed-media ${escapeHtml(mediaClass)}${loadingClass}">
+        ${mediaHtml}
         ${loader}
         ${featured}
       </div>

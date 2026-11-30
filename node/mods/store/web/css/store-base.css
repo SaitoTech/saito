@@ -132,13 +132,6 @@ body.store-body #saito-header.store {
   padding: 0;
   overflow: hidden;
   background-color: var(--saito-muted);
-  background-size: contain;
-  background-position: center;
-  background-repeat: no-repeat;
-}
-
-.store .teasers .teaser .media.placeholder {
-  background-size: cover;
 }
 
 .store .teasers .teaser .media-content {
@@ -211,8 +204,8 @@ body.store-body #saito-header.store {
   min-height: 0;
   max-height: none;
   margin: 0;
-  padding: var(--saito-space-md) var(--saito-space-md) var(--saito-space-lg);
-  gap: var(--saito-space-xs);
+  padding: calc(var(--saito-space-md) - 2px) var(--saito-space-md) calc(var(--saito-space-lg) - 0.25rem);
+  gap: 0.25rem;
   overflow: visible;
   background: transparent;
   color: var(--saito-foreground);
@@ -245,24 +238,26 @@ body.store-body #saito-header.store {
 }
 
 .store .teasers .teaser .title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  display: block;
   font-family: var(--saito-font-medium);
   font-size: var(--font-size-medium);
   font-weight: 500;
   line-height: 1.3;
   color: var(--saito-foreground);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .store .teasers .teaser .description {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   font-family: var(--saito-font);
-  font-size: var(--font-size-medium);
+  font-size: var(--font-size-tiny);
   font-weight: 400;
-  line-height: 1.4;
+  line-height: 1.35;
   color: var(--saito-muted-foreground);
 }
 
@@ -281,7 +276,7 @@ body.store-body #saito-header.store {
   width: 100%;
   height: auto;
   min-height: 0;
-  margin: var(--saito-space-xs) 0 0;
+  margin: 0.15rem 0 0;
   padding: 0;
   overflow: visible;
 }
@@ -335,13 +330,3 @@ body.store-body #saito-header.store {
   max-width: 100%;
 }
 
-.store.user-store .teasers .teaser .title {
-  min-height: calc(1.3em * 2);
-}
-
-.store.user-store .teasers .teaser .description,
-.store.user-store .teasers .teaser .description:empty {
-  display: -webkit-box;
-  min-height: calc(1.4em * 3);
-  height: auto;
-}

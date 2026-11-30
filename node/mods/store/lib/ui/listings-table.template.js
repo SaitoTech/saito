@@ -26,7 +26,7 @@ module.exports = ({
       const quantity = Number(summary.quantity_total ?? summary.quantity_available ?? 0) || 0;
       const nftId = String(summary.nft_id || '').toLowerCase();
       const featuredCell = showFeatured
-        ? `<td class="listings-featured"><input type="checkbox" data-feature-nft="${escapeHtml(nftId)}" ${featured.has(nftId) ? 'checked' : ''} aria-label="Feature listing" /></td>`
+        ? `<td class="listings-featured"><input type="checkbox" data-feature-nft="${escapeHtml(nftId)}" ${featured.has(nftId) ? 'checked' : ''} aria-label="Promote listing" /></td>`
         : '';
       return `
           <tr data-signature="${signature}">
@@ -51,7 +51,7 @@ module.exports = ({
             <th scope="col" class="listings-price">Price</th>
             <th scope="col" class="listings-quantity">Quantity</th>
             <th scope="col" class="listings-category">Category</th>
-            ${showFeatured ? '<th scope="col" class="listings-featured">Featured</th>' : ''}
+            ${showFeatured ? '<th scope="col" class="listings-featured">Promote</th>' : ''}
           </tr>
         </thead>
         <tbody>${rows}

@@ -148,35 +148,49 @@ class StoreHeader extends SaitoHeader {
   /**
    * The strip follows the logged-in wallet's store record (the Profile store
    * URL), never the storefront on screen and never a listing count.
-   * A URL shows the banner. No URL shows the creation footer. Logged-out
-   * visitors have no store, so they see the footer. Dismissal lasts for this
-   * page visit only.
+   * A profile store URL shows Manage Store in the catalogue on public pages.
+   * The administration page keeps the visit-storefront strip. No URL shows the
+   * creation footer. Dismissal of that strip lasts for this page visit only.
    */
   syncOwnStoreBanner() {
     const banner = document.querySelector('.store > .store-own-banner');
     const footer = document.querySelector('.store > .store-page-footer');
-    if (!banner && !footer) {
-      return;
-    }
     const onModerate = !!document.querySelector('.saito-container .store.store-moderate');
     const onAdmin = !!document.querySelector('.saito-container .store.admin-store');
     const hasStore = Boolean(String(this.mod?.returnProfileStoreUrl?.() || '').trim());
-    const dismissed = !!this.ownBannerDismissed;
-    const showVisit = onAdmin && !onModerate && hasStore && !dismissed;
-    const showManage = !onAdmin && !onModerate && hasStore && !dismissed;
+    const showManage = !onAdmin && !onModerate && hasStore;
     if (banner) {
-      banner.hidden = !(showVisit || showManage);
-      const manage = banner.querySelector('[data-banner-copy="manage"]');
-      const visit = banner.querySelector('[data-banner-copy="visit"]');
-      if (manage) {
-        manage.hidden = !showManage;
-      }
-      if (visit) {
-        visit.hidden = !showVisit;
-      }
+      banner.hidden = true;
     }
     if (footer) {
       footer.hidden = onAdmin || onModerate || hasStore;
+    }
+    this.syncManageLink(showManage);
+    this.syncUtilityMenu();
+  }
+
+  syncManageLink(show = false) {
+    const nav = this.catalogNav || document.querySelector('.store > .store-catalog-nav');
+    if (!nav) {
+      return;
+    }
+    let link = nav.querySelector('[data-manage-nav]');
+    if (!link) {
+      const slot = nav.querySelector('[data-store-search]');
+      const markup = `<button type="button" class="store-nav-link store-manage-link" data-manage-nav hidden><i class="fa-solid fa-store" aria-hidden="true"></i><span>Manage Store</span></button>`;
+      if (slot) {
+        slot.insertAdjacentHTML('beforebegin', markup);
+      } else {
+        nav.insertAdjacentHTML('beforeend', markup);
+      }
+      link = nav.querySelector('[data-manage-nav]');
+      link?.addEventListener('click', (event) => {
+        event.preventDefault();
+        this.openOwnAdmin();
+      });
+    }
+    if (link) {
+      link.hidden = !show;
     }
   }
 
@@ -328,15 +342,20 @@ class StoreHeader extends SaitoHeader {
     const storeKey = String(this.storeKey || '').trim();
     const ownStore = Boolean(ownKey && storeKey && storeKey === ownKey);
     const onMain = !storeKey;
+    const profileStore = Boolean(String(this.mod?.returnProfileStoreUrl?.() || '').trim());
+    const onAdmin = !!document.querySelector(
+      '.saito-container .store.admin-store, .saito-container .store.store-moderate'
+    );
+    const showShortcut = profileStore && !onAdmin;
     const hasStore = Boolean(this.mod?.main?.menu?.has_store);
     const pending = Math.max(0, Number(this.mod?.listings_to_moderate) || 0);
     const specs = [];
 
-    if (ownStore) {
+    if (ownStore || showShortcut) {
       specs.push({
         id: MENU_MANAGE,
         text: 'Manage Store',
-        icon: 'fa-solid fa-gear',
+        icon: 'fa-solid fa-store',
         callback: () => this.openOwnAdmin()
       });
     } else if (onMain && hasStore) {

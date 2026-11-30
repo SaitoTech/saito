@@ -1,3 +1,5 @@
+const { framedImageHtml } = require('../framed-media');
+
 module.exports = {
   viewTemplate: (view) => {
     const thumbs = view.hasGallery
@@ -43,8 +45,7 @@ module.exports = {
       : '';
 
     const inventory = Number(view.inventory);
-    const inventoryLabel =
-      inventory === 1 ? 'Only 1 available' : `${inventory} available`;
+    const inventoryLabel = `only ${inventory} available`;
     const quantity =
       view.showQuantity
         ? `<div class="quantity">
@@ -92,10 +93,9 @@ module.exports = {
 
       <div class="body">
         <div class="gallery">
-          <div class="media">
+          <div class="media framed-media">
             ${loader}
-            <img class="image-blur" src="${view.images[0]}" alt="" aria-hidden="true" />
-            <img class="image" src="${view.images[0]}" alt="${imageAlt}" />
+            ${framedImageHtml(view.images[0], imageAlt)}
           </div>
           ${thumbs}
         </div>
@@ -141,7 +141,7 @@ module.exports = {
 
       <div class="body">
         <div class="gallery">
-          <div class="media">
+          <div class="media framed-media">
             ${view.mediaHtml}
           </div>
         </div>
@@ -165,10 +165,8 @@ module.exports = {
           </section>
 
           <section class="section description">
-            <p class="label">Description</p>
-            <p class="text">
-              <span data-field="description">${description}</span><button type="button" class="saito-icon-button" data-edit="description" aria-label="Edit description"><i class="fas fa-pen" aria-hidden="true"></i></button>
-            </p>
+            <h3 class="label">Description</h3>
+            <p class="text"><span data-field="description">${description}</span><button type="button" class="saito-icon-button" data-edit="description" aria-label="Edit description"><i class="fas fa-pen" aria-hidden="true"></i></button></p>
           </section>
 
           <section class="section meta-facts">
@@ -193,9 +191,7 @@ module.exports = {
   `;
   },
 
-  mediaImage: (src) => {
-    return `<img class="image" src="${src}" alt="" />`;
-  },
+  mediaImage: (src) => framedImageHtml(src),
 
   mediaText: (text) => {
     return `<div class="saito-nft-card-text media-text">${text}</div>`;
