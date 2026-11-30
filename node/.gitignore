@@ -62,7 +62,6 @@ data/archive/*
 data/backup/*
 data/utxoset/*
 data/blocks/*.blk
-data/blocks/*.sai
 data/blocks/empty
 data/shashmaps/*.smap
 data/backup/*
@@ -77,6 +76,8 @@ data/state
 data/*.tar.gz
 
 **/*blocks*/
+# Wordblocks is a game module.
+!/mods/wordblocks/
 
 dist
 dist/*
@@ -99,6 +100,8 @@ scripts/nettest/scenarios/*
 !scripts/nettest/scenarios/blonger/**
 !scripts/nettest/scenarios/fork/
 !scripts/nettest/scenarios/fork/**
+# Keep block files ignored inside the shared scenarios above.
+*.sai
 
 saito-issuance
 saito-issuance/*
@@ -122,7 +125,7 @@ web/saito/game.css
 web/saito/saito.css
 web/saito/static/zkey/*.wasm
 
-# ignore all style.css files as these are not compiled
+# The compile script generates module style.css files from web/css/.
 style.css
 
 mods/popup/src/*

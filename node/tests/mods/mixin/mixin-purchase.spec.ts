@@ -13,9 +13,13 @@ jest.mock('@mixin.dev/mixin-node-sdk', () => ({
   blake3Hash: jest.fn()
 }));
 
+jest.mock('canvas', () => ({}), { virtual: true });
+
+const { JSDOM } = require('jsdom');
 const { EventEmitter } = require('events');
 
 const Mixin = require('../../../mods/mixin/mixin');
+const MainTemplate = require('../../../mods/mixin/lib/ui/main.template');
 const SaitoPurchaseOverlay = require('../../../mods/mixin/lib/ui/overlays/buysaito-purchase');
 
 function connection() {
@@ -216,34 +220,42 @@ describe('Mixin purchase UI', () => {
     clearTimeout(overlay.payment_instruction_timer);
   });
 
-  test('the overlay is created for a lite-client without BuySaito installed', async () => {
+  test('/buy displays the peer catalogue and can launch the overlay', async () => {
     const app = browserApp();
-    global.window = { location: { toString: () => 'http://localhost/mixin' } };
     const mixin = new Mixin(app);
+    const dom = new JSDOM(MainTemplate(app, mixin, app.build_number, {}), {
+      url: 'http://localhost/buy'
+    });
+    global.window = dom.window;
+    global.document = dom.window.document;
+    app.modules.getRespondTos = () => [];
+    try {
+      expect(mixin.isSlug('buy')).toBe(true);
+      mixin.activateModule();
+      await mixin.initialize(app);
+      expect(mixin.transfers).toBeNull();
+      mixin.render();
+      const currency = () => document.getElementById('buy-page-payment-currency');
+      expect(currency().disabled).toBe(true);
+      mixin.receiveAvailableCurrencies({ ac: [] });
+      expect(document.querySelector('[role=status]').textContent).toMatch(/not available/);
 
-    await mixin.initialize(app);
+      app.network.sendRequestAsTransaction = (request, data, callback) => {
+        callback({ ac: [{ ticker: 'ETH', price_usd: 1 }], erc: 1 });
+      };
+      await mixin.onPeerServiceUp(app, { publicKey: 'service-key' }, { service: 'buysaito' });
+      expect(currency().value).toBe('ETH');
+      expect(currency().disabled).toBe(false);
 
-    expect(mixin.purchase_overlay).toBeTruthy();
-    expect(mixin.main).toBeTruthy();
-    expect(mixin.transfers).toBeNull();
-
-    const page = { sends: [] };
-    const button = { onclick: null };
-    global.document = {
-      getElementById(id) {
-        return id === 'mixin-buysaito-launch' ? button : null;
-      }
-    };
-    mixin.available_currencies = [{ ticker: 'ETH', price_usd: 1 }];
-    mixin.purchase_overlay.render = () => page.sends.push('overlay');
-    mixin.browser_active = 1;
-    mixin.purchase_overlay.renderAmountPage = () => page.sends.push('amount');
-    mixin.render();
-    button.onclick({ preventDefault() {} });
-
-    expect(page.sends).toEqual(['amount', 'overlay']);
-    expect(mixin.purchase_overlay.active).toBe(true);
-    delete global.document;
+      mixin.purchase_overlay.render = jest.fn();
+      document.getElementById('mixin-buysaito-launch').click();
+      expect(mixin.purchase_overlay.render).toHaveBeenCalled();
+      expect(mixin.purchase_overlay.active).toBe(true);
+    } finally {
+      dom.window.close();
+      delete global.document;
+      delete global.window;
+    }
   });
 
   test('/mixin is always served and /buy is kept when BuySaito is not installed', () => {
@@ -265,6 +277,7 @@ describe('Mixin purchase UI', () => {
     ]);
 
     app.modules.returnModule = (name) => (name === 'BuySaito' ? { name } : null);
+    expect(mixin.isSlug('buy')).toBe(false);
     const withBuySaito = [];
     mixin.webServer(
       app,
