@@ -269,6 +269,11 @@ body.store-body #saito-header.store {
   height: 0;
 }
 
+/* Hidden for now. The description stays in the teaser markup. */
+.store .teasers .teaser .description {
+  display: none;
+}
+
 .store .teasers .teaser .price-row {
   display: flex;
   align-items: center;

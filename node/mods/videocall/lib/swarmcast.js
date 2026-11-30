@@ -1750,11 +1750,14 @@ class Swarmcasts {
   const icon = control.querySelector('i');
   const youtubeState = mod.youtube?.state;
   const youtubeLive = youtubeState === 'starting' || youtubeState === 'broadcasting' || youtubeState === 'stopping';
-  const on = !!active || youtubeLive;
-  control.classList.toggle('recording', on);
-  icon?.classList.toggle('recording', on);
-  control.title = mod.swarmcast ? (on ? 'Stop Swarmcast' : 'Swarmcast') : (youtubeLive ? 'YouTube' : 'Swarmcast');
-  if (label) label.innerText = on ? 'Stop' : 'Swarmcast';
+  const resuming = !!mod.youtube?.resuming;
+  const solid = (!!active || youtubeLive) && !resuming;
+  control.classList.toggle('recording', solid);
+  control.classList.toggle('resuming', resuming && !solid);
+  icon?.classList.toggle('recording', solid);
+  icon?.classList.toggle('resuming', resuming && !solid);
+  control.title = mod.swarmcast ? (solid ? 'Stop Swarmcast' : 'Swarmcast') : (resuming || youtubeLive ? 'YouTube' : 'Swarmcast');
+  if (label) label.innerText = solid ? 'Stop' : 'Swarmcast';
   }
 
   watchBroadcastNegotiation(peerId, pc) {
