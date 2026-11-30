@@ -44,6 +44,7 @@
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
+  box-sizing: border-box;
   width: 14rem;
   min-height: 15.5rem;
   padding: 1.6rem 1rem 1.2rem;
@@ -59,7 +60,8 @@
     transform 0.18s ease,
     border-color 0.18s ease,
     background-color 0.18s ease,
-    box-shadow 0.18s ease;
+    box-shadow 0.18s ease,
+    width 0.32s ease;
 }
 
 @media (hover: hover) {
@@ -132,79 +134,149 @@
   font-weight: inherit;
 }
 
-.game.poker .poker-raise-sheet {
-  position: absolute;
-  inset: 0;
-  z-index: 8;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2rem;
-  background: color-mix(in srgb, #06140c 55%, transparent);
+.game.poker .poker-tray.is-raise-mode {
+  flex-wrap: nowrap;
 }
 
-.game.poker .poker-raise-sheet[hidden] {
-  display: none;
+.game.poker .poker-tray.is-locked {
+  pointer-events: none;
 }
 
-.game.poker .poker-raise-panel {
-  width: min(42rem, 94%);
-  padding: 2rem 1.8rem 1.6rem;
-  border: 0.4rem solid #3d2a18;
-  border-radius: 0.6rem;
+.game.poker .poker-tray.is-raise-mode .poker-artifact[data-action='raise-controls'] {
+  width: 22rem;
+  padding: 2.8rem 1rem 0.8rem;
+  cursor: default;
+}
+
+.game.poker .poker-tray.is-raise-mode .poker-artifact[data-action='raise-controls']:hover,
+.game.poker .poker-tray.is-raise-mode .poker-artifact[data-action='raise-controls']:active {
+  transform: none;
+  border-color: #6a4a28;
   background: #f3ead2;
-  color: #2a1c12;
-  text-align: center;
+  box-shadow: none;
+}
+
+.game.poker .poker-allin {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  z-index: 1;
+  min-height: 2.2rem;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid #6a4a28;
+  border-radius: 0.2rem;
+  background: #e7dcc4;
+  color: #3d2a18;
+  font-family: var(--saito-font-medium);
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
 }
 
 .game.poker .poker-raise-kicker {
-  font-size: 1.2rem;
+  width: 100%;
+  padding: 0 4.4rem;
+  box-sizing: border-box;
+  font-family: var(--saito-font-medium);
+  font-size: 1.15rem;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #6a4a28;
 }
 
-.game.poker .poker-raise-amount {
-  margin: 0.8rem 0 1.4rem;
-  font-family: var(--saito-font-heavy);
-  font-size: 2.6rem;
-}
-
-.game.poker .poker-raise-range {
+.game.poker .poker-raise-readout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   width: 100%;
-  accent-color: #6a4a28;
+  margin-top: 0.45rem;
 }
 
-.game.poker .poker-raise-presets {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.6rem;
-  margin: 1.2rem 0;
+.game.poker .poker-raise-step {
+  flex: 0 0 auto;
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  border: 1px solid #6a4a28;
+  border-radius: 0.2rem;
+  background: #e7dcc4;
+  color: #1f3d38;
+  font-size: 2rem;
+  line-height: 1;
+  cursor: pointer;
 }
 
-.game.poker .poker-raise-preset,
-.game.poker .poker-raise-cancel,
-.game.poker .poker-raise-confirm {
-  min-height: 3.6rem;
-  padding: 0.6rem 1.2rem;
-  border: 1px solid #8a6a3c;
-  border-radius: 0.3rem;
-  background: #e8d7b0;
-  color: #2a1c12;
-  font-family: var(--saito-font-medium);
-  font-size: 1.4rem;
+.game.poker .poker-raise-step:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
-.game.poker .poker-raise-confirm {
-  background: #3d2a18;
-  color: #f3ead2;
+.game.poker .poker-raise-amount {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--saito-font-heavy);
+  font-size: 2.8rem;
+  line-height: 1.05;
+  color: #1f3d38;
 }
 
-.game.poker .poker-raise-actions {
-  display: flex;
-  justify-content: center;
-  gap: 0.8rem;
+.game.poker .poker-raise-slider {
+  width: 100%;
+  margin-top: 0.45rem;
+  box-sizing: border-box;
+}
+
+.game.poker .poker-raise-slider-track {
+  --raise-ratio: 0;
+  position: relative;
+  width: 100%;
+  height: 4.8rem;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.game.poker .poker-raise-slider-track::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2.6rem;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: #e4d5b4;
+  border: 1px solid #6a4a28;
+  pointer-events: none;
+}
+
+.game.poker .poker-raise-slider-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 2.6rem;
+  width: calc((100% - 3.4rem) * var(--raise-ratio) + 1.7rem);
+  max-width: 100%;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: #8a6a3c;
+  pointer-events: none;
+}
+
+.game.poker .poker-raise-slider-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc((100% - 3.4rem) * var(--raise-ratio));
+  box-sizing: border-box;
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 50%;
+  background: #f7f0dc;
+  border: 2px solid #3d2a18;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
 @media (max-width: 900px), (max-height: 500px) {
@@ -234,5 +306,70 @@
 
   .game.poker .poker-artifact-detail {
     font-size: 1.15rem;
+  }
+
+  .game.poker .poker-tray.is-raise-mode {
+    gap: 0.5rem;
+  }
+
+  .game.poker .poker-tray.is-raise-mode .poker-artifact[data-action='cancel'],
+  .game.poker .poker-tray.is-raise-mode .poker-artifact[data-action='submit'] {
+    width: 8.2rem;
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+  }
+
+  .game.poker .poker-tray.is-raise-mode .poker-artifact[data-action='raise-controls'] {
+    width: 16rem;
+    min-height: 13.5rem;
+    padding: 2.5rem 0.55rem 0.55rem;
+  }
+
+  .game.poker .poker-raise-kicker {
+    padding: 0;
+    font-size: 0.95rem;
+    letter-spacing: 0.1em;
+  }
+
+  .game.poker .poker-raise-amount {
+    font-size: 2.2rem;
+  }
+
+  .game.poker .poker-raise-slider-track {
+    height: 4.2rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .game.poker .poker-tray.is-raise-mode {
+    gap: 0.35rem;
+  }
+
+  .game.poker .poker-tray.is-raise-mode .poker-artifact[data-action='cancel'],
+  .game.poker .poker-tray.is-raise-mode .poker-artifact[data-action='submit'] {
+    width: 5.4rem;
+    padding-left: 0.15rem;
+    padding-right: 0.15rem;
+  }
+
+  .game.poker .poker-tray.is-raise-mode .poker-artifact[data-action='raise-controls'] {
+    width: 11.6rem;
+    min-height: 12.4rem;
+    padding: 2.5rem 0.3rem 0.4rem;
+  }
+
+  .game.poker .poker-tray.is-raise-mode .poker-artifact-title {
+    font-size: 1.05rem;
+    letter-spacing: 0.04em;
+  }
+
+  .game.poker .poker-raise-amount {
+    font-size: 1.55rem;
+  }
+
+  .game.poker .poker-raise-step {
+    width: 1.8rem;
+    height: 1.8rem;
+    font-size: 1.4rem;
   }
 }
