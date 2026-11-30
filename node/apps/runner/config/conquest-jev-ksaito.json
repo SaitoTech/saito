@@ -1,0 +1,15 @@
+{
+  "peer": "wss://ksaito.hda0.net/wsopen",
+  "game": "Conquest",
+  "players": 2,
+  "agent": "jev",
+  "chatAgent": null,
+  "dataDir": "../../../runner-data/conquest-jev-ksaito",
+  "options": {
+    "conquest_setup": "quick",
+    "turn_limit": 0
+  },
+  "pollMs": 250,
+  "idleTimeoutMs": 1800000,
+  "maxDecisions": 10000
+}

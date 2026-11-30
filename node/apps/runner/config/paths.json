@@ -1,0 +1,19 @@
+{
+  "peer": "wss://saito.io/wsopen",
+  "game": "PathsOfGlory",
+  "players": 2,
+  "dataDir": "/home/richardp/projects/saito-all/node/apps/runner/runner-data/multi-paths",
+  "options": {
+    "deck": "original"
+  },
+  "decisionProvider": {
+    "type": "codex",
+    "executable": "/home/richardp/.local/share/zed/external_agents/registry/npx/codex-acp/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
+    "timeoutMs": 120000
+  },
+  "multi": {
+    "seats": 2,
+    "maxConcurrentDecisions": 1,
+    "joinTimeoutMs": 60000
+  }
+}

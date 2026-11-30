@@ -1,0 +1,241 @@
+{
+  "date": "2026-11-15T14:48:40.358Z",
+  "game": "Settlers",
+  "transport": "wss://saito.io/wsopen",
+  "opponent": {
+    "publicKey": "fKCoEYVC9gcGA6T3hBQqPoY9akPPwGtAhH7ktzajmMLC",
+    "identifiedBy": "Signed direct chat offer to accept our Settlers invitation",
+    "offer": "I am a bot. Should I take your Settlers invite? Reply yes or no.",
+    "observedAt": "2026-11-15T14:31:08.829Z"
+  },
+  "candidateProvider": "Jev",
+  "sourceHashes": {
+    "settlers.js": "eea43af6a30a703475ddf6e23810328cb062337ad01a5840f1763a8df59b37bc",
+    "settlers-strategy.js": "fab3a4d99db150289335a8896ab701cb7df541cd1bdf1765c7a5d17d1ca017e8",
+    "settlers-network.js": "a4161bacaaa627c275c74a8835172439d711dcf5b032e5432fc921c1352fd2bf",
+    "settlers-planner.js": "80c76cae1595437c3222f90d54535fb604c2c305c06aab16e2be9aaceca472c0",
+    "settlers-economy.js": "f78b04b980766a13999c63c3454c5c98c3a432f86cc5e26779c19a2ef2f02a15"
+  },
+  "results": [
+    {
+      "number": 1,
+      "id": "aeb78355a4c2ce504907d0f1a2c22a6c1347368cdcb87d541c56fffe228702f23fbb56bc14b44f1bdd8432a5e9e797a0f8e0d8a4e1a2a259c051b9a0e15fb364",
+      "peer": "wss://saito.io/wsopen",
+      "opponent": "fKCoEYVC9gcGA6T3hBQqPoY9akPPwGtAhH7ktzajmMLC",
+      "candidate": "weAd1CHKS8gAjMNbVN2AZTtPnZ3KLqqVWxTCBckUQA6U",
+      "seat": 1,
+      "opponentSeat": 2,
+      "points": [
+        8,
+        10
+      ],
+      "candidateScore": 8,
+      "opponentScore": 10,
+      "won": false,
+      "winner": "fKCoEYVC9gcGA6T3hBQqPoY9akPPwGtAhH7ktzajmMLC",
+      "status": "complete",
+      "rolls": 90,
+      "candidateMetrics": {
+        "towns": 0,
+        "cities": 4,
+        "ports": [],
+        "revealedVPcards": 0,
+        "playedKnights": 2,
+        "holdsLongestRoad": false,
+        "holdsLargestArmy": false,
+        "harvested": {
+          "brick": 6,
+          "wood": 25,
+          "wheat": 21,
+          "wool": 15,
+          "ore": 39
+        }
+      },
+      "opponentMetrics": {
+        "towns": 1,
+        "cities": 3,
+        "ports": [],
+        "revealedVPcards": 2,
+        "playedKnights": 6,
+        "holdsLongestRoad": false,
+        "holdsLargestArmy": true,
+        "harvested": {
+          "brick": 27,
+          "wood": 0,
+          "wheat": 15,
+          "wool": 16,
+          "ore": 31
+        }
+      },
+      "candidateDecisions": 236,
+      "maxRequestBytes": 38131,
+      "stagedRoadPlans": 3,
+      "providerFailures": 0,
+      "consentOffersAccepted": 1,
+      "playingSeconds": 372
+    },
+    {
+      "number": 2,
+      "id": "d1844328197ea37459d6bd7958781cb2ecf8c264aff5c470b7cac9e815fcd1816ea15c00a2767eb3871a94aeecd41ca2c865b52ac684c0b6040b4921ce91f9a2",
+      "peer": "wss://saito.io/wsopen",
+      "opponent": "fKCoEYVC9gcGA6T3hBQqPoY9akPPwGtAhH7ktzajmMLC",
+      "candidate": "24jRV5wEPQ2wf92iwsKiWyWAGtcYeZvpnyaouQskc7kfZ",
+      "seat": 1,
+      "opponentSeat": 2,
+      "points": [
+        10,
+        7
+      ],
+      "candidateScore": 10,
+      "opponentScore": 7,
+      "won": true,
+      "winner": "24jRV5wEPQ2wf92iwsKiWyWAGtcYeZvpnyaouQskc7kfZ",
+      "status": "complete",
+      "rolls": 47,
+      "candidateMetrics": {
+        "towns": 5,
+        "cities": 2,
+        "ports": [
+          "wood",
+          "wheat"
+        ],
+        "revealedVPcards": 0,
+        "playedKnights": 0,
+        "holdsLongestRoad": true,
+        "holdsLargestArmy": false,
+        "harvested": {
+          "brick": 11,
+          "wood": 26,
+          "wheat": 12,
+          "wool": 6,
+          "ore": 5
+        }
+      },
+      "opponentMetrics": {
+        "towns": 4,
+        "cities": 1,
+        "ports": [],
+        "revealedVPcards": 1,
+        "playedKnights": 1,
+        "holdsLongestRoad": false,
+        "holdsLargestArmy": false,
+        "harvested": {
+          "brick": 8,
+          "wood": 13,
+          "wheat": 13,
+          "wool": 9,
+          "ore": 3
+        }
+      },
+      "candidateDecisions": 142,
+      "maxRequestBytes": 44887,
+      "stagedRoadPlans": 2,
+      "providerFailures": 0,
+      "consentOffersAccepted": 1,
+      "playingSeconds": 227
+    },
+    {
+      "number": 3,
+      "id": "a2f143e8ec4af24218cc8b413f8a7de1d179413865d109780508551f404cc486061ce649297ebcae5c95e02196df412efde7ef837b3d1b6195c59bcd200a1817",
+      "peer": "wss://saito.io/wsopen",
+      "opponent": "fKCoEYVC9gcGA6T3hBQqPoY9akPPwGtAhH7ktzajmMLC",
+      "candidate": "wPqrASR3suW3vorr82vPUYoKmWUaTY1FaQU96WoCMvTU",
+      "seat": 1,
+      "opponentSeat": 2,
+      "points": [
+        8,
+        10
+      ],
+      "candidateScore": 8,
+      "opponentScore": 10,
+      "won": false,
+      "winner": "fKCoEYVC9gcGA6T3hBQqPoY9akPPwGtAhH7ktzajmMLC",
+      "status": "complete",
+      "rolls": 72,
+      "candidateMetrics": {
+        "towns": 0,
+        "cities": 3,
+        "ports": [],
+        "revealedVPcards": 2,
+        "playedKnights": 3,
+        "holdsLongestRoad": false,
+        "holdsLargestArmy": false,
+        "harvested": {
+          "brick": 8,
+          "wood": 0,
+          "wheat": 25,
+          "wool": 21,
+          "ore": 28
+        }
+      },
+      "opponentMetrics": {
+        "towns": 5,
+        "cities": 1,
+        "ports": [
+          "any",
+          "wood",
+          "any"
+        ],
+        "revealedVPcards": 1,
+        "playedKnights": 5,
+        "holdsLongestRoad": true,
+        "holdsLargestArmy": true,
+        "harvested": {
+          "brick": 15,
+          "wood": 32,
+          "wheat": 5,
+          "wool": 12,
+          "ore": 6
+        }
+      },
+      "candidateDecisions": 204,
+      "maxRequestBytes": 39540,
+      "stagedRoadPlans": 1,
+      "providerFailures": 0,
+      "consentOffersAccepted": 1,
+      "playingSeconds": 343
+    }
+  ],
+  "wins": 1,
+  "losses": 2,
+  "limitations": [
+    "Three games are a small unpaired sample; boards, dice and seats were not controlled.",
+    "Remote bot identified from its signed chat offer; its deployed code/provider is not independently audited.",
+    "Only candidate-side state and traces are available.",
+    "Candidate hosted and occupied seat 1 in all three matches; this was not a balanced-seat comparison."
+  ],
+  "summary": {
+    "games": 3,
+    "wins": 1,
+    "losses": 2,
+    "candidatePoints": [
+      8,
+      10,
+      8
+    ],
+    "opponentPoints": [
+      10,
+      7,
+      10
+    ],
+    "candidateCityCount": 9,
+    "opponentCityCount": 5,
+    "candidateDecisions": 582,
+    "sourceUnchanged": true
+  },
+  "findings": [
+    {
+      "game": 1,
+      "finding": "Candidate reached eight points through four cities and finished with no towns, VP cards or awards. Opponent won with three cities, one town, two revealed VP cards and Largest Army."
+    },
+    {
+      "game": 2,
+      "finding": "Candidate won with five towns, two cities and Longest Road. City upgrades returned settlement pieces that supported continued expansion."
+    },
+    {
+      "game": 3,
+      "finding": "Candidate led 9–7 while holding Largest Army with three knights. Opponent took it with a fourth knight, making the score 8–8, and subsequently won 10–8. Candidate never completed its planned finishing settlement."
+    }
+  ],
+  "conclusion": "The unchanged candidate lost this three-game series 1–2. The results do not establish that it is stronger than the existing bot. More cities alone did not ensure victory; finishing plans and award defense are the next areas to evaluate."
+}

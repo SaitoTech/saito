@@ -1,0 +1,7 @@
+{
+  "peer": "wss://saito.io/wsopen",
+  "game": "Conquest",
+  "agent": "jev",
+  "chatAgent": null,
+  "dataDir": "../../../runner-data/jev-check"
+}
