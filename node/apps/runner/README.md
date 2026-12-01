@@ -57,21 +57,21 @@ Run the following from `node/` after stopping the previous daemon. Enter the
 absolute directory of the runner host's existing, uncompromised wallet (the
 directory containing its `options.json`). The profile uses the peer in the
 Jev daemon template. If your host uses a different peer, set it in the generated
-private file before starting. Open chat is disabled. Jev uses the replacement
-`TYPESAFE_API_KEY` in the process environment.
+private file before starting. Open chat is disabled. Setup reuses the host's `jev` connection in
+`apps/runner/config/agents.json` when available. Otherwise the example connection
+reads the existing `TYPESAFE_API_KEY` from the process environment.
 
 ```bash
 read -r -p 'Existing wallet directory: ' runner_wallet
 node apps/runner/scripts/configure-jev.js "$runner_wallet"
-read -rs -p 'Replacement Jev API key: ' TYPESAFE_API_KEY && echo
-export TYPESAFE_API_KEY
 npm run runner -- doctor apps/runner/config/daemon-jev.json
 npm run runner -- daemon apps/runner/config/daemon-jev.json
 ```
 
-The configurator preserves existing matching profiles and rejects a conflicting
-profile. It never opens the wallet for writing. Use this same config path in
-PM2 and provide the token in its environment. Run only one daemon per wallet.
+Rerunning setup updates an older generated profile to use the local Jev connection
+when available. Use the same config path in PM2. If your connection reads its
+key from an environment variable, supply that variable to PM2 and the shell
+running `doctor`. Run only one daemon per wallet.
 
 ## Private agent connections
 

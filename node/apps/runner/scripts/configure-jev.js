@@ -15,15 +15,38 @@ function configureJev(directory, wallet) {
   const profile = require('../config-src/daemon-jev.example.json');
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const target = path.join(directory, 'daemon-jev.json');
-  if (fs.existsSync(target)) {
+  const exists = fs.existsSync(target);
+  const settings = exists ? JSON.parse(fs.readFileSync(target, 'utf8')) : { ...profile, dataDir };
+  if (exists) {
     const config = loadConfig(target);
     if (config.dataDir !== dataDir || config.chatProvider ||
         JSON.stringify(config.daemon.games) !== JSON.stringify(profile.daemon.games) ||
         profile.daemon.games.some(game => config.gameProviders?.[game]?.type !== 'jev')) {
       throw Error('Existing daemon-jev.json selects different settings. Review it before starting.');
     }
-  } else {
-    fs.writeFileSync(target, JSON.stringify({ ...profile, dataDir }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+  }
+
+  // Older generated profiles always pointed at the environment-only example.
+  const registry = path.join(directory, 'agents.json');
+  let useLocal = false;
+  if (settings.agentsFile === profile.agentsFile && fs.existsSync(registry)) {
+    let agents;
+    try { agents = JSON.parse(fs.readFileSync(registry, 'utf8')); }
+    catch { throw Error('Could not read the local agents.json'); }
+    useLocal = Array.isArray(agents.connections) &&
+      agents.connections.some(connection => connection?.id === 'jev' && connection.type === 'jev');
+  }
+  if (useLocal) settings.agentsFile = 'agents.json';
+  if (!exists || useLocal) {
+    const temporary = target + '.' + require('node:crypto').randomUUID();
+    try {
+      fs.writeFileSync(temporary, JSON.stringify(settings, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+      loadConfig(temporary);
+      if (exists) fs.renameSync(temporary, target);
+      else fs.linkSync(temporary, target);
+    } finally {
+      fs.rmSync(temporary, { force: true });
+    }
   }
   console.log(target);
 }
