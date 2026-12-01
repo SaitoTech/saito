@@ -1,0 +1,5 @@
+runner-data/
+config/
+reports/
+!lib/games/wordblocks/
+.pull-backup.*/

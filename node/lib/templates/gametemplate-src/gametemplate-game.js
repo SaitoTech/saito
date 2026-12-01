@@ -792,7 +792,7 @@ class GameGame {
     const game_id = this.game.id;
     const slug = typeof this.returnSlug === 'function' ? this.returnSlug() : this.name;
     let link =
-      window.location.origin +
+      (this.app.HEADLESS ? this.app.options.runnerOrigin : window.location.origin) +
       `/arcade/?game=${encodeURIComponent(slug)}&game_id=${encodeURIComponent(game_id)}`;
 
     newtx.msg = {

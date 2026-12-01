@@ -1,0 +1,10 @@
+{
+  "peer": "wss://saito.io/wsopen",
+  "game": "Wordblocks",
+  "dataDir": "./apps/runner/runner-data/wordblocks",
+  "players": 2,
+  "options": { "dictionary": "sowpods", "clock": 0 },
+  "wordblocksStrategy": "strategic",
+  "agent": "heuristic",
+  "chatAgent": null
+}

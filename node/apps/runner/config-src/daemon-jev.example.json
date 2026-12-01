@@ -1,0 +1,28 @@
+{
+  "peer": "wss://saito.io/wsopen",
+  "game": "Conquest",
+  "dataDir": "./runner-data/daemon",
+  "daemon": {
+    "games": [
+      "Conquest",
+      "Wordblocks",
+      "Settlers"
+    ],
+    "mode": "ask",
+    "joinDelayMs": 60000,
+    "consentTimeoutMs": 600000,
+    "refreshMs": 30000,
+    "community": true
+  },
+  "pollMs": 250,
+  "idleTimeoutMs": 600000,
+  "maxDecisions": 10000,
+  "agent": "jev",
+  "gameAgents": {
+    "Conquest": "jev",
+    "Wordblocks": "jev",
+    "Settlers": "jev"
+  },
+  "chatAgent": null,
+  "agentsFile": "../config-src/agents.example.json"
+}
