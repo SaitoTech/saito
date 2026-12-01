@@ -1196,13 +1196,15 @@ class Workspace {
     const started = (doc?.actions || []).length > 0;
     const index = recognizedSignerIndex(this.app, doc);
     const user = index == null ? null : doc?.users?.[index];
+    const verified = Boolean(user && verificationSatisfied(this.app, doc, user));
     const signing = Boolean(
       doc?.finalized
       && user
-      && verificationSatisfied(this.app, doc, user)
+      && verified
       && unsignedPlacements(this.app, doc, index).length
     );
-    return signingGuideText(doc?.finalized === true, started, signing);
+    const complete = Boolean(doc?.finalized && verified && !signing);
+    return signingGuideText(doc?.finalized === true, started, signing, complete);
   }
 
   openSignPrompt(field, options = {}) {
@@ -2567,8 +2569,11 @@ function signingReady(app, doc) {
   return userActionsSigned(app, doc.actions, doc.users, index, doc);
 }
 
-function signingGuideText(finalized, started, signing) {
+function signingGuideText(finalized, started, signing, complete = false) {
   if (finalized) {
+    if (complete) {
+      return 'You have signed this document. Click continue to proceed.';
+    }
     return signing
       ? 'Click below to add your signatures.'
       : 'Review the document and provide your signature where needed.';
