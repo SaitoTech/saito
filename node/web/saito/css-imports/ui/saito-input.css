@@ -151,6 +151,11 @@ div.saito-input .text-input {
 	opacity: 1;
 }
 
+.saito-input :where(.text-input[contenteditable='true']):focus-visible {
+	outline: 2px solid var(--saito-ring);
+	outline-offset: 2px;
+}
+
 .selection-box-window {
 	position: relative;
 	width: 100%;
@@ -344,6 +349,11 @@ emoji-picker {
 .saito-input-contact:hover,
 .saito-input-contact:focus {
 	background-color: var(--saito-primary);
+}
+
+.saito-input-contact:focus-visible {
+	outline: 2px solid var(--saito-ring);
+	outline-offset: 2px;
 }
 .saito-input-quote {
 	display: grid;

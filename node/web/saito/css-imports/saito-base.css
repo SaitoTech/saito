@@ -130,11 +130,6 @@ p.large {
   font-weight: bold;
 }
 
-p,
-p.middle {
-  text-indent: 0;
-}
-
 p::-webkit-scrollbar {
   display: none;
 }
@@ -144,7 +139,6 @@ p.small {
 }
 
 li p {
-  text-indent: 0;
   display: inline;
 }
 

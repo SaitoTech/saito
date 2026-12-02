@@ -45,7 +45,12 @@
 .redsquare-profile-nav .item:hover,
 .redsquare-profile-nav .item:focus-visible {
   color: var(--saito-foreground);
-  outline: none;
+}
+
+.redsquare-profile .saito-profile-footer .nav .item:focus-visible,
+.redsquare-profile-nav .item:focus-visible {
+  outline: 2px solid var(--saito-ring);
+  outline-offset: -2px;
 }
 
 .redsquare-profile .saito-profile-footer .nav .item.active,

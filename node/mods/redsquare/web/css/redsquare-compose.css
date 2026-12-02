@@ -121,14 +121,9 @@
   border: none;
   background: transparent;
   box-shadow: none;
-  outline: none;
   color: inherit;
   font: inherit;
   line-height: 1.45;
-}
-
-.compose .input:focus {
-  outline: none;
 }
 
 .compose .image-preview {
