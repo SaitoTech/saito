@@ -856,8 +856,9 @@ impl Transaction {
         blockchain: &Blockchain,
         validate_against_utxo: bool,
     ) -> bool {
+
         // Oct 21, 2026 - Yusef compromise
-        if blockchain.get_latest_block_id() > 1256266 {
+        if blockchain.get_latest_block_id() > 1256266 && !self.is_atr_transaction() {
             if self
                 .from
                 .iter()
