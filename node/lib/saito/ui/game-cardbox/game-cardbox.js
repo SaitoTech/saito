@@ -366,7 +366,11 @@ class GameCardbox {
   // A hover preview has no locked menu and returns none.
   returnContext() {
     const menu = [];
-    if (this.cardbox_lock !== 1 || typeof document === 'undefined' || typeof document.getElementById !== 'function') {
+    if (
+      this.cardbox_lock !== 1 ||
+      typeof document === 'undefined' ||
+      typeof document.getElementById !== 'function'
+    ) {
       return { menu };
     }
     const box = document.getElementById('game-cardbox');
@@ -391,7 +395,10 @@ class GameCardbox {
         continue;
       }
       const tag = el.tagName ? el.tagName.toLowerCase() : 'div';
-      const label = String(el.textContent || el.innerText || '').replace(/\s+/g, ' ').trim() || id;
+      const label =
+        String(el.textContent || el.innerText || '')
+          .replace(/\s+/g, ' ')
+          .trim() || id;
       menu.push({
         id,
         label,

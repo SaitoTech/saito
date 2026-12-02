@@ -1684,16 +1684,16 @@ impl Block {
                                 atr_block.hash.to_hex()
                             );
 
-			    //
+                            //
                             // estimate amount looping around chain
-			    //
+                            //
                             let total_utxo_staked =
                                 configs.get_consensus_config().unwrap().genesis_period
                                     * previous_block_avg_nolan_rebroadcast_per_block;
 
-			    //
+                            //
                             // divide the treasury
-			    //
+                            //
                             let expected_atr_payout = if total_utxo_staked > 0 {
                                 previous_block_treasury / total_utxo_staked
                             } else {
@@ -1703,17 +1703,16 @@ impl Block {
                             // +1 gives us payout multiplier
                             let expected_atr_multiplier = 1 + expected_atr_payout;
 
-			    //
+                            //
                             // loop through block to find transactions needing ATR rebroadcasting
-			    //
+                            //
                             for transaction in &atr_block.transactions {
-
-				//
-				// two types of transactions, handled separately
-				//
+                                //
+                                // two types of transactions, handled separately
+                                //
                                 // - `nft_tuples` ([Bound, Normal, Bound])
                                 // - `regular_slips` (normal valid UTXO)
-				//
+                                //
                                 let mut nft_tuples: Vec<(Slip, Slip, Slip)> = Vec::new();
                                 let mut regular_slips: Vec<Slip> = Vec::new();
 
@@ -1721,9 +1720,9 @@ impl Block {
                                 while i < transaction.to.len() {
                                     let slip = &transaction.to[i];
 
-				    //
-				    // NFT Tuples
-				    //
+                                    //
+                                    // NFT Tuples
+                                    //
                                     if slip.slip_type == SlipType::Bound
                                         && i + 2 < transaction.to.len()
                                     {
@@ -1731,9 +1730,9 @@ impl Block {
                                         let slip2 = &transaction.to[i + 1];
                                         let slip3 = &transaction.to[i + 2];
 
-					//
-					// skip if spent
-					//
+                                        //
+                                        // skip if spent
+                                        //
                                         if self
                                             .slips_spent_this_block
                                             .contains_key(&slip2.get_utxoset_key())
@@ -1742,9 +1741,9 @@ impl Block {
                                             continue;
                                         }
 
-					//
-					// skip if not spendable
-					//
+                                        //
+                                        // skip if not spendable
+                                        //
                                         if (slip2.slip_type == SlipType::Normal
                                             || slip2.slip_type == SlipType::ATR)
                                             && slip3.slip_type == SlipType::Bound
@@ -1758,15 +1757,14 @@ impl Block {
                                                     slip2.clone(),
                                                     slip3.clone(),
                                                 ));
-
                                             }
 
                                             i += 3;
                                             continue;
 
-					//
-					// skip non-tupled bound slips
-					//
+                                        //
+                                        // skip non-tupled bound slips
+                                        //
                                         } else {
                                             i += 1;
                                             continue;
@@ -1774,8 +1772,8 @@ impl Block {
                                     }
 
                                     //
-				    // otherwise, collect all normal, unspent slips
-				    //
+                                    // otherwise, collect all normal, unspent slips
+                                    //
                                     if slip.validate(&blockchain.utxoset) {
                                         if self
                                             .slips_spent_this_block
@@ -1789,13 +1787,11 @@ impl Block {
                                     i += 1;
                                 }
 
-
                                 //
                                 // Generate a single ATR rebroadcast transaction for all NFT tuples
                                 // so they move together as one UTXO in the network.
                                 //
                                 if !nft_tuples.is_empty() {
-
                                     let mut from_nft_tuples: Vec<(Slip, Slip, Slip)> = Vec::new();
                                     let mut to_nft_tuples: Vec<(Slip, Slip, Slip)> = Vec::new();
 

@@ -47,7 +47,7 @@
     "@giphy/js-fetch-api": "5.8.0",
     "@mixin.dev/mixin-node-sdk": "7.6.2",
     "@multiversx/sdk-core": "13.17.2",
-    "@pdf-lib/fontkit": "^1.1.1",
+    "@pdf-lib/fontkit": "1.1.1",
     "@taasfi/multicoin-address-validator": "0.5.27",
     "acorn": "8.15.0",
     "axios": "0.35.0",
@@ -83,7 +83,7 @@
     "node-fetch": "2.7.0",
     "node-html-parser": "6.1.13",
     "nodemailer": "10.6.2",
-    "pdf-lib": "^1.17.1",
+    "pdf-lib": "1.17.1",
     "pdfjs-dist": "3.11.174",
     "react": "18.3.1",
     "react-dom": "18.3.1",
@@ -137,7 +137,7 @@
   },
   "overrides": {
     "saito-js": {
-      "ws": "$ws"
+      "ws": "8.23.3"
     },
     "ts-jest": {
       "typescript": "5.4.5"
