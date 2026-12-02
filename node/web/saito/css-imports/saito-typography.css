@@ -2,10 +2,6 @@
 font imports
 -----------------------------------------------------------------*/
 @font-face {
-  font-family: 'p-word';
-  src: url('/saito/fonts/password.ttf') format('truetype');
-}
-@font-face {
   font-family: 'digital-7';
   src: url('/saito/fonts/digital-7.mono.ttf') format('truetype');
   font-weight: normal;

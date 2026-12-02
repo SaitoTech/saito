@@ -1,6 +1,15 @@
 /* SaitoOverlay — shell only: backdrop, position, size, panel, close, lifecycle.
    Forms/inputs/buttons/type inherit the Saito design system. */
 
+@font-face {
+  font-family: 'p-word';
+  src: url('/saito/fonts/password.ttf') format('truetype');
+}
+
+.saito-recovery .saito-password {
+  font-family: 'p-word';
+}
+
 .saito-overlay-backdrop {
   position: fixed !important;
   display: none;
