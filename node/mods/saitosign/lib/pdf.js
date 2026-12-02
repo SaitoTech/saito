@@ -1,0 +1,388 @@
+const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
+const fontkit = require('@pdf-lib/fontkit');
+const { allActionsSigned, emailEvidence, verifyServerAttestation } = require('./auth');
+const { pdfEntries } = require('./document');
+
+const SIGNATURE_FONT_URL = '/saitosign/fonts/dancing-script-latin-400-normal.woff';
+const SIGNATURE_FONT_FILE = 'dancing-script-latin-400-normal.woff';
+const UNAVAILABLE_TIME = 'Not recorded in the SaitoSign signing record';
+let signatureFontPromise = null;
+
+class PDF {
+  constructor(app) {
+    this.app = app;
+  }
+
+  async generateCompletedPDF(session) {
+    const sources = pdfEntries(session);
+    const actions = Array.isArray(session?.actions) ? session.actions : [];
+    const required = actions.filter((action) => action.type === 'signature' || action.type === 'initial');
+    if (!sources.length || !required.length || allActionsSigned(this.app, actions, session?.users, session) !== true) {
+      throw new Error('The signing session is not complete, so signed.pdf cannot be generated.');
+    }
+
+    const signatureFontBytes = await this.loadSignatureFont();
+    const output = await PDFDocument.create();
+    output.registerFontkit(fontkit);
+    const signatureFont = await output.embedFont(signatureFontBytes, { subset: true });
+    const regular = await output.embedFont(StandardFonts.Helvetica);
+    const bold = await output.embedFont(StandardFonts.HelveticaBold);
+    const italic = await output.embedFont(StandardFonts.HelveticaOblique);
+    const pageMap = [];
+    const documents = [];
+    let globalPage = 1;
+
+    for (let documentIndex = 0; documentIndex < sources.length; documentIndex += 1) {
+      const source = sources[documentIndex];
+      const sourceBytes = bytesFromBase64(source?.pdf);
+      if (!sourceBytes.length) {
+        throw new Error(`The original PDF “${source?.name || `Document ${documentIndex + 1}`}” is empty.`);
+      }
+      let sourceDocument;
+      try {
+        sourceDocument = await PDFDocument.load(sourceBytes, { ignoreEncryption: false });
+      } catch (err) {
+        throw new Error(`The original PDF “${source?.name || `Document ${documentIndex + 1}`}” could not be read: ${err.message}`);
+      }
+      const pageIndices = sourceDocument.getPageIndices();
+      if (Number(source?.page_count) > 0 && Number(source.page_count) !== pageIndices.length) {
+        throw new Error(`The original PDF “${source?.name || `Document ${documentIndex + 1}`}” has a page count that does not match the signing session.`);
+      }
+      const copied = await output.copyPages(sourceDocument, pageIndices);
+      const firstGlobalPage = globalPage;
+      copied.forEach((page, localIndex) => {
+        output.addPage(page);
+        pageMap[globalPage] = { page, documentIndex, localPage: localIndex + 1 };
+        globalPage += 1;
+      });
+      documents.push({
+        name: String(source?.name || `Document ${documentIndex + 1}`),
+        pageCount: copied.length,
+        firstPage: firstGlobalPage
+      });
+    }
+
+    const serverKey = String(session?.serverFinalization?.publickey || '').trim();
+    const completionDate = serverKey && verifyServerAttestation(this.app, session, serverKey)
+      ? validDate(session?.serverFinalization?.finalized_at)
+      : null;
+    output.setTitle('SaitoSign — Completed Document');
+    output.setSubject('Completed documents and electronic signature records');
+    output.setCreator('SaitoSign');
+    output.setProducer('SaitoSign with pdf-lib');
+    if (completionDate) {
+      output.setCreationDate(completionDate);
+      output.setModificationDate(completionDate);
+    }
+
+    this.drawCover(output, { documents, actions, users: session?.users || [], completionDate, regular, bold, italic });
+    this.drawFields(pageMap, actions, session?.users || [], signatureFont, regular);
+    this.drawAppendix(output, { documents, actions, users: session?.users || [], session, signatureFont, regular, bold });
+    return output.save({ useObjectStreams: false });
+  }
+
+  async loadSignatureFont() {
+    if (!signatureFontPromise) {
+      signatureFontPromise = loadSignatureFontBytes().catch((err) => {
+        signatureFontPromise = null;
+        throw err;
+      });
+    }
+    return signatureFontPromise;
+  }
+
+  drawCover(document, data) {
+    const page = document.insertPage(0, [612, 792]);
+    const { documents, actions, users, completionDate, regular, bold, italic } = data;
+    const margin = 52;
+    let y = 718;
+    page.drawText('SaitoSign — Completed Document', {
+      x: margin, y, size: 22, font: bold, color: rgb(0.08, 0.14, 0.22)
+    });
+    y -= 38;
+    y = drawParagraph(page,
+      'This PDF contains the completed documents and a record of the electronic signatures applied by the participating parties.',
+      margin, y, 508, regular, 11, 16, rgb(0.2, 0.24, 0.3));
+    y -= 14;
+    page.drawText('Signing summary', { x: margin, y, size: 14, font: bold, color: rgb(0.08, 0.14, 0.22) });
+    y -= 25;
+
+    const headers = ['Signer', 'Documents signed', 'Status', 'Fields'];
+    const widths = [150, 180, 74, 106];
+    let x = margin;
+    headers.forEach((label, index) => {
+      page.drawText(label, { x, y, size: 9, font: bold, color: rgb(0.2, 0.24, 0.3) });
+      x += widths[index];
+    });
+    page.drawLine({ start: { x: margin, y: y - 7 }, end: { x: 560, y: y - 7 }, thickness: 0.8, color: rgb(0.72, 0.76, 0.8) });
+    y -= 25;
+
+    const summaryRows = users.map((user, index) => {
+      const mine = actions.filter((action) => action.user === index);
+      const docs = new Set(mine.map((action) => documentForPage(documents, action.page)?.name).filter(Boolean));
+      return {
+        signer: String(user?.name || user?.email || `Signer ${index + 1}`),
+        email: String(user?.email || ''),
+        documents: [...docs].join(', ') || 'Unavailable',
+        status: mine.some((action) => action.type === 'signature' || action.type === 'initial') ? 'Completed' : 'N/A',
+        fields: `${mine.filter((action) => action.type === 'signature').length} signatures, ${mine.filter((action) => action.type === 'initial').length} initials`
+      };
+    }).filter((row, index) => actions.some((action) => action.user === index));
+
+    if (!summaryRows.length) {
+      page.drawText('No signer details are available.', { x: margin, y, size: 10, font: italic, color: rgb(0.35, 0.38, 0.42) });
+      y -= 22;
+    }
+    summaryRows.forEach((row) => {
+      const cells = [`${row.signer}${row.email ? `\n${row.email}` : ''}`, row.documents, row.status, row.fields];
+      x = margin;
+      const rowTop = y;
+      cells.forEach((value, index) => {
+        drawWrappedText(page, value, x, rowTop, widths[index] - 8, regular, 9, 12, 2, rgb(0.18, 0.2, 0.24));
+        x += widths[index];
+      });
+      y -= 38;
+      page.drawLine({ start: { x: margin, y: y + 7 }, end: { x: 560, y: y + 7 }, thickness: 0.35, color: rgb(0.86, 0.87, 0.89) });
+    });
+
+    y -= 10;
+    page.drawText(`Documents: ${documents.length}`, { x: margin, y, size: 10, font: regular, color: rgb(0.18, 0.2, 0.24) });
+    y -= 17;
+    const completedLabel = completionDate ? completionDate.toISOString() : UNAVAILABLE_TIME;
+    page.drawText(`Session completion: ${completedLabel}`, { x: margin, y, size: 10, font: regular, color: rgb(0.18, 0.2, 0.24) });
+    y -= 34;
+    y = drawParagraph(page,
+      'This is a generated presentation copy. The original PDFs and SaitoSign cryptographic records are preserved separately in this ZIP. Editing or copying pages into this presentation PDF does not preserve any embedded PDF digital signatures from the originals.',
+      margin, y, 508, italic, 9, 13, rgb(0.4, 0.42, 0.46));
+    return page;
+  }
+
+  drawFields(pageMap, actions, users, signatureFont, regular) {
+    for (const action of actions) {
+      const mapped = pageMap[Number(action.page)];
+      if (!mapped) continue;
+      const page = mapped.page;
+      const { width: pageWidth, height: pageHeight } = page.getSize();
+      const x = clamp(Number(action.x), 0, 1) * pageWidth;
+      const top = clamp(Number(action.y), 0, 1) * pageHeight;
+      const width = clamp(Number(action.width), 0, 1) * pageWidth;
+      const height = clamp(Number(action.height), 0, 1) * pageHeight;
+      if (width <= 0 || height <= 0) continue;
+      const user = users[action.user];
+      const name = String(user?.name || user?.email || 'Signer');
+      const value = action.type === 'signature'
+        ? name
+        : action.type === 'initial'
+          ? initials(name)
+          : action.type === 'date'
+            ? 'Timestamp unavailable'
+            : '';
+      if (!value) continue;
+      drawTextFit(page, value, {
+        x: x + 2,
+        y: pageHeight - top - height + Math.max(1, height * 0.12),
+        width: Math.max(1, width - 4),
+        height: Math.max(1, height - 2),
+        font: action.type === 'signature' ? signatureFont : regular,
+        maxSize: action.type === 'signature' ? height * 0.72 : height * 0.48,
+        minSize: 5,
+        color: rgb(0.08, 0.12, 0.2)
+      });
+    }
+  }
+
+  drawAppendix(document, data) {
+    const { documents, actions, users, session, signatureFont, regular, bold } = data;
+    let page = null;
+    let y = 0;
+    const margin = 48;
+    const newPage = (title = false) => {
+      page = document.addPage([612, 792]);
+      y = 744;
+      if (title) {
+        page.drawText('Appendix — Electronic Signature Records', {
+          x: margin, y, size: 17, font: bold, color: rgb(0.08, 0.14, 0.22)
+        });
+        y -= 32;
+        page.drawText('Individual field records, grouped by original document and signing order.', {
+          x: margin, y, size: 9, font: regular, color: rgb(0.34, 0.37, 0.41)
+        });
+        y -= 26;
+      }
+    };
+    newPage(true);
+
+    const grouped = documents.map((doc, index) => ({
+      doc,
+      index,
+      actions: actions.filter((action) => {
+        const source = documentForPage(documents, action.page);
+        return source === doc;
+      }).sort((left, right) => Number(left.user) - Number(right.user) || Number(left.page) - Number(right.page) || Number(left.id) - Number(right.id))
+    }));
+    grouped.forEach(({ doc, actions: documentActions }) => {
+      if (y < 90) newPage(true);
+      page.drawText(doc.name, { x: margin, y, size: 12, font: bold, color: rgb(0.12, 0.17, 0.24) });
+      y -= 22;
+      if (!documentActions.length) {
+        page.drawText('No signature, initial or timestamp fields were recorded for this document.', {
+          x: margin, y, size: 9, font: regular, color: rgb(0.35, 0.38, 0.42)
+        });
+        y -= 20;
+      }
+      documentActions.forEach((action) => {
+        const user = users[action.user] || {};
+        const name = String(user.name || user.email || `Signer ${Number(action.user) + 1}`);
+        const actionType = action.type === 'initial' ? 'Initial' : action.type === 'date' ? 'Timestamp' : 'Signature';
+        const originalPage = Number(action.page) - doc.firstPage + 1;
+        const reference = `${signerEvidencePath(users, Number(action.user))}signatures.json — action ${action.id}`;
+        const emailProof = emailEvidence(this.app, user).find((entry) => entry.valid && entry.returned);
+        const lines = [
+          `Signer name (as recorded): ${name}`,
+          `Email: ${String(user.email || 'Unavailable')}${emailProof ? ` (verified against public key by ${emailProof.serverKey})` : ' (no verified email relationship found)'}`,
+          `Public key: ${String(user.publickey || 'Unavailable')}`,
+          `Original page: ${originalPage}   Field type: ${actionType}`,
+          `Signing timestamp: ${UNAVAILABLE_TIME}`,
+          `Cryptographic record: ${reference}`
+        ];
+        const height = 108;
+        if (y - height < 44) newPage(true);
+        page.drawRectangle({
+          x: margin, y: y - height + 8, width: 516, height: height - 4,
+          borderColor: rgb(0.82, 0.84, 0.87), borderWidth: 0.6, color: rgb(0.985, 0.987, 0.99)
+        });
+        let lineY = y - 12;
+        if (action.type === 'signature') {
+          page.drawText(name, { x: margin + 10, y: lineY - 8, size: 16, font: signatureFont, color: rgb(0.08, 0.12, 0.2) });
+          lineY -= 22;
+        } else if (action.type === 'initial') {
+          page.drawText(initials(name), { x: margin + 10, y: lineY - 6, size: 13, font: signatureFont, color: rgb(0.08, 0.12, 0.2) });
+          lineY -= 18;
+        } else if (action.type === 'date') {
+          page.drawText(UNAVAILABLE_TIME, { x: margin + 10, y: lineY - 5, size: 8, font: regular, color: rgb(0.4, 0.42, 0.46) });
+          lineY -= 16;
+        }
+        lines.forEach((line) => {
+          drawWrappedText(page, line, margin + 10, lineY, 496, regular, 8, 10, 2, rgb(0.2, 0.23, 0.28));
+          lineY -= 11;
+        });
+        y -= height + 8;
+      });
+      y -= 8;
+    });
+
+    const hash = String(session?.hash || '').trim();
+    if (hash) {
+      if (y < 80) newPage();
+      page.drawText('SaitoSign session document hash', { x: margin, y, size: 9, font: bold, color: rgb(0.2, 0.23, 0.28) });
+      y -= 14;
+      drawWrappedText(page, hash, margin, y, 516, regular, 8, 10, 3, rgb(0.2, 0.23, 0.28));
+    }
+    return page;
+  }
+}
+
+async function loadSignatureFontBytes() {
+  try {
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      const response = await fetch(SIGNATURE_FONT_URL);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return new Uint8Array(await response.arrayBuffer());
+    }
+    const fs = await import(/* webpackIgnore: true */ 'node:fs/promises');
+    const path = await import(/* webpackIgnore: true */ 'node:path');
+    return new Uint8Array(await fs.readFile(path.resolve(__dirname, '../web/fonts', SIGNATURE_FONT_FILE)));
+  } catch (err) {
+    throw new Error(`The cursive signature font could not be loaded: ${err.message}`);
+  }
+}
+
+function bytesFromBase64(value) {
+  const clean = String(value || '').replace(/\s/g, '');
+  if (typeof atob === 'function') {
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return bytes;
+  }
+  return Uint8Array.from(Buffer.from(clean, 'base64'));
+}
+
+function drawParagraph(page, text, x, y, maxWidth, font, size, lineHeight, color) {
+  const lines = wrapText(text, font, size, maxWidth);
+  lines.forEach((line) => {
+    page.drawText(line, { x, y, size, font, color });
+    y -= lineHeight;
+  });
+  return y;
+}
+
+function drawWrappedText(page, text, x, y, maxWidth, font, size, lineHeight, maxLines = Infinity, color = rgb(0, 0, 0)) {
+  const lines = wrapText(String(text || ''), font, size, maxWidth);
+  const visible = lines.slice(0, maxLines);
+  visible.forEach((line, index) => page.drawText(line, { x, y: y - index * lineHeight, size, font, color }));
+  return visible.length * lineHeight;
+}
+
+function wrapText(text, font, size, maxWidth) {
+  const lines = [];
+  for (const paragraph of String(text || '').split('\n')) {
+    let line = '';
+    for (const word of paragraph.split(/\s+/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && font.widthOfTextAtSize(next, size) > maxWidth) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = next;
+      }
+    }
+    if (line) lines.push(line);
+  }
+  return lines.length ? lines : [''];
+}
+
+function drawTextFit(page, text, box) {
+  const line = String(text || '');
+  let size = Math.min(box.maxSize, box.height);
+  while (size > box.minSize && (box.font.widthOfTextAtSize(line, size) > box.width || size > box.height)) size -= 0.5;
+  page.drawText(line, { x: box.x, y: box.y, size: Math.max(box.minSize, size), font: box.font, color: box.color, maxWidth: box.width });
+}
+
+function initials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  return parts.length ? parts.map((part) => Array.from(part)[0]).join('').toUpperCase().slice(0, 6) : '—';
+}
+
+function documentForPage(documents, page) {
+  const wanted = Number(page);
+  return documents.find((doc) => wanted >= doc.firstPage && wanted < doc.firstPage + doc.pageCount) || null;
+}
+
+function signerEvidencePath(users, userIndex) {
+  const used = new Set();
+  for (let index = 0; index <= userIndex; index += 1) {
+    const base = String(users[index]?.name || 'Signer')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\w.-]+/g, '_')
+      .replace(/^[_\.]+|[_\.]+$/g, '') || 'Signer';
+    let folder = base;
+    let suffix = 2;
+    while (used.has(folder.toLowerCase())) folder = `${base}_${suffix++}`;
+    used.add(folder.toLowerCase());
+    if (index === userIndex) return `signers/${folder}/`;
+  }
+  return 'signers/Signer/';
+}
+
+function validDate(value) {
+  const date = value ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime()) ? date : null;
+}
+
+function clamp(value, min, max) {
+  return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : min;
+}
+
+module.exports = PDF;

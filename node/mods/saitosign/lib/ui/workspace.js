@@ -1673,12 +1673,13 @@ class Workspace {
       return false;
     }
 
-    const type = form.querySelector('[data-field-type]')?.value;
+    const choice = form.querySelector('[data-field-type]')?.value;
+    const type = baseFieldType(choice);
     const chosen = form.querySelector('[data-field-signer]')?.value;
     if (!ACTION_TYPES[type]) {
       return false;
     }
-    const everyPage = everyPageChecked(form, type);
+    const everyPage = everyPageChoice(choice);
 
     if (chosen === 'new') {
       const name = form.querySelector('[data-signer-name]')?.value.trim() || '';
@@ -1728,7 +1729,8 @@ class Workspace {
       return false;
     }
 
-    const type = form.querySelector('[data-field-type]').value;
+    const choice = form.querySelector('[data-field-type]').value;
+    const type = baseFieldType(choice);
     const chosen = form.querySelector('[data-field-signer]').value;
     if (!ACTION_TYPES[type]) {
       return false;
@@ -1772,6 +1774,9 @@ class Workspace {
         stripSignatures(doc);
         doc.edited = true;
       }
+      if (action && everyPageChoice(choice)) {
+        ensureEveryPage(doc, action, this.app.wallet?.publicKey);
+      }
     } else {
       const box = geometryForNewField(type, draft);
       const placed = placeConfiguredAction(doc, {
@@ -1782,7 +1787,7 @@ class Workspace {
         y: box.y,
         width: box.width,
         height: box.height,
-        everyPage: everyPageChecked(form, type)
+        everyPage: everyPageChoice(choice)
       }, this.app.wallet?.publicKey);
       if (!placed) {
         return false;
@@ -1802,7 +1807,7 @@ class Workspace {
       return;
     }
     const chosen = form.querySelector('[data-field-signer]')?.value;
-    const type = form.querySelector('[data-field-type]')?.value || 'signature';
+    const type = baseFieldType(form.querySelector('[data-field-type]')?.value || 'signature');
     const index = chosen === 'new' ? doc.users.length : Number(chosen);
     const el = draft.id
       ? document.querySelector(`.workspace .field[data-field-id="${CSS.escape(String(draft.id))}"]`)
@@ -1832,7 +1837,7 @@ class Workspace {
       return false;
     }
     const form = document.querySelector('.saitosign-field');
-    const type = form?.querySelector('[data-field-type]')?.value;
+    const type = baseFieldType(form?.querySelector('[data-field-type]')?.value);
     if (doc.finalized && type !== action.type) {
       return false;
     }
@@ -1907,6 +1912,9 @@ class Workspace {
 
     const signer = existing ? doc.users[signer_index] : null;
     const action = existing ? actionById(doc, draft.id) : null;
+    if (existing && action && isReplicated(doc, action)) {
+      type = `${action.type}-all`;
+    }
     const can_sign = Boolean(doc.finalized && action && signer && canSignAction(this.app, action, signer, doc));
     const signer_ready = !choose_new && signer_index != null && Boolean(doc.users[signer_index]);
     const source = action ? pageSource(doc, action.page) : null;
@@ -1924,8 +1932,6 @@ class Workspace {
       replicated: isReplicated(doc, action),
       item_label: itemLabel(action, signer),
       document_name: source?.entry?.name || '',
-      allow_every_page: !existing,
-      every_page: false,
       can_sign,
       already_signed: Boolean(action && signer && verifyActionSignature(this.app, action, signer, doc)),
       sign_index: can_sign ? signer_index : null,
@@ -2609,9 +2615,12 @@ function waitForPaint() {
   });
 }
 
-function everyPageChecked(form, type) {
-  return (type === 'signature' || type === 'initial')
-    && Boolean(form?.querySelector('[data-every-page]')?.checked);
+function baseFieldType(type) {
+  return type === 'signature-all' ? 'signature' : type === 'initial-all' ? 'initial' : type;
+}
+
+function everyPageChoice(type) {
+  return type === 'signature-all' || type === 'initial-all';
 }
 
 function isReplicated(doc, action) {
@@ -2668,6 +2677,37 @@ function placeConfiguredAction(doc, action, actorKey) {
     }
   }
   return first;
+}
+
+function ensureEveryPage(doc, action, actorKey) {
+  if (!doc || !action || !['signature', 'initial'].includes(action.type)) {
+    return;
+  }
+  const count = Number(doc.document?.page_count) || 0;
+  if (count <= 1) {
+    return;
+  }
+  const group = String(action.group || '').trim() || newActionGroup();
+  action.group = group;
+  const pages = new Set((doc.actions || [])
+    .filter((item) => String(item.group || '').trim() === group)
+    .map((item) => Number(item.page)));
+  for (let page = 1; page <= count; page += 1) {
+    if (pages.has(page)) {
+      continue;
+    }
+    addAction(doc, {
+      type: action.type,
+      user: action.user,
+      page,
+      x: action.x,
+      y: action.y,
+      width: action.width,
+      height: action.height,
+      group
+    }, actorKey);
+  }
+  doc.edited = true;
 }
 
 function syncGroupGeometry(doc, action, geometry) {

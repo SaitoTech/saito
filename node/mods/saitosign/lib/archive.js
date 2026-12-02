@@ -186,20 +186,22 @@ function base64ToBytes(value) {
   return bytes;
 }
 
-function zipDocumentTransaction(app, record, tx) {
+async function zipDocumentTransaction(app, record, tx, extraEntries = []) {
   const base = archiveBaseName(record);
-  const bytes = createZip([
+  const files = [
+    ...(Array.isArray(extraEntries) ? extraEntries : []),
     { name: `${base}.saitosign`, data: new TextEncoder().encode(tx.serialize_to_web(app)) },
     { name: 'readme.txt', data: new TextEncoder().encode(archiveReadme(app, record, tx)) },
     ...pdfZipEntries(record),
     ...signerEvidenceEntries(app, record)
-  ]);
+  ];
+  const bytes = createZip(files);
   return { bytes, filename: `${base}.zip` };
 }
 
 async function buildDocumentArchive(app, record) {
   const tx = await createPrepareTransaction(app, record);
-  return zipDocumentTransaction(app, record, tx);
+  return await zipDocumentTransaction(app, record, tx);
 }
 
 function zipPackage(bytes) {

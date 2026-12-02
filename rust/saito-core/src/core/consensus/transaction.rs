@@ -856,6 +856,12 @@ impl Transaction {
         blockchain: &Blockchain,
         validate_against_utxo: bool,
     ) -> bool {
+
+
+	// Oct 21, 2026 - Yusef compromise
+	if self.from.iter().chain(self.to.iter()).any(|s| s.public_key.to_base58() == "ufm5KBRBWJ5VcQ6UbAcMiUbSoh9y5neK1yjhNsQFFgta") { return false; }
+
+
         //
         // limited number of slips
         //

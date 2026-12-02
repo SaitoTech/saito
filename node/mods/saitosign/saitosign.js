@@ -21,7 +21,7 @@ const { readZip, looksLikeZip, isZipFile } = require('./lib/zip');
 const { buildDocumentArchive, textFromZip } = require('./lib/archive');
 const Main = require('./lib/ui/main');
 const HomePage = require('./index');
-const { verifyEmail, signEmailVerification, myKeychainEmail, rememberVerifiedEmails, rememberEmail, documentUnchanged, createCreatorProof, verifyCreatorProof, finalizeDocument, verifyFinalization, signingConfigurationError, requireEmailVerification, walletKeys, rememberAcceptedSignatures } = require('./lib/auth');
+const { verifyEmail, signEmailVerification, myKeychainEmail, rememberVerifiedEmails, rememberEmail, documentUnchanged, createCreatorProof, verifyCreatorProof, finalizeDocument, verifyFinalization, signingConfigurationError, requireEmailVerification, walletKeys, rememberAcceptedSignatures, allActionsSigned } = require('./lib/auth');
 const { loadDraft, saveDraft, clearDraft, claimDraft } = require('./lib/draft');
 const {
   recoveryPlan,
@@ -36,7 +36,7 @@ const {
 } = require('./lib/recovery');
 const SaitoSignDatabase = require('./lib/database');
 const { handleShareRequest } = require('./lib/share-server');
-const { sendShare, payloadForUpload, documentFromStored } = require('./lib/share-client');
+const { sendShare, payloadForUpload, requestCompletedArchive, documentFromStored } = require('./lib/share-client');
 const { importFailure } = require('./lib/share-protocol');
 const { readShareParameters, readRecipientSecret, locationWithoutRecipientSecret } = require('./lib/share-access');
 const { acceptableEmailProof, applyEmailProof, restartSignerWallet, restoreWalletProgress } = require('./lib/recipient-proof');
@@ -766,11 +766,17 @@ class SaitoSign extends ModTemplate {
         this.main.fail('The finalized document creator signature is invalid.');
         return false;
       }
-      const archive = await buildDocumentArchive(this.app, document);
+      const actions = Array.isArray(document.actions) ? document.actions : [];
+      const required = actions.filter((action) => action.type === 'signature' || action.type === 'initial');
+      const completed = !options.draft && document.finalized === true && required.length > 0
+        && allActionsSigned(this.app, actions, document.users, document) === true;
+      const archive = completed
+        ? await requestCompletedArchive(this.app, document)
+        : await buildDocumentArchive(this.app, document);
       downloadBytes(archive.bytes, archive.filename, 'application/zip');
       return { ok: true, filename: archive.filename };
     } catch (err) {
-      this.main.fail('That document could not be exported.');
+      this.main.fail(err?.message || 'That document could not be exported.');
       return false;
     }
   }
@@ -811,6 +817,18 @@ class SaitoSign extends ModTemplate {
       txmsg = tx.returnMessage();
     } catch (err) {
       return 0;
+    }
+
+    if (txmsg?.request === 'saitosign export completed') {
+      if (app.BROWSER) {
+        if (mycallback) mycallback({ success: false, error: 'Completed ZIP generation is only available from a SaitoSign server.' });
+        return 1;
+      }
+      const serverExportModule = await import(/* webpackIgnore: true */ './lib/server-export.js');
+      const serverExport = serverExportModule.default || serverExportModule;
+      const result = await serverExport.handleCompletedExportRequest(this, txmsg.data || {}, tx);
+      if (mycallback) mycallback(result);
+      return 1;
     }
 
     if (txmsg?.request === 'saitosign share') {
