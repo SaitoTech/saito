@@ -132,9 +132,10 @@ module.exports = (app, mod, build_number, og_card, include_loader = true) => {
         padding-top: 2rem;
       }
 
-      .saito-loader-container h1{
+      #game-loader-screen .saito-loader-container h1{
         font-size: min(4.5rem, 12vw);
         margin-bottom: unset
+        color: #000 !important;
       }
     </style>
 
