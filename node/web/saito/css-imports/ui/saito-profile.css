@@ -57,7 +57,6 @@
 .saito-profile-banner-edit:hover,
 .saito-profile-banner-edit:focus-visible {
   background: color-mix(in srgb, var(--saito-black) 68%, transparent);
-  outline: none;
 }
 
 .saito-profile-body {

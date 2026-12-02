@@ -136,8 +136,6 @@ div.saito-input .text-input {
 	line-height: 1.35;
 	/* Align text with emoji grid content (~tabpanel horizontal pad). */
 	padding: 0.35rem 0.5rem;
-	box-shadow: none;
-	outline: 0;
 }
 
 .selection-box-emoji-search::-webkit-search-decoration,
@@ -151,13 +149,6 @@ div.saito-input .text-input {
 .selection-box-emoji-search::placeholder {
 	color: var(--saito-muted-foreground);
 	opacity: 1;
-}
-
-.selection-box-emoji-search:focus,
-.selection-box-emoji-search:focus-visible {
-	outline: 0;
-	border: 0;
-	box-shadow: none;
 }
 
 .selection-box-window {

@@ -17,12 +17,6 @@ select {
   padding: 0;
   margin: 0;
   min-width: 0;
-  outline: none;
-}
-input:focus,
-textarea:focus,
-select:focus {
-  outline: none;
 }
 /* Hide number spinners (browser chrome, not component look) */input::-webkit-outer-spin-button,
 input::-webkit-inner-spin-button {
@@ -54,7 +48,6 @@ select.saito-form-select {
   padding: 1rem;
   border-radius: var(--saito-radius);
   width: 100%;
-  max-width: 100%;
   cursor: text;
 }
 
@@ -97,7 +90,6 @@ input.saito-input:-webkit-autofill:active {
 
 select.saito-form-select {
   cursor: pointer;
-  color: var(--saito-foreground);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23a6a09b' d='M1.4 0.6L6 5.2 10.6 0.6 12 2 6 8 0 2z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 1rem center;
@@ -112,16 +104,6 @@ textarea.saito-textarea::placeholder {
   opacity: 1;
   color: var(--saito-muted-foreground);
 }
-input.saito-input[type='text'],
-input.saito-input[type='email'],
-input.saito-input[type='number'],
-input.saito-input[type='password'],
-input.saito-input[type='date'],
-input.saito-input[type='datetime-local'],
-input.saito-input[type='search'] {
-  width: 100%;
-}
-
 /* ----------------------------------------------------------------
  Checkbox
 -----------------------------------------------------------------*/input.saito-checkbox[type='checkbox'],
@@ -160,12 +142,6 @@ input.saito-checkbox[type='checkbox']:checked::after,
   color: var(--saito-primary-foreground);
   opacity: 1;
 }
-input.saito-checkbox[type='checkbox']:focus-visible,
-.saito-checkbox:focus-visible {
-  outline: none;
-  border-color: var(--saito-border);
-  box-shadow: none;
-}
 /* ----------------------------------------------------------------
  Radio
 -----------------------------------------------------------------*/input.saito-radio[type='radio'],
@@ -201,12 +177,6 @@ input.saito-radio[type='radio']:checked::after,
 .saito-radio:checked::after {
   color: var(--saito-primary-foreground);
   opacity: 1;
-}
-input.saito-radio[type='radio']:focus-visible,
-.saito-radio:focus-visible {
-  outline: none;
-  border-color: var(--saito-border);
-  box-shadow: none;
 }
 /* ----------------------------------------------------------------
  Range

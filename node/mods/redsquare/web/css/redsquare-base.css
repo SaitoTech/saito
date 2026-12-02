@@ -254,11 +254,6 @@ body.redsquare-body {
   font-size: 1.25rem;
 }
 
-/* Undo Saito `p { font-size: medium }` so prose inherits the RS body step. */
-body.redsquare-body p {
-  font-size: inherit;
-}
-
 /* Page / modal titles — ~20px */
 body.redsquare-body .manager > .header .title,
 body.redsquare-body .settings > .header .title {

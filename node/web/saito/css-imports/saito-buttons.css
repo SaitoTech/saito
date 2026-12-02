@@ -27,7 +27,6 @@ button {
   background: none;
   border: none;
   border-radius: 0;
-  box-shadow: none;
   padding: 0;
   margin: 0;
   min-width: 0;
@@ -60,10 +59,8 @@ button.disabled {
   cursor: pointer;
   border: 1px solid var(--saito-border);
   padding: 0.75rem 1.2rem;
-  margin: var(--saito-space-xs);
   white-space: nowrap;
   width: fit-content;
-  min-width: 20rem;
   min-height: 3.6rem;
   max-width: 100%;
 }
@@ -76,22 +73,10 @@ button.disabled {
 .saito-button-secondary {
   color: var(--saito-button-secondary-foreground);
   background: var(--saito-button-secondary-background);
-  border-color: var(--saito-border);
-}
-
-.saito-button-primary:focus-visible,
-.saito-button-secondary:focus-visible {
-  box-shadow: none;
 }
 
 .saito-button-primary.disabled,
-.saito-button-primary[disabled] {
-  background: var(--saito-button-disabled-background);
-  color: var(--saito-button-disabled-foreground);
-  filter: none;
-  cursor: not-allowed;
-}
-
+.saito-button-primary[disabled],
 .saito-button-secondary.disabled,
 .saito-button-secondary[disabled] {
   background: var(--saito-button-disabled-background);
@@ -412,11 +397,6 @@ span.saito-anchor {
   transform: scale(0.94);
 }
 
-.saito-icon-button:focus-visible {
-  box-shadow: none;
-  outline: none;
-}
-
 .saito-icon-button i {
   margin: 0;
   padding: 0;
@@ -463,11 +443,6 @@ span.saito-anchor {
 .saito-button-square:active {
   background: #000000b3;
   opacity: 1;
-}
-
-.saito-button-square:focus-visible {
-  outline: none;
-  box-shadow: none;
 }
 
 .saito-button-square i {

@@ -56,14 +56,6 @@
   background: rgba(255, 255, 255, 0.09);
 }
 
-#game_board_sizer button:focus,
-#game_board_sizer button:focus-visible,
-#game_board_sizer input:focus,
-#game_board_sizer input:focus-visible {
-  outline: none;
-  box-shadow: none;
-}
-
 #game_board_sizer .game-board-sizer-center {
   flex: 0 0 2.667rem;
   width: 2.667rem;
