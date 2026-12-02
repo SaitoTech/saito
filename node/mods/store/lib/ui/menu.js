@@ -10,12 +10,16 @@ class Menu {
     this.onSell = callbacks.onSell || null;
     this.onSettings = callbacks.onSettings || null;
     this.onStoreModeChange = callbacks.onStoreModeChange || null;
-    this.active = 'all';
+    this.active = 'featured';
+    this.categories = [];
+    this.featuredName = 'Featured';
+    this.featuredVisible = true;
     this.mode = 'browse';
     this.dashboardView = 'store-admin';
     this.has_store = false;
     this.store_check_done = false;
     this._checking_store = false;
+    this.checked_key = '';
 
     this.app.connection.on('store-listing-lifecycle', (entry) => {
       if (entry?.phase === 'complete' && !this.has_store) {
@@ -37,8 +41,8 @@ class Menu {
   }
 
   renderBrowseIfVisible() {
-    if (this.mode === 'browse' && this.container) {
-      this.render();
+    if (this.mode === 'browse') {
+      this.mod.header?.syncUtilityMenu?.();
     }
   }
 
@@ -61,24 +65,20 @@ class Menu {
       root.classList.toggle('dashboard', this.mode === 'dashboard');
     }
 
-    const html =
-      this.mode === 'dashboard'
-        ? MenuTemplate.dashboard({
-            dashboardView: this.dashboardView,
-            showWithdrawals: isStoreWeb3Active(this.app)
-          })
-        : MenuTemplate.browse({ showMyStore: this.has_store });
-
-    this.app.browser.replaceElementContentBySelector(html, this.container);
-
-    if (this.mode === 'browse') {
-      this.setActive(this.active);
-      this.showModeration(this.mod.listings_to_moderate);
+    if (this.mode !== 'dashboard') {
       if (!this.has_store) {
         void this.refreshHasStore();
       }
+      this.mod.header?.syncUtilityMenu?.();
+      return;
     }
 
+    const html = MenuTemplate.dashboard({
+      dashboardView: this.dashboardView,
+      showWithdrawals: isStoreWeb3Active(this.app)
+    });
+
+    this.app.browser.replaceElementContentBySelector(html, this.container);
     this.attachEvents();
   }
 
@@ -87,35 +87,8 @@ class Menu {
    * count > 0 shows the item and badge; 0 hides the item (it stays in the DOM).
    */
   showModeration(count = 0) {
-    if (!this.container || this.mode !== 'browse') {
-      return;
-    }
-
-    const root = document.querySelector(this.container);
-    const item = root?.querySelector('#store-menu-moderate');
-    if (!item) {
-      return;
-    }
-
-    const pending = Math.max(0, Number(count) || 0);
-    const badge = item.querySelector('[data-moderation-count]');
-
-    if (pending > 0) {
-      item.hidden = false;
-      item.removeAttribute('aria-hidden');
-      item.setAttribute('tabindex', '0');
-      if (badge) {
-        badge.textContent = String(pending);
-      }
-      return;
-    }
-
-    item.hidden = true;
-    item.setAttribute('aria-hidden', 'true');
-    item.setAttribute('tabindex', '-1');
-    if (badge) {
-      badge.textContent = '0';
-    }
+    this.mod.listings_to_moderate = Math.max(0, Number(count) || 0);
+    this.mod.header?.syncUtilityMenu?.();
   }
 
   /**
@@ -123,16 +96,23 @@ class Menu {
    * or at least one listing). Reuses returnProfileStoreUrl + loadListingsPage.
    */
   async refreshHasStore() {
-    if (this.has_store || this._checking_store || this.store_check_done) {
-      return;
+    const key = String(this.mod.publicKey || '').trim();
+    if (this.checked_key !== key) {
+      this.has_store = false;
+      this.store_check_done = false;
+      this._checking_store = false;
+      this.checked_key = key;
     }
-    if (!this.mod.publicKey) {
+    if (!key) {
       this.store_check_done = true;
+      this.mod.header?.syncOwnStoreBanner?.();
       return;
     }
     if (this.mod.returnProfileStoreUrl?.()) {
       this.has_store = true;
+      this.store_check_done = true;
       this.renderBrowseIfVisible();
+      this.mod.header?.syncOwnStoreBanner?.();
       return;
     }
 
@@ -143,11 +123,19 @@ class Menu {
       storefront.activeSummaries?.length > 0
     ) {
       this.has_store = true;
+      this.store_check_done = true;
       this.renderBrowseIfVisible();
+      this.mod.header?.syncOwnStoreBanner?.();
+      return;
+    }
+
+    if (this._checking_store || this.store_check_done) {
+      this.mod.header?.syncOwnStoreBanner?.();
       return;
     }
 
     if (!this.mod.store_public_key) {
+      this.mod.header?.syncOwnStoreBanner?.();
       return;
     }
 
@@ -170,6 +158,7 @@ class Menu {
       // Peer not ready — retry on store-render-listings.
     } finally {
       this._checking_store = false;
+      this.mod.header?.syncOwnStoreBanner?.();
     }
   }
 
@@ -202,6 +191,25 @@ class Menu {
     this.setDashboardView(storeMode === 'sold' ? 'sold' : 'store-admin');
   }
 
+  setCategories(categories = [], active = this.active, options = {}) {
+    this.categories = Array.isArray(categories) ? categories : [];
+    if (active) {
+      this.active = active;
+    }
+    const label = String(options.featuredName || '').trim();
+    if (label) {
+      this.featuredName = label;
+    }
+    if (options.featuredVisible != null) {
+      this.featuredVisible = options.featuredVisible !== false && options.featuredVisible !== 0;
+    }
+    this.mod.header?.setCatalog?.({
+      categories: this.categories,
+      active: this.active || 'featured',
+      featuredVisible: this.featuredVisible
+    });
+  }
+
   setActive(view = '') {
     if (this.mode === 'dashboard') {
       this.dashboardView = ['store-admin', 'active', 'sold', 'withdrawals'].includes(view)
@@ -209,6 +217,8 @@ class Menu {
         : this.dashboardView;
     } else {
       this.active = view;
+      this.mod.header?.setCatalogActive?.(view);
+      return;
     }
     if (!this.container) {
       return;
@@ -217,7 +227,7 @@ class Menu {
     if (!root) {
       return;
     }
-    const current = this.mode === 'dashboard' ? this.dashboardView : this.active;
+    const current = this.dashboardView;
     root.querySelectorAll('.item').forEach((item) => {
       if (item.dataset.action) {
         item.classList.remove('active');

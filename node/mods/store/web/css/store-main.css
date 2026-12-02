@@ -7,33 +7,123 @@
 
 .store {
   display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
-  gap: var(--saito-space-xxl);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--saito-space-lg);
   align-items: start;
   width: 100%;
   min-width: 0;
 }
 
-/*
- * User-store page composition — not the marketplace category rail.
- *
- * Two regions:
- *   .user-store-context  → identity (SaitoProfile) + Store-owned nav + attribution
- *   .main-column         → shared StorefrontView / listings
- *
- * Spacing model:
- *   - Page top inset: `.saito-container.store-container:has(.store.user-store)`
- *     padding-top → --saito-space-xl (see store-base.css)
- *   - Inter-column / stacked separation: this grid `gap` → --store-user-rhythm
- *   - Below profile card: context column `gap` → --saito-space-md (attribution)
- *
- * Profile and listings are grid siblings with align-items: start — same top edge.
- * Do not pad .saito-profile to fake page rhythm.
- */
+.store.admin-store {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: var(--saito-space-xxl);
+  align-content: start;
+  align-items: start;
+}
+
+.store.admin-store > .store-page-footer,
+.store.store-moderate > .store-page-footer {
+  display: none;
+}
+
+/* The invitation is one full-width bar. It lives outside the content gutter
+   so it lines up with the header, not the padded catalogue. */
+.saito-container.store-container > .store {
+  flex: 1 0 auto;
+  min-height: 100%;
+  width: 100%;
+}
+
+.saito-container.store-container > .store:not(.admin-store) {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.saito-container.store-container > .store:not(.admin-store) > .main-column {
+  flex: 1 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.75rem var(--saito-space-lg) var(--saito-space-xl);
+}
+
+.saito-container.store-container > .store:not(.admin-store) > .store-catalog-nav {
+  box-sizing: border-box;
+  padding-top: 1rem;
+  padding-left: var(--saito-space-lg);
+  padding-right: var(--saito-space-lg);
+}
+
+.saito-container.store-container > .store.admin-store {
+  flex: 0 0 auto;
+  min-height: 0;
+  align-content: start;
+  align-items: start;
+  box-sizing: border-box;
+  padding: 0.75rem var(--saito-space-lg) var(--saito-space-xl);
+}
+
+.saito-container.store-container > .store > .store-invitation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 100%;
+  height: 5.5rem;
+  min-height: 5.5rem;
+  margin: 0;
+  padding: 0 var(--saito-space-lg);
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--saito-border);
+  background: color-mix(in srgb, var(--saito-foreground) 4%, var(--saito-background));
+  color: var(--saito-muted-foreground);
+  font-family: var(--saito-font);
+  font-size: 1.35rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.saito-container.store-container > .store > .store-invitation[hidden] {
+  display: none;
+}
+
+.saito-container.store-container > .store > button.store-invitation {
+  cursor: pointer;
+}
+
+.store-invitation p {
+  margin: 0;
+}
+
+.store-page-footer button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--saito-foreground);
+  font: inherit;
+  line-height: inherit;
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+}
+
+.store:not(.admin-store) > .menu {
+  display: none;
+}
+
+/* Seller storefront listings use the full page width under the catalogue row. */
 .store.user-store {
-  --store-user-rhythm: var(--saito-space-xxl);
-  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  --store-card-width: 18rem;
+  --store-user-rhythm: var(--saito-space-lg);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--store-user-rhythm);
+  align-items: start;
 }
 
 /* —— Menu rail (marketplace / admin only) —— */
@@ -63,79 +153,123 @@
 .store.user-store > .user-store-context {
   display: flex;
   flex-direction: column;
-  gap: var(--saito-space-md);
+  gap: 0;
   position: sticky;
-  top: 0;
+  top: 0.75rem;
   align-self: start;
-  width: 100%;
+  min-width: 0;
 }
 
 .store.user-store .user-store-profile {
   min-width: 0;
 }
 
-/* Store-owned attribution — outside SaitoProfile, under the card */
-.store.user-store .user-store-attribution {
-  margin: 0;
-  padding: 0 var(--saito-space-xs);
-  font-size: 1.25rem;
-  line-height: 1.45;
-  color: var(--saito-muted-foreground);
-  opacity: 0.85;
-}
-
-.store.user-store .user-store-attribution a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.12em;
-  text-decoration-thickness: 1px;
-}
-
-.store.user-store .user-store-attribution a:hover,
-.store.user-store .user-store-attribution a:focus-visible {
-  color: var(--saito-foreground);
-  opacity: 1;
-  outline: none;
-}
-
-/* Listings share the grid top edge — no extra top inset in the main column */
-.store.user-store > .main-column,
-.store.user-store > .main-column > .manager,
-.store.user-store .storefront-catalog {
-  margin-top: 0;
-  padding-top: 0;
-}
-
-/*
- * Store-owned nav in the shared profile footer slot — visually inside the card.
- * Labels/icons/routing stay Store-specific; SaitoProfile only provides the slot.
- */
 .store.user-store .saito-profile-footer:not(:empty) {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--saito-space-md);
+  margin: 0;
+  padding: var(--saito-space-md);
   border-top: 1px solid var(--saito-border);
+}
+
+.store.user-store .saito-profile-banner {
+  height: 9.5rem;
+  background-size: cover;
+  background-position: center;
+}
+
+.store.user-store .saito-profile-avatar {
+  object-fit: cover;
+}
+
+.store.user-store .saito-profile-text {
+  padding-top: calc(2.2rem + var(--saito-space-sm));
+}
+
+.store.user-store .saito-profile-name {
+  font-size: 1.6rem;
+  line-height: 1.25;
+}
+
+.store.user-store .saito-profile-key-row {
+  margin-top: var(--saito-space-xs);
+}
+
+.store.user-store .saito-profile-public-key {
+  font-size: 1.05rem;
+  line-height: 1.3;
+  color: var(--saito-muted-foreground);
 }
 
 .store.user-store .user-store-nav {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 0.2rem;
   margin: 0;
-  padding: var(--saito-space-xs) 0;
+  padding: 0;
 }
 
 .store.user-store .user-store-nav .item {
-  display: grid;
-  grid-template-columns: 2.4rem minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  column-gap: var(--saito-space-sm);
-  min-height: 2.6rem;
-  margin: 0 var(--saito-space-xs);
+  width: 100%;
+  min-height: 2.4rem;
+  margin: 0;
   padding: 0.55rem 0.75rem;
-  border-radius: var(--saito-radius);
+  border-radius: var(--saito-radius-sm);
   font-size: var(--font-size-medium);
-  line-height: 1.25;
+  line-height: 1.3;
   color: var(--saito-muted-foreground);
   cursor: pointer;
+  box-sizing: border-box;
+}
+
+.store.user-store .user-store-nav .item.active {
+  font-family: var(--saito-font-medium);
+  background: color-mix(in srgb, var(--saito-foreground) 8%, transparent);
+  box-shadow: inset 2px 0 0 var(--saito-primary);
+  color: var(--saito-foreground);
+}
+
+.store.user-store .user-store-manage {
+  margin: 0;
+  padding-top: var(--saito-space-sm);
+  border-top: 1px solid var(--saito-border);
+}
+
+.store.user-store .user-store-manage .item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.4rem;
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius-sm);
+  background: transparent;
+  color: var(--saito-foreground);
+  font-size: var(--font-size-medium);
+  line-height: 1.3;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.store.user-store .user-store-manage .item:hover,
+.store.user-store .user-store-manage .item:focus-visible {
+  background: color-mix(in srgb, var(--saito-foreground) 6%, transparent);
+  outline: none;
+}
+
+.store.user-store > .main-column {
+  min-width: 0;
+}
+
+.store.user-store > .main-column,
+.store.user-store > .main-column > .manager,
+.store.user-store .storefront-catalog {
+  margin-top: 0;
+  padding-top: 0;
 }
 
 .store.user-store .user-store-nav .item:focus-visible {
@@ -144,11 +278,9 @@
 }
 
 .store.user-store .user-store-nav .item .icon {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 2.4rem;
-  height: 2.4rem;
+  margin-right: var(--saito-space-sm);
 }
 
 .store.user-store .user-store-nav .item .icon i {
@@ -322,7 +454,8 @@
 .store .storefront-status {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  text-align: center;
   gap: var(--saito-space-md);
   padding: var(--saito-space-xl) 0;
   min-height: 12rem;
@@ -516,7 +649,8 @@
 .store .catalog-status {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  text-align: center;
   gap: var(--saito-space-md);
   padding: var(--saito-space-xl) 0;
   min-height: 10rem;
@@ -656,6 +790,41 @@
 .store .listings-table td:nth-child(4),
 .store .listings-table td:nth-child(5) {
   white-space: nowrap;
+}
+
+.store .admin-listings-table {
+  width: 100%;
+  table-layout: auto;
+}
+
+.store .admin-listings-table .listings-title {
+  width: 100%;
+}
+
+.store .admin-listings-table .listings-price,
+.store .admin-listings-table .listings-quantity,
+.store .admin-listings-table .listings-featured {
+  width: 1%;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.store .admin-listings-table .listings-featured {
+  text-align: left;
+}
+
+.store .admin-listings-table td.listings-featured {
+  vertical-align: middle;
+  line-height: 0;
+}
+
+.store .admin-listings-table .listings-featured input {
+  display: block;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin: 0;
+  accent-color: var(--saito-primary);
+  cursor: pointer;
 }
 
 .store .moderation-toolbar {
@@ -831,11 +1000,52 @@
 }
 
 .store .catalog-empty {
-  min-height: 14rem;
+  min-height: 0;
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+.store .catalog-footer:has(.catalog-empty) {
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.store .teasers .storefront-visitor-empty {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+  flex: 1 0 100%;
+  width: 100%;
+}
+
+.store .teasers > .storefront-visitor-empty {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  flex: 1 0 100%;
+}
+
+.store .teasers > .storefront-visitor-empty .empty {
+  width: auto;
+  align-items: center;
+  text-align: center;
 }
 
 /* Empty panels — Saito empty-state tokens */
-.store .empty,
+.store .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 34rem;
+  min-height: 12rem;
+  margin-inline: auto;
+  padding: var(--saito-space-xl) 0;
+  text-align: center;
+}
+
 .nft-picker .empty {
   display: flex;
   flex-direction: column;
@@ -844,10 +1054,17 @@
   min-height: 22rem;
   padding: var(--saito-space-xxl) 0;
   max-width: 28rem;
+  text-align: left;
 }
 
 .store .empty h2,
-.store .empty h3,
+.store .empty h3 {
+  margin: 0 0 var(--saito-space-sm);
+  font-size: 1.7rem;
+  font-family: var(--saito-font-medium);
+  color: var(--saito-empty-state-title-foreground);
+}
+
 .nft-picker .empty h2,
 .nft-picker .empty h3 {
   margin: 0 0 var(--saito-space-sm);
@@ -856,7 +1073,88 @@
   color: var(--saito-empty-state-title-foreground);
 }
 
-.store .empty p,
+.store .empty p {
+  margin: 0;
+  max-width: 32rem;
+  font-size: 1.25rem;
+  line-height: 1.5;
+  color: var(--saito-empty-state-text-foreground);
+}
+
+.store.user-store:has(.storefront-visitor-empty) > .main-column,
+.store:not(.admin-store):has(.catalog-empty) > .main-column {
+  display: flex;
+  flex-direction: column;
+}
+
+.store.user-store:has(.storefront-visitor-empty) > .main-column > .manager,
+.store.user-store:has(.storefront-visitor-empty) > .main-column > .manager > [data-panel].is-active,
+.store.user-store .storefront-catalog:has(.storefront-visitor-empty),
+.store:not(.admin-store):has(.catalog-empty) > .main-column > .manager,
+.store:not(.admin-store):has(.catalog-empty) > .main-column > .manager > [data-panel].is-active,
+.store:not(.admin-store) .catalog:has(.catalog-empty) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.store.user-store .storefront-catalog:has(.storefront-visitor-empty) .teasers,
+.store:not(.admin-store) .catalog:has(.catalog-empty) .catalog-footer {
+  flex: 1 1 auto;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  min-height: 28rem;
+  padding-top: 0;
+  padding-bottom: 7vh;
+  box-sizing: border-box;
+}
+
+.store .teasers > .storefront-visitor-empty .empty,
+.store .store-empty-state {
+  width: max-content;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+}
+
+.store .store-empty-state h2,
+.store .store-empty-state h3 {
+  max-width: none;
+  margin: 0 0 1.15rem;
+  font-size: 4rem;
+  line-height: 1.12;
+  font-family: var(--saito-font-medium);
+  color: var(--saito-foreground);
+}
+
+.store .store-empty-state p {
+  max-width: none;
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 1.45;
+  color: var(--saito-muted-foreground);
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .store .store-empty-state h2,
+  .store .store-empty-state h3 {
+    font-size: 2.7rem;
+  }
+
+  .store .store-empty-state p {
+    font-size: 1.5rem;
+    white-space: normal;
+  }
+
+  .store .store-empty-state,
+  .store .teasers > .storefront-visitor-empty .empty {
+    width: 100%;
+  }
+}
+
 .nft-picker .empty p {
   margin: 0;
   font-size: var(--font-size-medium);
@@ -870,26 +1168,10 @@
 }
 
 @media (max-width: 900px) {
-  .store {
+  .store,
+  .store.admin-store {
     grid-template-columns: 1fr;
     gap: var(--saito-space-xl);
-  }
-
-  /*
-   * Stack user-store regions. Profile context stays card-sized (≤300px) and
-   * start-aligned — do not stretch SaitoProfile into a full-width banner.
-   * Keep --store-user-rhythm so stacked separation matches page top inset.
-   */
-  .store.user-store {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--store-user-rhythm);
-  }
-
-  .store.user-store > .user-store-context {
-    position: static;
-    width: 300px;
-    max-width: 100%;
-    justify-self: start;
   }
 
   .store > .menu {
@@ -925,14 +1207,43 @@
     text-overflow: unset;
   }
 
-  .store .empty,
-  .nft-picker .empty {
-    min-height: 16rem;
+  .store .empty {
+    min-height: 12rem;
     padding: var(--saito-space-xl) 0;
+  }
+
+  .nft-picker .empty {
+    min-height: 0;
+    padding: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .store.user-store {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--store-user-rhythm);
+  }
+
+  .store.user-store > .user-store-context {
+    position: static;
+    width: 100%;
   }
 }
 
 @media (max-width: 600px) {
+  .saito-container.store-container > .store:not(.admin-store) > .main-column,
+  .saito-container.store-container > .store:not(.admin-store) > .store-catalog-nav,
+  .saito-container.store-container > .store > .store-invitation {
+    padding-left: max(var(--saito-space-md), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--saito-space-md), env(safe-area-inset-right, 0px));
+  }
+
+  .saito-container.store-container > .store.admin-store {
+    padding-left: max(var(--saito-space-md), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--saito-space-md), env(safe-area-inset-right, 0px));
+    padding-bottom: calc(var(--saito-space-xl) + env(safe-area-inset-bottom, 0px));
+  }
+
   .store {
     gap: var(--saito-space-lg);
   }
@@ -950,11 +1261,9 @@
     gap: var(--saito-space-md);
   }
 
-  .store .empty,
-  .nft-picker .empty {
+  .store .empty {
     min-height: 12rem;
     padding: var(--saito-space-lg) 0;
-    max-width: none;
   }
 }
 
@@ -1137,4 +1446,303 @@
   .listing-inspect-row {
     grid-template-columns: 1fr;
   }
+}
+
+.store-navigation-editor {
+  display: grid;
+  gap: var(--saito-space-md);
+  margin-top: 0.25rem;
+  width: 100%;
+}
+
+.store-navigation-editor h3 {
+  margin: 0;
+  font-size: var(--font-size-medium);
+  font-family: var(--saito-font-medium);
+  line-height: 1.3;
+  color: var(--saito-foreground);
+}
+
+.store-nav-layout {
+  display: grid;
+  grid-template-columns: min(22rem, 100%) minmax(0, 1fr);
+  column-gap: var(--saito-space-xl);
+  align-items: start;
+}
+
+.store-nav-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--saito-space-sm);
+  width: min(22rem, 100%);
+}
+
+.store-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--saito-space-sm);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.2rem;
+  margin: 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius-sm);
+  background: var(--saito-secondary);
+  color: var(--saito-foreground);
+  font-family: var(--saito-font);
+  font-size: var(--font-size-medium);
+  line-height: 1.3;
+  text-align: left;
+  cursor: grab;
+}
+
+.store-nav-item.is-featured {
+  cursor: default;
+  border-left: 3px solid var(--saito-primary);
+}
+
+.store-nav-item.is-add {
+  cursor: pointer;
+  border-color: var(--saito-primary);
+  background: color-mix(in srgb, var(--saito-primary) 16%, var(--saito-secondary));
+  color: var(--saito-primary);
+  font-family: var(--saito-font-medium);
+}
+
+.store-nav-name {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.store-nav-item.is-dragging {
+  opacity: 0.55;
+  border-color: var(--saito-primary);
+}
+
+.store-nav-item.is-drop-target {
+  border-color: var(--saito-primary);
+  background: color-mix(in srgb, var(--saito-primary) 18%, var(--saito-secondary));
+}
+
+.store-nav-grip {
+  width: 0.7rem;
+  height: 1.05rem;
+  flex: 0 0 auto;
+  background-image: radial-gradient(circle, currentColor 1.4px, transparent 1.6px);
+  background-size: 0.35rem 0.35rem;
+  background-repeat: repeat;
+  opacity: 0.75;
+}
+
+.store-nav-plus {
+  line-height: 1;
+  color: var(--saito-primary);
+  font-family: var(--saito-font-medium);
+}
+
+.store-nav-featured-name {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+}
+
+.store-nav-featured-name:focus {
+  outline: none;
+}
+
+.store-nav-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  margin: -0.3rem -0.2rem -0.3rem auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--saito-radius-sm);
+  background: transparent;
+  color: var(--saito-muted-foreground);
+  font-size: var(--font-size-tiny);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.store-nav-delete:hover,
+.store-nav-delete:focus-visible {
+  color: var(--saito-red);
+  background: color-mix(in srgb, var(--saito-red) 16%, transparent);
+  outline: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .store-nav-item[draggable='true']:hover {
+    border-color: color-mix(in srgb, var(--saito-primary) 55%, var(--saito-border));
+    background: color-mix(in srgb, var(--saito-foreground) 8%, var(--saito-secondary));
+  }
+
+  .store-nav-item.is-add:hover {
+    background: var(--saito-primary);
+    color: var(--saito-primary-foreground);
+  }
+
+  .store-nav-item.is-add:hover .store-nav-plus {
+    color: var(--saito-primary-foreground);
+  }
+}
+
+.store-nav-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--saito-space-md);
+}
+
+.store-nav-explain {
+  margin: 0;
+  max-width: none;
+  font-family: var(--saito-font);
+  font-size: var(--font-size-medium);
+  line-height: 1.45;
+  color: var(--saito-muted-foreground);
+}
+
+.store-nav-featured-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--saito-space-sm);
+  margin: 0;
+  color: var(--saito-foreground);
+  font-family: var(--saito-font);
+  font-size: var(--font-size-medium);
+  line-height: 1.4;
+  cursor: pointer;
+  user-select: none;
+}
+
+.store-nav-featured-toggle input {
+  width: 1.35rem;
+  height: 1.35rem;
+  margin: 0;
+  flex: 0 0 auto;
+  accent-color: var(--saito-primary);
+  cursor: pointer;
+}
+
+.store-nav-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--saito-space-md);
+  width: 100%;
+}
+
+.store-navigation-editor .store-nav-save {
+  margin-left: 0;
+}
+
+.store-nav-save:disabled {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+.store-nav-status {
+  margin: 0;
+  font-family: var(--saito-font);
+  font-size: var(--font-size-medium);
+  line-height: 1.3;
+}
+
+.store-nav-status:empty {
+  display: none;
+}
+
+.store-nav-status.is-ok {
+  color: #7dcea0;
+}
+
+.store-nav-status.is-error {
+  color: #e07a7a;
+}
+
+.store-nav-dialog {
+  width: min(36rem, 92vw);
+  padding: var(--saito-space-lg);
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: var(--saito-card, var(--saito-background));
+  color: var(--saito-foreground);
+}
+
+.store-nav-dialog::backdrop {
+  background: color-mix(in srgb, var(--saito-background) 55%, transparent);
+}
+
+.store-nav-dialog form {
+  display: grid;
+  gap: var(--saito-space-md);
+}
+
+.store-nav-dialog p {
+  margin: 0;
+  font-family: var(--saito-font);
+  font-size: var(--font-size-medium);
+  line-height: 1.3;
+}
+
+.store-nav-dialog input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: transparent;
+  color: var(--saito-foreground);
+  font-family: var(--saito-font);
+  font-size: var(--font-size-medium);
+  line-height: 1.3;
+}
+
+.store-nav-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--saito-space-sm);
+}
+
+.store-nav-dialog .saito-button-primary,
+.store-nav-dialog .saito-button-secondary {
+  min-width: 8rem;
+}
+
+.store-nav-dialog .store-nav-status:empty {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .store-nav-layout {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--saito-space-md);
+  }
+}
+
+.listing-detail .section.category select {
+  min-width: 8rem;
+}
+
+.user-store-categories {
+  display: grid;
+  gap: 0.25rem;
+  margin: 1rem 0;
+}
+
+.user-store-categories .item {
+  cursor: pointer;
 }

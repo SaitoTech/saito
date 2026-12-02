@@ -7,6 +7,8 @@ function rightsLabel(rights = 'all') {
   return String(rights || 'all').toLowerCase() === 'all' ? 'All rights' : String(rights);
 }
 
+const { framedImageHtml } = require('../framed-media');
+
 module.exports = {
   durationLabel,
   rightsLabel,
@@ -92,7 +94,7 @@ module.exports = {
 
       <div class="body">
         <div class="gallery">
-          <div class="media">
+          <div class="media framed-media">
             ${view.mediaHtml}
           </div>
         </div>
@@ -107,9 +109,7 @@ module.exports = {
 
           <section class="section description">
             <h3 class="label">Description</h3>
-            <p class="text">
-              <span data-field="description">${description}</span><button type="button" class="saito-icon-button" data-edit="description" aria-label="Edit description"><i class="fas fa-pen" aria-hidden="true"></i></button>
-            </p>
+            <p class="text"><span data-field="description">${description}</span><button type="button" class="saito-icon-button" data-edit="description" aria-label="Edit description"><i class="fas fa-pen" aria-hidden="true"></i></button></p>
           </section>
 
           <section class="section meta-facts">
@@ -131,9 +131,7 @@ module.exports = {
   `;
   },
 
-  mediaImage: (src) => {
-    return `<img class="image" src="${src}" alt="" />`;
-  },
+  mediaImage: (src) => framedImageHtml(src),
 
   mediaText: (text) => {
     return `<div class="saito-nft-card-text media-text">${text}</div>`;

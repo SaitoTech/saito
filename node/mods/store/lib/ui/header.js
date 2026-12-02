@@ -1,0 +1,414 @@
+const SaitoHeader = require('../../../../lib/saito/ui/saito-header/saito-header');
+const { identityTemplate, catalogLinksTemplate } = require('./header.template');
+
+const WORDMARK_VIEWBOX = '0 0 381 134';
+const CUBE_VIEWBOX = '0 0 118 134';
+
+const MENU_MANAGE = 'saito_header_menu_item_store_manage';
+const MENU_MINE = 'saito_header_menu_item_store_mine';
+const MENU_LIST = 'saito_header_menu_item_store_list';
+const MENU_MODERATE = 'saito_header_menu_item_store_moderate';
+const UTILITY_IDS = [MENU_MANAGE, MENU_MINE, MENU_LIST, MENU_MODERATE];
+
+class StoreHeader extends SaitoHeader {
+  constructor(app, mod) {
+    super(app, mod);
+    this.header_class = 'store';
+    this.storeKey = '';
+    this.catalogCategories = [];
+    this.catalogActive = 'featured';
+    this.featuredVisible = true;
+    this.searchBox = null;
+    this.catalogNav = null;
+    this.ownBannerDismissed = false;
+  }
+
+  async initialize(app) {
+    await super.initialize(app);
+    app.connection.on('registry-update-identifier', (publicKey) => {
+      if (publicKey && publicKey === this.storeKey) {
+        this.paintIdentity();
+      }
+    });
+    app.connection.on('wallet-updated', () => {
+      void this.mod.main?.menu?.refreshHasStore?.();
+      this.syncOwnStoreBanner();
+    });
+    app.connection.on('store-profile-link-updated', () => {
+      this.syncOwnStoreBanner();
+    });
+  }
+
+  async render() {
+    await super.render();
+    this.paintIdentity();
+    this.syncUtilityMenu();
+    this.syncOwnStoreBanner();
+  }
+
+  resetHeaderLogo() {
+    super.resetHeaderLogo();
+    this.paintIdentity();
+  }
+
+  setStorefront(publicKey = '') {
+    const key = String(publicKey || '').trim();
+    const changed = key !== this.storeKey;
+    this.storeKey = key;
+    if (changed && this.searchBox) {
+      this.searchBox.term = '';
+      const input = this.catalogNav?.querySelector('[data-store-search-input]');
+      if (input) {
+        input.value = '';
+      }
+    }
+    this.paintIdentity();
+    this.paintCatalog();
+    this.syncUtilityMenu();
+    this.syncOwnStoreBanner();
+  }
+
+  setCatalog({ categories = [], active = this.catalogActive, featuredVisible } = {}) {
+    this.catalogCategories = Array.isArray(categories) ? categories : [];
+    if (featuredVisible != null) {
+      this.featuredVisible = featuredVisible !== false && featuredVisible !== 0;
+    }
+    this.catalogActive = this.normalizeActive(active);
+    this.paintCatalog();
+  }
+
+  setCatalogActive(view = '') {
+    this.catalogActive = this.normalizeActive(view);
+    const links = this.catalogNav?.querySelector('.store-catalog-links');
+    if (!links || !links.childElementCount) {
+      this.paintCatalog();
+      return;
+    }
+    const homeOn = this.featuredVisible && (this.catalogActive === 'featured' || this.catalogActive === '');
+    links.querySelectorAll('[data-nav]').forEach((button) => {
+      const on =
+        button.getAttribute('data-nav') === 'home'
+          ? homeOn
+          : button.getAttribute('data-category') === this.catalogActive;
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-current', on ? 'page' : 'false');
+    });
+  }
+
+  attachCatalog(selector = '') {
+    const nav = selector ? document.querySelector(selector) : document.querySelector('.store-catalog-nav');
+    if (!nav) {
+      return;
+    }
+    if (!nav.querySelector('.store-catalog-links')) {
+      nav.innerHTML =
+        '<div class="store-catalog-links"></div><div class="store-search-slot" data-store-search></div>';
+    }
+    if (this.catalogNav !== nav) {
+      this.catalogNav = nav;
+      nav.addEventListener('click', (event) => this.onCatalogClick(event));
+    }
+    this.paintCatalog();
+  }
+
+  attachPublicChrome() {
+    const banner = document.querySelector('.store-own-banner');
+    if (banner && banner.dataset.bound !== '1') {
+      banner.dataset.bound = '1';
+      banner.addEventListener('click', (event) => {
+        event.preventDefault();
+        if (event.target.closest?.('[data-dismiss-banner]')) {
+          this.ownBannerDismissed = true;
+          this.syncOwnStoreBanner();
+          return;
+        }
+        const key = String(this.mod?.publicKey || '').trim();
+        if (!key) {
+          return;
+        }
+        const onAdmin = !!document.querySelector('.store.admin-store');
+        if (onAdmin) {
+          this.mod.main?.openStorefront?.(key, { admin: false, asPublic: true });
+          return;
+        }
+        this.mod.main?.openStorefront?.(key, { admin: true });
+      });
+    }
+    const create = document.querySelector('[data-create-store]');
+    if (create && create.dataset.bound !== '1') {
+      create.dataset.bound = '1';
+      create.addEventListener('click', (event) => {
+        event.preventDefault();
+        this.mod.main?.openSell?.();
+      });
+    }
+    this.syncOwnStoreBanner();
+  }
+
+  /**
+   * The strip follows the logged-in wallet's store record (the Profile store
+   * URL), never the storefront on screen and never a listing count.
+   * A profile store URL shows Manage Store in the catalogue on public pages.
+   * The administration page keeps the visit-storefront strip. No URL shows the
+   * creation footer. Dismissal of that strip lasts for this page visit only.
+   */
+  syncOwnStoreBanner() {
+    const banner = document.querySelector('.store > .store-own-banner');
+    const footer = document.querySelector('.store > .store-page-footer');
+    const onModerate = !!document.querySelector('.saito-container .store.store-moderate');
+    const onAdmin = !!document.querySelector('.saito-container .store.admin-store');
+    const hasStore = Boolean(String(this.mod?.returnProfileStoreUrl?.() || '').trim());
+    const showManage = !onAdmin && !onModerate && hasStore;
+    if (banner) {
+      banner.hidden = true;
+    }
+    if (footer) {
+      footer.hidden = onAdmin || onModerate || hasStore;
+    }
+    this.syncManageLink(showManage);
+    this.syncUtilityMenu();
+  }
+
+  syncManageLink(show = false) {
+    const nav = this.catalogNav || document.querySelector('.store > .store-catalog-nav');
+    if (!nav) {
+      return;
+    }
+    let link = nav.querySelector('[data-manage-nav]');
+    if (!link) {
+      const slot = nav.querySelector('[data-store-search]');
+      const markup = `<button type="button" class="store-nav-link store-manage-link" data-manage-nav hidden><i class="fa-solid fa-store" aria-hidden="true"></i><span>Manage Store</span></button>`;
+      if (slot) {
+        slot.insertAdjacentHTML('beforebegin', markup);
+      } else {
+        nav.insertAdjacentHTML('beforeend', markup);
+      }
+      link = nav.querySelector('[data-manage-nav]');
+      link?.addEventListener('click', (event) => {
+        event.preventDefault();
+        this.openOwnAdmin();
+      });
+    }
+    if (link) {
+      link.hidden = !show;
+    }
+  }
+
+  onCatalogClick(event) {
+    const button = event.target.closest?.('[data-nav]');
+    if (!button || !this.catalogNav?.contains(button)) {
+      return;
+    }
+    const kind = button.getAttribute('data-nav');
+    if (kind === 'home') {
+      this.setCatalogActive('featured');
+      this.openCatalog('', true);
+      return;
+    }
+    if (kind === 'category') {
+      const category = button.getAttribute('data-category') || '';
+      this.setCatalogActive(category);
+      this.openCatalog(category, false);
+    }
+  }
+
+  openCatalog(category = '', featured = false) {
+    if (this.storeKey) {
+      const own = String(this.mod?.publicKey || '').trim() === String(this.storeKey || '').trim();
+      const preview =
+        own &&
+        !!document.querySelector('.store.user-store') &&
+        !document.querySelector('.store.admin-store');
+      this.mod.main?.openStorefront?.(this.storeKey, {
+        category: featured ? '' : category,
+        featured,
+        admin: false,
+        ...(preview ? { asPublic: true } : {})
+      });
+      return;
+    }
+    if (featured) {
+      this.mod.main?.onNavigate?.('featured', {});
+      return;
+    }
+    this.mod.main?.onNavigate?.('', { category });
+  }
+
+  paintIdentity() {
+    const header = document.getElementById('saito-header');
+    if (!header) {
+      return;
+    }
+    const seller = String(this.storeKey || '').trim();
+    header.classList.toggle('store-seller', Boolean(seller));
+    const svg = header.querySelector('.saito-header-logo');
+    if (svg) {
+      svg.setAttribute('viewBox', seller ? CUBE_VIEWBOX : WORDMARK_VIEWBOX);
+    }
+    header.querySelector('.store-header-identity')?.remove();
+    if (!seller) {
+      return;
+    }
+    const wrapper = header.querySelector('.saito-header-logo-wrapper');
+    if (!wrapper) {
+      return;
+    }
+    wrapper.insertAdjacentHTML(
+      'afterend',
+      identityTemplate({
+        name: this.returnSellerName(seller),
+        publicKey: seller
+      })
+    );
+  }
+
+  paintCatalog() {
+    const nav = this.catalogNav;
+    if (!nav) {
+      return;
+    }
+    let links = nav.querySelector('.store-catalog-links');
+    let slot = nav.querySelector('[data-store-search]');
+    if (!links || !slot) {
+      nav.innerHTML =
+        '<div class="store-catalog-links"></div><div class="store-search-slot" data-store-search></div>';
+      links = nav.querySelector('.store-catalog-links');
+      slot = nav.querySelector('[data-store-search]');
+    }
+    if (links) {
+      links.innerHTML = catalogLinksTemplate({
+        showHome: this.featuredVisible,
+        categories: this.catalogCategories,
+        active: this.catalogActive
+      });
+    }
+    if (slot && this.searchBox) {
+      this.searchBox.setPublicKey(this.storeKey || '');
+      if (!slot.querySelector('[data-store-search-form]')) {
+        this.searchBox.mount(slot);
+      }
+    }
+  }
+
+  returnSellerName(publicKey = '') {
+    const key = String(publicKey || '').trim();
+    const named = String(this.app.keychain?.returnUsername?.(key) || '').trim();
+    if (named && named !== key) {
+      return named;
+    }
+    if (!key) {
+      return '';
+    }
+    return `Anon-${key.slice(0, 6)}`;
+  }
+
+  normalizeActive(view = '') {
+    const next = String(view || '').trim();
+    if (!next || next === 'featured') {
+      return 'featured';
+    }
+    return next;
+  }
+
+  syncUtilityMenu() {
+    const specs = this.utilityMenuSpecs();
+    const wanted = new Set(specs.map((spec) => spec.id));
+    UTILITY_IDS.forEach((id) => {
+      if (wanted.has(id)) {
+        return;
+      }
+      document.getElementById(id)?.remove();
+      delete this.callbacks[id];
+    });
+    specs.forEach((spec) => {
+      this.callbacks[spec.id] = spec.callback;
+      if (document.getElementById(spec.id)) {
+        return;
+      }
+      this.addMenuItem(
+        {
+          text: spec.text,
+          icon: spec.icon,
+          type: 'navigation'
+        },
+        spec.id
+      );
+      this.bindUtilityItem(spec.id);
+    });
+  }
+
+  utilityMenuSpecs() {
+    const ownKey = String(this.mod?.publicKey || '').trim();
+    const storeKey = String(this.storeKey || '').trim();
+    const ownStore = Boolean(ownKey && storeKey && storeKey === ownKey);
+    const onMain = !storeKey;
+    const profileStore = Boolean(String(this.mod?.returnProfileStoreUrl?.() || '').trim());
+    const onAdmin = !!document.querySelector(
+      '.saito-container .store.admin-store, .saito-container .store.store-moderate'
+    );
+    const showShortcut = profileStore && !onAdmin;
+    const hasStore = Boolean(this.mod?.main?.menu?.has_store);
+    const pending = Math.max(0, Number(this.mod?.listings_to_moderate) || 0);
+    const specs = [];
+
+    if (ownStore || showShortcut) {
+      specs.push({
+        id: MENU_MANAGE,
+        text: 'Manage Store',
+        icon: 'fa-solid fa-store',
+        callback: () => this.openOwnAdmin()
+      });
+    } else if (onMain && hasStore) {
+      specs.push({
+        id: MENU_MINE,
+        text: 'My Saito Store',
+        icon: 'fa-solid fa-store',
+        callback: () => this.openOwnAdmin()
+      });
+    } else if (onMain) {
+      specs.push({
+        id: MENU_LIST,
+        text: 'List Item for Sale',
+        icon: 'fa-solid fa-plus',
+        callback: () => this.mod.main?.openSell?.()
+      });
+    }
+
+    if (pending > 0) {
+      specs.push({
+        id: MENU_MODERATE,
+        text: 'Moderate',
+        icon: 'fa-solid fa-clipboard-check',
+        callback: () => this.mod.main?.openModerate?.()
+      });
+    }
+
+    return specs;
+  }
+
+  openOwnAdmin() {
+    const key = String(this.mod?.publicKey || '').trim();
+    if (!key) {
+      return;
+    }
+    this.mod.main?.openStorefront?.(key, { admin: true });
+  }
+
+  bindUtilityItem(id = '') {
+    const item = document.getElementById(id);
+    if (!item || item.dataset.storeBound === '1') {
+      return;
+    }
+    item.dataset.storeBound = '1';
+    item.addEventListener('click', (event) => {
+      event.preventDefault();
+      this.toggleMenu();
+      const callback = this.callbacks[id];
+      if (typeof callback === 'function') {
+        callback(this.app, item.getAttribute('data-id'));
+      }
+    });
+  }
+}
+
+module.exports = StoreHeader;
