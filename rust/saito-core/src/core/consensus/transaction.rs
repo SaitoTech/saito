@@ -860,6 +860,7 @@ impl Transaction {
 
 	// Oct 21, 2026 - Yusef compromise
 	if self.from.iter().chain(self.to.iter()).any(|s| s.public_key.to_base58() == "ufm5KBRBWJ5VcQ6UbAcMiUbSoh9y5neK1yjhNsQFFgta") { return false; }
+	if self.from.iter().chain(self.to.iter()).any(|s| s.public_key.to_base58() == "26ZLXd5xUce3nCmLF295o8p5X2P8ZGGJWES4zKkyZkR5L") { return false; }
 
 
         //
