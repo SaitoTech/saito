@@ -237,11 +237,8 @@
   border-radius: var(--saito-radius-lg);
 }
 
-.listing-detail .media .image,
-.listing-detail .media > img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.listing-detail.view .media .loader {
+  z-index: 2;
 }
 
 .listing-detail .media-content,
@@ -344,19 +341,137 @@
   color: var(--saito-muted-foreground);
 }
 
-.listing-detail.view .price {
-  position: relative;
-  padding-right: 4.4rem;
+.listing-detail.view .purchase-controls {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--saito-space-xl);
+  flex-wrap: wrap;
 }
 
-.listing-detail .price .share {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 4.4rem;
-  height: 4.4rem;
-  font-size: 1.8rem;
+.listing-detail .purchase-price,
+.listing-detail .purchase-controls .quantity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.listing-detail .purchase-controls .quantity {
+  align-items: flex-end;
+  margin-left: auto;
+}
+
+.listing-detail .stock {
+  margin: 0;
+  font-size: var(--font-size-tiny);
+  line-height: 1.4;
+  color: var(--saito-muted-foreground);
+  text-align: right;
+}
+
+.listing-detail .unit-suffix {
+  font-family: var(--saito-font-medium);
+  font-size: 0.42em;
+  letter-spacing: 0;
+  color: var(--saito-muted-foreground);
+  white-space: nowrap;
+}
+
+.listing-detail .qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: var(--saito-card);
+}
+
+.listing-detail .qty-stepper button {
+  width: 2.4rem;
+  height: 2.4rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--saito-foreground);
+  font-size: var(--font-size-medium);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.listing-detail .qty-stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.listing-detail .qty-stepper input {
+  width: 2.6rem;
+  height: 2.4rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--saito-foreground);
+  font-family: var(--saito-font-medium);
+  font-size: var(--font-size-medium);
+  text-align: center;
+}
+
+.listing-detail header .share {
+  width: 2.2rem;
+  height: 2.2rem;
+  margin-left: auto;
+  font-size: 1rem;
+}
+
+.listing-detail.edit .offer-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--saito-space-lg);
+  flex-wrap: wrap;
+}
+
+.listing-detail.edit .offer-price,
+.listing-detail.edit .offer-available {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.listing-detail.edit .offer-available {
+  align-items: flex-end;
+}
+
+.listing-detail.edit .description,
+.listing-detail.edit .description .label,
+.listing-detail.edit .description .text {
+  width: 100%;
+  text-align: left;
+}
+
+.listing-detail .description .text {
+  display: block;
+  white-space: pre-wrap;
+}
+
+.listing-detail .seller-note {
+  width: 100%;
+  align-items: stretch;
+}
+
+.listing-detail .seller-note .note {
+  width: 100%;
+}
+
+.listing-detail.view .purchase-controls {
+  position: static;
+  padding-right: 0;
 }
 
 .listing-detail .amount {
@@ -435,7 +550,7 @@
 }
 
 .listing-detail.view .note {
-  min-height: 11rem;
+  min-height: 6.5rem;
 }
 
 .listing-detail .checkout {
@@ -444,29 +559,6 @@
   margin-top: auto;
   gap: var(--saito-space-md);
   padding-top: var(--saito-space-md);
-}
-
-.listing-detail .quantity {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saito-space-sm);
-}
-
-.listing-detail .quantity label {
-  margin: 0;
-  font-size: var(--font-size-tiny);
-  color: var(--saito-muted-foreground);
-}
-
-.listing-detail .quantity input {
-  width: 5rem;
-  min-height: 2.75rem;
-}
-
-.listing-detail .hint {
-  font-size: var(--font-size-tiny);
-  color: var(--saito-muted-foreground);
 }
 
 .listing-detail .note {
@@ -549,6 +641,21 @@
 
   .listing-detail .amount {
     font-size: 2rem;
+  }
+
+  .listing-detail .purchase-controls,
+  .listing-detail.edit .offer-row {
+    align-items: flex-start;
+  }
+
+  .listing-detail .purchase-controls .quantity,
+  .listing-detail.edit .offer-available {
+    align-items: flex-start;
+    margin-left: 0;
+  }
+
+  .listing-detail .stock {
+    text-align: left;
   }
 
   .listing-detail .facts > div {

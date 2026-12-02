@@ -1,12 +1,18 @@
 function optionRow(state, label, freeAvailable, key) {
   const included = state.plan === 'premium' || freeAvailable;
-  const selectable = included && state.canChooseTier;
-  const checked = state.options?.[key] === true;
-  const control = selectable
-    ? `<input type="checkbox" data-share-option="${key}" aria-label="${label}"${checked ? ' checked' : ''}>`
-    : `<span class="feature-indicator" role="img" aria-label="${included ? checked ? 'Required by this document' : 'Available with this tier' : 'Not available on this tier'}">${included && checked ? '✓' : ''}</span>`;
+  const mandatory = key === 'email';
+  const selectable = included && state.canChooseTier && !mandatory;
+  const checked = mandatory || state.options?.[key] === true;
+  let control;
+  if (mandatory && included) {
+    control = `<input type="checkbox" data-share-option="${key}" aria-label="${label}" checked disabled>`;
+  } else if (selectable) {
+    control = `<input type="checkbox" data-share-option="${key}" aria-label="${label}"${checked ? ' checked' : ''}>`;
+  } else {
+    control = `<span class="feature-indicator" role="img" aria-label="${included ? checked ? 'Required by this document' : 'Available with this tier' : 'Not available on this tier'}">${included && checked ? '✓' : ''}</span>`;
+  }
   return `
-    <label class="verify-row${included ? ' included' : ' unavailable'}" data-tier-feature data-free-available="${freeAvailable}">
+    <label class="verify-row${included ? ' included' : ' unavailable'}${mandatory ? ' mandatory' : ''}" data-tier-feature data-free-available="${freeAvailable}">
       ${control}
       <span class="verify-label">${label}</span>
     </label>
@@ -23,7 +29,7 @@ function selectSlide(state) {
             <div class="verify-box" aria-label="Verification options">
               ${optionRow(state, 'email', true, 'email')}
               ${optionRow(state, 'supporting photo', true, 'photo')}
-              ${optionRow(state, 'passport photo', true, 'passport')}
+              ${optionRow(state, "driver's license", true, 'passport')}
             </div>
           </div>
     `
@@ -36,17 +42,17 @@ function selectSlide(state) {
           </div>
     `;
   return {
-    title: 'Select a signing mode for this document.',
+    title: 'Select Verification Requirements',
     body: `
       <div class="choice">
         <div class="options" role="tablist" aria-label="Account level">
           <button type="button" class="option${free ? ' active' : ''}" data-plan="free" role="tab" aria-selected="${free}"${disabled}>
-            <span class="kicker">Free</span>
-            <span class="label">High security</span>
+            <span class="kicker">Basic</span>
+            <span class="label">Identity verification</span>
           </button>
           <button type="button" class="option${free ? '' : ' active'}" data-plan="premium" role="tab" aria-selected="${!free}"${disabled}>
-            <span class="kicker">Premium</span>
-            <span class="label">More convenient</span>
+            <span class="kicker">Advanced</span>
+            <span class="label">More options</span>
           </button>
         </div>
         <section class="tier-details" role="tabpanel">

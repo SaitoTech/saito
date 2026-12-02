@@ -1,3 +1,5 @@
+const { framedImageHtml } = require('../framed-media');
+
 module.exports = {
   viewTemplate: (view) => {
     const description = view.hasDescription ? view.description : 'No description provided.';
@@ -18,16 +20,22 @@ module.exports = {
 
       <div class="body">
         <div class="gallery">
-          <div class="media">
+          <div class="media framed-media">
             ${loader}
-            <img class="image" src="${view.images[0]}" alt="${imageAlt}" />
+            ${framedImageHtml(view.images[0], imageAlt)}
           </div>
         </div>
 
         <div class="details">
-          <section class="section price">
-            <p class="label">${view.primaryLabel}</p>
-            <p class="amount">${view.primaryDisplay}</p>
+          <section class="section purchase-controls">
+            <div class="purchase-price">
+              <p class="label">${view.primaryLabel}</p>
+              <p class="amount">${view.primaryDisplay}</p>
+            </div>
+            <div class="quantity">
+              <p class="label">Quantity</p>
+              <p class="amount">${view.supply}</p>
+            </div>
           </section>
 
           <section class="section description">
@@ -35,17 +43,8 @@ module.exports = {
             <p class="text">${description}</p>
           </section>
 
-          <section class="section meta-facts">
-            <dl class="facts">
-              <div><dt>Type</dt><dd>${view.productType}</dd></div>
-              <div><dt>Quantity</dt><dd>${view.supply}</dd></div>
-              <div><dt>Listed</dt><dd>${view.createdDate}</dd></div>
-            </dl>
-          </section>
-
           <section class="section checkout">
-            <p class="delist-note">Remove this listing and return the NFT inventory to your wallet.</p>
-            <button type="button" class="saito-button-primary action" data-action="delist">Delist Asset</button>
+            <button type="button" class="saito-button-primary action" data-action="delist">Remove Listing</button>
           </section>
         </div>
       </div>

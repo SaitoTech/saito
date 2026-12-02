@@ -8,11 +8,13 @@ const SaitoOverlay = require('../../lib/saito/ui/saito-overlay/saito-overlay');
 const Streams = require('./lib/streams');
 const Peers = require('./lib/peers');
 const AppSettings = require('./lib/ui/settings');
+const CallRecorder = require('./lib/call-recorder');
 const CallDiagnostics = require('./lib/diagnostics');
 const HomePage = require('./index');
 const SaitoHeader = require('./../../lib/saito/ui/saito-header/saito-header');
 const SwarmcastViewer = require('./lib/ui/swarmcast');
 const { Swarmcasts } = require('./lib/swarmcast');
+const YouTube = require('./lib/youtube');
 
 // A refresh rewrites the record heartbeat. A record older than this has been
 // closed long enough that it must not start the call again.
@@ -87,6 +89,7 @@ class Videocall extends ModTemplate {
     this._peers = null;
     this._swarmcasts = null;
     this.diagnostics = new CallDiagnostics(app, this);
+    this.youtube = new YouTube(this);
     this.dialer = new DialingInterface(app, this);
 
     this.layout = 'focus';
@@ -145,6 +148,7 @@ class Videocall extends ModTemplate {
    */
   async initialize(app) {
     await super.initialize(app);
+    this.loadYoutubeRelayOption();
 
     if (app.BROWSER) {
       if (!this.app.options?.stun?.settings) {
@@ -195,7 +199,42 @@ class Videocall extends ModTemplate {
     super.destroy(app);
   }
 
+  youtubeRelayEnabled() {
+    return this.app?.options?.videocall?.youtube_relay_enabled !== false;
+  }
+
+  loadYoutubeRelayOption() {
+    const saved = this.app?.options?.videocall?.youtube_relay_enabled;
+    this.youtube_relay_enabled = saved !== false;
+  }
+
+  saveYoutubeRelayEnabled(enabled) {
+    if (!this.app.options || typeof this.app.options !== 'object') this.app.options = {};
+    if (!this.app.options.videocall || typeof this.app.options.videocall !== 'object') {
+      this.app.options.videocall = {};
+    }
+    this.app.options.videocall.youtube_relay_enabled = enabled === true;
+    this.youtube_relay_enabled = enabled === true;
+    this.app.storage?.saveOptions?.();
+    return { youtube_relay_enabled: this.youtube_relay_enabled };
+  }
+
+  returnServices() {
+    if (this.app.BROWSER || !this.youtubeRelayEnabled()) return [];
+    if (!this._youtubeRelayAdvertised) {
+      this._youtubeRelayAdvertised = true;
+      console.info('[Videocall:YouTube]', 'relay service advertised');
+    }
+    const loaded = require('saito-js/lib/peer_service');
+    const PeerService = loaded.default || loaded;
+    return [new PeerService(null, 'videocall-youtube-hls-relay')];
+  }
+
   async onPeerServiceUp(app, peer, service) {
+    if (service?.service === 'videocall-youtube-hls-relay') {
+      if (app.BROWSER == 1) this.youtube?.noteRelay(peer?.publicKey);
+      return;
+    }
     if (app.BROWSER !== 1) {
       return;
     }
@@ -204,6 +243,10 @@ class Videocall extends ModTemplate {
       this.swarmcastView?.noteRelay?.();
       await this.reconnectRestoredCall();
     }
+  }
+
+  onConnectionUnstable(app, publicKey) {
+    this.youtube?.forgetRelay(publicKey);
   }
 
   async render() {
@@ -275,6 +318,7 @@ class Videocall extends ModTemplate {
     if (!this.browser_active) {
       this.attachStyleSheets();
     }
+    this.recorder = new CallRecorder(this);
     this.CallInterface = presentation === 'embedded'
       ? new VideoCallPopup(this.app, this, settings?.container)
       : new VideoCallFull(this.app, this, true);
@@ -289,11 +333,30 @@ class Videocall extends ModTemplate {
     if (settings?.presentation === 'embedded' || settings?.presentation === 'standalone') {
       return settings.presentation;
     }
+    return this.savedPresentation();
+  }
+
+  savedPresentation() {
+    const value = this.app?.options?.videocall?.presentation;
+    if (value === 'embedded' || value === 'standalone') return value;
     return this.browser_active ? 'standalone' : 'embedded';
+  }
+
+  savePresentation(presentation) {
+    if (presentation !== 'embedded' && presentation !== 'standalone') return;
+    const app = this.app;
+    if (!app) return;
+    if (!app.options || typeof app.options !== 'object') app.options = {};
+    if (!app.options.videocall || typeof app.options.videocall !== 'object') app.options.videocall = {};
+    if (app.options.videocall.presentation === presentation) return;
+    app.options.videocall.presentation = presentation;
+    app.storage?.saveOptions?.();
   }
 
   resetCall() {
     console.log('Reset Stun');
+    this.recorder?.close();
+    this.recorder = null;
     this.stopBroadcast();
     this.room_obj = null;
     this.expected_peers = null;
@@ -333,6 +396,36 @@ class Videocall extends ModTemplate {
   }
 
   respondTo(type, obj) {
+    if (type === 'admin-config') {
+      if (this.app.BROWSER) return null;
+      return {
+        id: this.returnSlug(),
+        name: this.name,
+        getConfig: async () => ({ youtube_relay_enabled: this.youtubeRelayEnabled() }),
+        updateConfig: async (config = {}) => {
+          if (config.action !== 'set-youtube-relay') {
+            throw new Error('Unsupported Videocall configuration action.');
+          }
+          return this.saveYoutubeRelayEnabled(config.youtube_relay_enabled === true);
+        }
+      };
+    }
+
+    if (type === 'admin-sidebar') {
+      if (!this.app.BROWSER) return null;
+      return {
+        id: this.returnSlug(),
+        name: 'Videocall',
+        render: () => {
+          if (!this.admin_ui) {
+            const VideocallAdmin = require('./lib/admin/videocall-admin');
+            this.admin_ui = new VideocallAdmin(this.app, this);
+          }
+          this.admin_ui.render();
+        }
+      };
+    }
+
     let call_self = this;
 
     let app = this.app;
@@ -487,6 +580,16 @@ class Videocall extends ModTemplate {
       }
     }
 
+    if (type === 'record-actions' && this.recorder) {
+      return {
+        text: 'Record',
+        icon: 'fa-solid fa-record-vinyl',
+        hook: 'record-control record-container',
+        callback: () => this.recorder.toggle(),
+        event: (id) => this.recorder.bind(document.getElementById(id))
+      };
+    }
+
     if (type === 'call-actions') {
       return [
         {
@@ -586,6 +689,7 @@ class Videocall extends ModTemplate {
           }
 
           if (!tx.isFrom(this.publicKey)) {
+            if (message.request === 'call-recording') this.recorder?.receive(tx);
             //Someone joined call room
             if (message.request === 'call-list-request') {
               console.info('TALK: [callListRequest -- onConfirmation] from ', from);
@@ -608,6 +712,10 @@ class Videocall extends ModTemplate {
       return;
     }
     let txmsg = tx.returnMessage();
+
+    if (this.app.BROWSER != 1 && txmsg?.request === 'videocall-youtube-hls-relay') {
+      return this.youtube.receiveRelay(txmsg, peer, mycallback);
+    }
 
     if (this.app.BROWSER === 1) {
       if (tx.isTo(this.publicKey) && !tx.isFrom(this.publicKey)) {
@@ -672,6 +780,11 @@ class Videocall extends ModTemplate {
             return;
           }
 
+          if (txmsg.request === 'call-recording') {
+            this.recorder?.receive(tx);
+            return;
+          }
+
           if (txmsg.request === 'peer-joined') {
             let from = tx.from[0].publicKey;
 
@@ -696,6 +809,7 @@ class Videocall extends ModTemplate {
               this.CallInterface?.updateRoomLink?.();
             }
 
+            this.recorder?.peerJoined(from);
             //Limbo Hook
             this.app.connection.emit('videocall-peer-joined', from);
 
@@ -778,6 +892,7 @@ class Videocall extends ModTemplate {
   disconnect(peer, msg = 'left the meeting') {
     if (!peer) return;
 
+    this.recorder?.peerLeft(peer);
     const members = this.room_obj?.call_peers;
     let departed = false;
     if (Array.isArray(members)) {
@@ -1367,6 +1482,13 @@ class Videocall extends ModTemplate {
   }
 
   showSwarmcast() {
+    const state = this.youtube?.state;
+    if (state === 'starting' || state === 'broadcasting' || state === 'stopping' || this.youtube?.resuming) {
+      const YoutubeOverlay = require('./lib/ui/overlays/youtube');
+      if (!this.youtubeOverlay) this.youtubeOverlay = new YoutubeOverlay(this.app, this);
+      this.youtubeOverlay.render();
+      return;
+    }
     return this.swarmcasts.showSetup();
   }
 
@@ -1485,6 +1607,7 @@ class Videocall extends ModTemplate {
     };
 
     this.call_reconnect = true;
+    this.youtubeResumeUrl = typeof session.youtube === 'string' ? session.youtube.trim() : '';
     this.initializeCallInterface({
       ui: this.room_obj.ui,
       audio,
@@ -1510,6 +1633,7 @@ class Videocall extends ModTemplate {
     let accepted = true;
     if (typeof sconfirm === 'function') accepted = await sconfirm(message);
     if (!accepted) {
+      this.youtubeResumeUrl = '';
       this.playback_allowed = false;
       this.call_reconnect = false;
       if (this.streams?.active) await this.streams.leaveCall();
@@ -1518,6 +1642,9 @@ class Videocall extends ModTemplate {
     }
     this.playback_allowed = true;
     this.playRestoredMedia();
+    const youtubeUrl = this.youtubeResumeUrl;
+    this.youtubeResumeUrl = '';
+    if (youtubeUrl) this.youtube?.resumeAfterCall?.(youtubeUrl);
     return true;
   }
 
@@ -1568,6 +1695,7 @@ class Videocall extends ModTemplate {
       call_peers: Array.isArray(room.call_peers) ? room.call_peers.slice() : [],
       video: this.streams?.videoEnabled === true,
       audio: this.streams?.audioEnabled !== false,
+      youtube: this.liveYoutubeUrl(),
       status: 'live',
       heartbeat: now
     };
@@ -1579,11 +1707,18 @@ class Videocall extends ModTemplate {
       JSON.stringify(previous.call_peers || []) === JSON.stringify(next.call_peers) &&
       previous.video === next.video &&
       previous.audio === next.audio &&
+      (previous.youtube || '') === next.youtube &&
       previous.status === next.status;
     next.created_at = sameCall && Number(previous.created_at) ? previous.created_at : now;
     next.updated_at = sameContent ? previous.updated_at || next.created_at : now;
     this.app.options.videocall.session = next;
     this.app.storage?.saveOptions?.();
+  }
+
+  liveYoutubeUrl() {
+    const state = this.youtube?.state;
+    if (state !== 'starting' && state !== 'broadcasting') return '';
+    return String(this.youtube.ingestionUrl || '').trim();
   }
 
   touchCallSession() {

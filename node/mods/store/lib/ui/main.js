@@ -1,7 +1,6 @@
 const MainTemplate = require('./main.template');
 const Menu = require('./menu');
 const Manager = require('./manager');
-const UserStoreSidebar = require('./user-store-sidebar');
 const NftPickerOverlay = require('./overlays/nft-picker');
 const PrepareStoreOverlay = require('./overlays/prepare-store');
 const ListingDetailOverlay = require('./overlays/listing-detail');
@@ -10,9 +9,11 @@ const RentalListingOverlay = require('./overlays/rental-listing');
 const PurchaseOverlay = require('./overlays/purchase');
 const Web3PaymentOverlay = require('./overlays/web3-payment');
 const SettingsOverlay = require('./overlays/settings');
+const SearchBox = require('./searchbox');
+const SearchView = require('./search');
 const PurchaseLifecycle = require('./purchase-lifecycle');
 const ListingLifecycle = require('./listing-lifecycle');
-const { normalizeListingMode, categoryViewKey } = require('../categories');
+const { normalizeListingMode } = require('../categories');
 const { requestStoreWeb3Tickers } = require('./overlays/listing-field-edit');
 
 class Main {
@@ -36,7 +37,18 @@ class Main {
       onSettings: () => this.openSettings(),
       onStoreModeChange: (mode) => this.onStoreModeChange(mode)
     });
-    this.user_store_sidebar = new UserStoreSidebar(app, mod, '');
+    this.searchView = new SearchView(app, mod, '', {
+      onPage: (offset) => this.activeSearch?.search(offset)
+    });
+    this.activeSearch = null;
+    this.searchBox = new SearchBox(app, mod, {
+      publicKey: '',
+      onResults: (result) => this.showSearch(this.searchBox, result),
+      onClear: () => this.clearSearch()
+    });
+    if (this.mod.header) {
+      this.mod.header.searchBox = this.searchBox;
+    }
     this.manager = new Manager(app, mod, '', {
       onSell: () => this.openSell(),
       onStoreModeChange: (mode) => this.onStoreModeChange(mode)
@@ -52,6 +64,9 @@ class Main {
     this.product_overlay = null;
     this.listing_overlay = null;
     this.purchase_flow = null;
+    this.creation_for_key = '';
+    this.creation_offered_for = '';
+    this.creation_dismissed_for = '';
 
     this.app.connection.on('store-render-listings', () => {
       this.manager.reloadBrowsePage();
@@ -62,8 +77,14 @@ class Main {
     }
   }
 
-  userStoreContextSelector() {
-    return `${this.container} .store > .user-store-context`;
+  showSearch(box, result) {
+    this.activeSearch = box;
+    this.manager.show('search');
+    this.searchView.show(result);
+  }
+
+  clearSearch() {
+    this.manager.show(this.composition === 'user-store' ? 'my-listings' : 'browse');
   }
 
   storeRoot() {
@@ -71,9 +92,8 @@ class Main {
   }
 
   /**
-   * Page composition modes share Main/Manager, but not left-rail semantics:
-   * - marketplace / admin → `.menu` (categories or dashboard)
-   * - user-store → `.user-store-context` (SaitoProfile + Store nav); listings stay in `.main-column`
+   * Public storefronts share one header catalogue row.
+   * Admin keeps the dashboard menu and hides that row.
    */
   setComposition(mode = 'marketplace', publicKey = '') {
     const next = mode === 'user-store' ? 'user-store' : mode === 'admin' ? 'admin' : 'marketplace';
@@ -82,21 +102,24 @@ class Main {
     const store = this.storeRoot();
     if (store) {
       store.classList.toggle('user-store', next === 'user-store');
+      store.classList.toggle('admin-store', next === 'admin');
+      store.classList.remove('store-moderate');
     }
 
-    if (next === 'user-store') {
-      this.user_store_sidebar.render(this.userStoreContextSelector(), publicKey);
-      return;
-    }
+    const sellerKey = next === 'marketplace' ? '' : String(publicKey || '').trim();
+    this.mod.header?.setStorefront(sellerKey);
 
     if (next === 'admin') {
       this.menu.setMode('dashboard', {
         dashboardView: this.menu.dashboardView || 'store-admin'
       });
+      this.mod.header?.syncOwnStoreBanner?.();
       return;
     }
 
-    this.menu.setMode('browse');
+    this.menu.mode = 'browse';
+    this.mod.header?.paintCatalog?.();
+    this.mod.header?.syncOwnStoreBanner?.();
   }
 
   onPathChange() {
@@ -114,14 +137,16 @@ class Main {
       this.openStorefront(route.publicKey, {
         updateUrl: false,
         admin: !!route.admin,
-        category: route.category
+        category: route.category,
+        featured: !!route.featured && !route.category && !route.admin
       });
       return;
     }
+    const featured = !!route.featured && !route.category;
     this.setComposition('marketplace');
-    this.menu.setActive(route.category ? categoryViewKey(route.category) : 'all');
+    this.menu.setActive(route.category || (featured ? 'featured' : ''));
     this.manager.show('browse');
-    this.loadBrowsePage({ category: route.category || '', page: 1 });
+    this.loadBrowsePage({ category: route.category || '', featured, page: 1 });
   }
 
   async initialize() {
@@ -174,8 +199,17 @@ class Main {
 
     this.app.browser.replaceElementContentBySelector(MainTemplate(), this.container);
 
-    this.menu.render(`${this.container} .store > .menu`);
+    this.menu.container = `${this.container} .store > .menu`;
+    if (this.mod.header) {
+      this.mod.header.searchBox = this.searchBox;
+      this.mod.header.attachCatalog(`${this.container} .store > .store-catalog-nav`);
+      this.mod.header.attachPublicChrome();
+    }
+    if (this.menu.mode === 'dashboard') {
+      this.menu.render();
+    }
     this.manager.render(`${this.container} .store > .main-column > .manager`);
+    this.searchView.render(`${this.container} .store [data-panel="search"]`);
   }
 
   onNavigate(view = '', opts = {}) {
@@ -185,7 +219,7 @@ class Main {
     }
 
     if (view === 'view-store') {
-      this.openStorefront(this.mod.publicKey, { admin: false });
+      this.openStorefront(this.mod.publicKey, { admin: false, asPublic: true });
       return;
     }
 
@@ -214,36 +248,42 @@ class Main {
       return;
     }
 
-    if (view === 'all') {
+    if (view === 'featured') {
       this.setComposition('marketplace');
-      this.menu.setActive('all');
+      this.menu.setActive('featured');
       this.manager.show('browse');
-      this.setBrowseUrl();
-      this.loadBrowsePage({ category: '', page: 1, scroll: true });
+      this.setBrowseUrl({ featured: true });
+      this.loadBrowsePage({ category: '', featured: true, page: 1, scroll: true });
       return;
     }
 
     // Category browse (data-category from menu items).
-    if (Object.prototype.hasOwnProperty.call(opts, 'category')) {
+    if (Object.prototype.hasOwnProperty.call(opts, 'category') && opts.category) {
+      const category = String(opts.category || '');
       this.setComposition('marketplace');
+      this.menu.setActive(category);
       this.manager.show('browse');
-      this.setBrowseUrl();
+      this.setBrowseUrl({ category });
       this.loadBrowsePage({
-        category: String(opts.category || ''),
+        category,
+        featured: false,
         page: 1,
         scroll: true
       });
     }
   }
 
-  loadBrowsePage({ category = '', page = 1, scroll = false } = {}) {
-    return this.manager.loadBrowsePage({ category, page, scroll });
+  loadBrowsePage({ category = '', page = 1, scroll = false, featured = false } = {}) {
+    return this.manager.loadBrowsePage({ category, page, scroll, featured });
   }
 
   /**
-   * Open a creator storefront or seller admin page.
-   * Public /store/<pk> always shows the public storefront (even for the owner).
-   * Admin /store/<pk>/admin requires the logged-in wallet to match <pk>.
+   * Open a creator storefront or the owner's administration page.
+   * Another seller's /store/<pk> is their public storefront.
+   * The logged-in owner's own key is the administration interface, including
+   * /store/<pk> and /store/<pk>/admin. A store that has never been created
+   * still opens that admin page, then the existing creation overlay.
+   * View Store is the one owner path that previews the public storefront.
    */
   async openStorefront(
     publicKey = '',
@@ -252,7 +292,9 @@ class Main {
       celebrate = false,
       dashboardView = 'store-admin',
       admin = false,
-      category = ''
+      asPublic = false,
+      category = '',
+      featured
     } = {}
   ) {
     const key = String(publicKey || this.mod.publicKey || '').trim();
@@ -261,8 +303,25 @@ class Main {
     }
 
     const isOwn = !!this.mod.publicKey && key === this.mod.publicKey;
+    let destinationAdmin = !!admin;
+    let offerCreation = false;
 
-    if (admin) {
+    if (isOwn && this.creation_for_key !== key) {
+      this.creation_for_key = key;
+      this.creation_offered_for = '';
+      this.creation_dismissed_for = '';
+    }
+
+    if (isOwn) {
+      const exists = await this.ownStoreRecordExists();
+      const publicPreview = !!asPublic && exists !== false;
+      if (!publicPreview) {
+        destinationAdmin = true;
+        offerCreation = exists === false;
+      }
+    }
+
+    if (destinationAdmin) {
       if (isOwn) {
         const view = celebrate
           ? 'store-admin'
@@ -277,25 +336,132 @@ class Main {
         await this.manager.showStorefront(key, {
           viewMode: 'admin',
           adminSection: view === 'active' ? 'active' : 'home',
-          category
+          category,
+          featured: false
         });
       } else {
         this.setComposition('marketplace');
         await this.manager.showStorefront(key, { viewMode: 'admin-denied', category });
       }
 
-      if (updateUrl) {
+      if (updateUrl || offerCreation) {
         this.setAdminUrl(key);
+      }
+      if (offerCreation) {
+        this.maybeOfferStoreCreation(key);
       }
       return;
     }
 
+    const showFeatured = featured !== false && (!category || featured === true);
     this.setComposition('user-store', key);
-    await this.manager.showStorefront(key, { viewMode: 'public', category });
+    this.mod.header?.setCatalogActive?.(showFeatured ? 'featured' : category);
+    await this.manager.showStorefront(key, {
+      viewMode: 'public',
+      category: showFeatured ? '' : category,
+      featured: showFeatured
+    });
 
     if (updateUrl) {
-      this.setStorefrontUrl(key);
+      this.setStorefrontUrl(key, showFeatured ? '' : category);
     }
+  }
+
+  /**
+   * The store record is the profile store URL published by creation, or any
+   * listing already saved for this key. An initialized store with no listings
+   * still counts. Unknown checks do not count as absence.
+   */
+  async ownStoreRecordExists() {
+    const key = String(this.mod.publicKey || '').trim();
+    if (!key) {
+      return null;
+    }
+    if (String(this.mod.returnProfileStoreUrl?.() || '').trim()) {
+      return true;
+    }
+    const menu = this.menu;
+    if (menu?.has_store && (!menu.checked_key || menu.checked_key === key)) {
+      return true;
+    }
+    const storefront = this.manager?.storefront;
+    if (
+      storefront?.inventoryLoaded &&
+      storefront.publicKey === key &&
+      (storefront.activeSummaries?.length || 0) > 0
+    ) {
+      return true;
+    }
+    if (menu?.store_check_done && menu.checked_key === key && !menu.has_store) {
+      return false;
+    }
+    if (!this.mod.store_public_key) {
+      return null;
+    }
+
+    try {
+      const { loadListingsPage } = require('./browse-listings');
+      const result = await loadListingsPage(this.app, this.mod, {
+        public_key: key,
+        category: '',
+        offset: 0,
+        page_size: 1
+      });
+      if (String(this.mod.returnProfileStoreUrl?.() || '').trim()) {
+        return true;
+      }
+      const total = Number(result?.pagination?.total ?? result?.listings?.length ?? 0);
+      return total > 0;
+    } catch (err) {
+      console.warn('Store: existence check failed', err?.message || err);
+      return null;
+    }
+  }
+
+  /**
+   * Open preparation on the administration page. Closing the completion
+   * overlay leaves the user there, not on the public storefront.
+   */
+  openStoreCreation(defaults = {}) {
+    if (!this.prepare_store || this.prepare_store.overlay?.visible) {
+      return;
+    }
+    const key = String(this.mod.publicKey || '').trim();
+    this.prepare_store.onDismiss = () => {
+      this.creation_dismissed_for = key;
+    };
+
+    const present = () => {
+      this.prepare_store.render(defaults || {});
+    };
+    const onAdmin = !!document.querySelector('.store.admin-store');
+    if (!onAdmin && key) {
+      this.menu.dashboardView = 'store-admin';
+      this.setComposition('admin');
+      this.setAdminUrl(key);
+      void this.manager.showStorefront(key, {
+        viewMode: 'admin',
+        adminSection: 'home',
+        category: '',
+        featured: false
+      });
+    }
+    present();
+  }
+
+  maybeOfferStoreCreation(key = '') {
+    const own = String(key || '').trim();
+    if (!own || own !== String(this.mod.publicKey || '').trim()) {
+      return;
+    }
+    if (this.creation_dismissed_for === own || this.creation_offered_for === own) {
+      return;
+    }
+    if (this.prepare_store?.overlay?.visible) {
+      return;
+    }
+    this.creation_offered_for = own;
+    this.openStoreCreation();
   }
 
   openSales() {
@@ -329,13 +495,14 @@ class Main {
     });
   }
 
-  setBrowseUrl() {
+  setBrowseUrl({ category = '', featured = false } = {}) {
     if (!this.app.BROWSER || typeof history === 'undefined') {
       return;
     }
-    const path = '/' + (this.mod.returnSlug?.() || 'store');
+    const slug = '/' + (this.mod.returnSlug?.() || 'store');
+    const path = category ? `${slug}/category/${encodeURIComponent(category)}` : slug;
     if (window.location.pathname !== path) {
-      history.pushState({ store: 'browse' }, '', path);
+      history.pushState({ store: featured ? 'featured' : 'browse', category }, '', path);
     }
   }
 
@@ -351,6 +518,7 @@ class Main {
 
   openModerate({ updateUrl = true } = {}) {
     this.setComposition('marketplace');
+    this.storeRoot()?.classList.add('store-moderate');
     this.menu.setActive('moderation');
     void this.manager.showModerate();
     if (updateUrl) {
@@ -358,13 +526,14 @@ class Main {
     }
   }
 
-  setStorefrontUrl(publicKey = '') {
+  setStorefrontUrl(publicKey = '', category = '') {
     if (!this.app.BROWSER || typeof history === 'undefined' || !publicKey) {
       return;
     }
-    const path = this.mod.returnStorefrontPath?.(publicKey);
+    const base = this.mod.returnStorefrontPath?.(publicKey);
+    const path = base && category ? `${base}/${encodeURIComponent(category)}` : base;
     if (path && window.location.pathname !== path) {
-      history.pushState({ store: 'storefront', publicKey }, '', path);
+      history.pushState({ store: 'storefront', publicKey, category }, '', path);
     }
   }
 
@@ -397,7 +566,7 @@ class Main {
   }
 
   openSell(defaults = {}) {
-    requestStoreWeb3Tickers(this.app, { force: true });
+    requestStoreWeb3Tickers(this.app);
     const next = {
       ...defaults,
       listing_mode: normalizeListingMode(defaults.listing_mode)
@@ -412,7 +581,7 @@ class Main {
     }
 
     if (this.prepare_store && !this.hasOwnStore()) {
-      this.prepare_store.render(next);
+      this.openStoreCreation(next);
       return;
     }
 

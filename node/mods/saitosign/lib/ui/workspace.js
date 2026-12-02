@@ -7,6 +7,7 @@ const SignOverlay = require('./overlays/sign');
 const ClosePrompt = require('./overlays/close');
 const SignerOverlay = require('./overlays/signer');
 const PublishOverlay = require('./overlays/publish');
+const WalletRestartPrompt = require('./overlays/wallet-restart');
 const {
   ACTION_TYPES,
   addUser,
@@ -26,7 +27,7 @@ const {
   isPdf,
   openPdfs
 } = require('../document');
-const { addInitial, addSignature, verifiedMethods, verifyActionSignature, commitmentIntact, documentFullyVerified, verificationSatisfied, createCreatorProof } = require('../auth');
+const { addInitial, addSignature, userActionsSigned, userSignaturesUploaded, verifiedMethods, verifyActionSignature, commitmentIntact, documentFullyVerified, verificationSatisfied, createCreatorProof } = require('../auth');
 
 function walletKeys(app) {
   const raw = String(app.wallet?.publicKey || '').trim();
@@ -134,6 +135,29 @@ class Workspace {
     this.sign_guide = null;
     this.sign_guide_off = false;
     this.sign_guide_ready = false;
+  }
+
+  offerWalletRestart(outcome) {
+    if (this.walletRestart) {
+      return;
+    }
+    const prompt = new WalletRestartPrompt(this.app, this.mod);
+    this.walletRestart = prompt;
+    const name = outcome?.name || outcome?.email || '';
+    prompt.render(name, {
+      onYes: () => {
+        this.walletRestart = null;
+        this.mod.acceptWalletRestart();
+      },
+      onNo: () => {
+        this.walletRestart = null;
+        this.mod.declineWalletRestart();
+      },
+      onClose: () => {
+        this.walletRestart = null;
+        this.mod.declineWalletRestart();
+      }
+    });
   }
 
   show() {
@@ -336,7 +360,16 @@ class Workspace {
       if (event.target.closest('[data-export]')) {
         if (doc.finalized) {
           this.cancelSignSequence();
-          this.publish.openStatus('', this.decisionEntry());
+          if (userSignaturesUploaded(this.app, doc, this.mod.share?.acceptedSignatures)) {
+            this.publish.openStatus('', 'status');
+            return;
+          }
+          const entry = this.decisionEntry();
+          if (entry === 'signature-complete') {
+            this.publish.uploadCompletedSignatures();
+            return;
+          }
+          this.publish.openStatus('', entry);
           return;
         }
         const pending = (doc.actions || []).some((action) => !doc.users[action.user]);
@@ -1163,13 +1196,15 @@ class Workspace {
     const started = (doc?.actions || []).length > 0;
     const index = recognizedSignerIndex(this.app, doc);
     const user = index == null ? null : doc?.users?.[index];
+    const verified = Boolean(user && verificationSatisfied(this.app, doc, user));
     const signing = Boolean(
       doc?.finalized
       && user
-      && verificationSatisfied(this.app, doc, user)
+      && verified
       && unsignedPlacements(this.app, doc, index).length
     );
-    return signingGuideText(doc?.finalized === true, started, signing);
+    const complete = Boolean(doc?.finalized && verified && !signing);
+    return signingGuideText(doc?.finalized === true, started, signing, complete);
   }
 
   openSignPrompt(field, options = {}) {
@@ -1185,7 +1220,10 @@ class Workspace {
       ? field
       : nextUnsignedAction(this.app, doc, field.user, field);
     if (!start) {
-      this.publish.openStatus('', this.decisionEntry());
+      const entry = this.decisionEntry();
+      if (entry !== 'signature-complete') {
+        this.publish.openStatus('', entry);
+      }
       return;
     }
     const user = doc.users[start.user];
@@ -1271,7 +1309,10 @@ class Workspace {
         if (current) {
           this.update(current);
         }
-        this.publish.openStatus('', this.decisionEntry());
+        const entry = this.decisionEntry();
+        if (entry !== 'signature-complete') {
+          this.publish.openStatus('', entry);
+        }
         return true;
       }
       const guided = this.sign_guide_ready && !this.sign_guide_off;
@@ -1448,7 +1489,10 @@ class Workspace {
     if (root) {
       this.update(root);
     }
-    this.publish.openStatus('', this.decisionEntry());
+    const entry = this.decisionEntry();
+    if (entry !== 'signature-complete') {
+      this.publish.openStatus('', entry);
+    }
   }
 
   focusSigningTarget(root, action) {
@@ -1629,12 +1673,13 @@ class Workspace {
       return false;
     }
 
-    const type = form.querySelector('[data-field-type]')?.value;
+    const choice = form.querySelector('[data-field-type]')?.value;
+    const type = baseFieldType(choice);
     const chosen = form.querySelector('[data-field-signer]')?.value;
     if (!ACTION_TYPES[type]) {
       return false;
     }
-    const everyPage = everyPageChecked(form, type);
+    const everyPage = everyPageChoice(choice);
 
     if (chosen === 'new') {
       const name = form.querySelector('[data-signer-name]')?.value.trim() || '';
@@ -1684,7 +1729,8 @@ class Workspace {
       return false;
     }
 
-    const type = form.querySelector('[data-field-type]').value;
+    const choice = form.querySelector('[data-field-type]').value;
+    const type = baseFieldType(choice);
     const chosen = form.querySelector('[data-field-signer]').value;
     if (!ACTION_TYPES[type]) {
       return false;
@@ -1728,6 +1774,9 @@ class Workspace {
         stripSignatures(doc);
         doc.edited = true;
       }
+      if (action && everyPageChoice(choice)) {
+        ensureEveryPage(doc, action, this.app.wallet?.publicKey);
+      }
     } else {
       const box = geometryForNewField(type, draft);
       const placed = placeConfiguredAction(doc, {
@@ -1738,7 +1787,7 @@ class Workspace {
         y: box.y,
         width: box.width,
         height: box.height,
-        everyPage: everyPageChecked(form, type)
+        everyPage: everyPageChoice(choice)
       }, this.app.wallet?.publicKey);
       if (!placed) {
         return false;
@@ -1758,7 +1807,7 @@ class Workspace {
       return;
     }
     const chosen = form.querySelector('[data-field-signer]')?.value;
-    const type = form.querySelector('[data-field-type]')?.value || 'signature';
+    const type = baseFieldType(form.querySelector('[data-field-type]')?.value || 'signature');
     const index = chosen === 'new' ? doc.users.length : Number(chosen);
     const el = draft.id
       ? document.querySelector(`.workspace .field[data-field-id="${CSS.escape(String(draft.id))}"]`)
@@ -1788,7 +1837,7 @@ class Workspace {
       return false;
     }
     const form = document.querySelector('.saitosign-field');
-    const type = form?.querySelector('[data-field-type]')?.value;
+    const type = baseFieldType(form?.querySelector('[data-field-type]')?.value);
     if (doc.finalized && type !== action.type) {
       return false;
     }
@@ -1863,6 +1912,9 @@ class Workspace {
 
     const signer = existing ? doc.users[signer_index] : null;
     const action = existing ? actionById(doc, draft.id) : null;
+    if (existing && action && isReplicated(doc, action)) {
+      type = `${action.type}-all`;
+    }
     const can_sign = Boolean(doc.finalized && action && signer && canSignAction(this.app, action, signer, doc));
     const signer_ready = !choose_new && signer_index != null && Boolean(doc.users[signer_index]);
     const source = action ? pageSource(doc, action.page) : null;
@@ -1880,8 +1932,6 @@ class Workspace {
       replicated: isReplicated(doc, action),
       item_label: itemLabel(action, signer),
       document_name: source?.entry?.name || '',
-      allow_every_page: !existing,
-      every_page: false,
       can_sign,
       already_signed: Boolean(action && signer && verifyActionSignature(this.app, action, signer, doc)),
       sign_index: can_sign ? signer_index : null,
@@ -1920,6 +1970,9 @@ class Workspace {
       can_edit: canConfigure(this.app, doc, this.mod),
       finalized: doc.finalized === true,
       verified: documentFullyVerified(this.app, doc),
+      signatures_uploaded: userSignaturesUploaded(this.app, doc, this.mod.share?.acceptedSignatures),
+      signing_ready: signingReady(this.app, doc),
+      uploading: this.uploading === true,
       page: this.page,
       page_count: doc.document.page_count,
       notice: this.notice || '',
@@ -2079,21 +2132,17 @@ class Workspace {
     } else if (notice) {
       return false;
     }
-    const exportLabel = view.finalized
-      ? (view.verified ? 'Verified - View Details' : 'Continue')
-      : (view.field_list.length > 0 ? 'Continue' : '');
-    if (rail.querySelector('[data-retry-upload]')) {
-      return false;
-    }
     const exportButton = rail.querySelector('[data-export]');
-    if (exportLabel) {
+    const control = WorkspaceTemplate.exportControl(view);
+    if (control.show) {
       if (!exportButton) {
         return false;
       }
-      if (exportButton.textContent !== exportLabel) {
-        exportButton.textContent = exportLabel;
+      if (exportButton.textContent !== control.label) {
+        exportButton.textContent = control.label;
       }
-      exportButton.classList.toggle('verified', view.verified === true);
+      exportButton.classList.toggle('verified', control.verified === true);
+      exportButton.disabled = view.uploading === true;
     } else if (exportButton) {
       return false;
     }
@@ -2515,8 +2564,22 @@ function recognizedSignerIndex(app, doc) {
   return index >= 0 ? index : null;
 }
 
-function signingGuideText(finalized, started, signing) {
+function signingReady(app, doc) {
+  if (!doc?.finalized) {
+    return true;
+  }
+  const index = recognizedSignerIndex(app, doc);
+  if (index == null) {
+    return true;
+  }
+  return userActionsSigned(app, doc.actions, doc.users, index, doc);
+}
+
+function signingGuideText(finalized, started, signing, complete = false) {
   if (finalized) {
+    if (complete) {
+      return 'You have signed this document. Click continue to proceed.';
+    }
     return signing
       ? 'Click below to add your signatures.'
       : 'Review the document and provide your signature where needed.';
@@ -2552,9 +2615,12 @@ function waitForPaint() {
   });
 }
 
-function everyPageChecked(form, type) {
-  return (type === 'signature' || type === 'initial')
-    && Boolean(form?.querySelector('[data-every-page]')?.checked);
+function baseFieldType(type) {
+  return type === 'signature-all' ? 'signature' : type === 'initial-all' ? 'initial' : type;
+}
+
+function everyPageChoice(type) {
+  return type === 'signature-all' || type === 'initial-all';
 }
 
 function isReplicated(doc, action) {
@@ -2611,6 +2677,37 @@ function placeConfiguredAction(doc, action, actorKey) {
     }
   }
   return first;
+}
+
+function ensureEveryPage(doc, action, actorKey) {
+  if (!doc || !action || !['signature', 'initial'].includes(action.type)) {
+    return;
+  }
+  const count = Number(doc.document?.page_count) || 0;
+  if (count <= 1) {
+    return;
+  }
+  const group = String(action.group || '').trim() || newActionGroup();
+  action.group = group;
+  const pages = new Set((doc.actions || [])
+    .filter((item) => String(item.group || '').trim() === group)
+    .map((item) => Number(item.page)));
+  for (let page = 1; page <= count; page += 1) {
+    if (pages.has(page)) {
+      continue;
+    }
+    addAction(doc, {
+      type: action.type,
+      user: action.user,
+      page,
+      x: action.x,
+      y: action.y,
+      width: action.width,
+      height: action.height,
+      group
+    }, actorKey);
+  }
+  doc.edited = true;
 }
 
 function syncGroupGeometry(doc, action, geometry) {
@@ -2915,3 +3012,4 @@ module.exports.guideOnClick = guideOnClick;
 module.exports.signingGuideText = signingGuideText;
 module.exports.signerCoversAllPages = signerCoversAllPages;
 module.exports.unsignedPlacements = unsignedPlacements;
+module.exports.signingReady = signingReady;

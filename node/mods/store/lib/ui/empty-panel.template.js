@@ -5,7 +5,7 @@ module.exports = ({ title = '', body = '', actionLabel = '', action = '' } = {})
     : '';
 
   return `
-    <div class="empty">
+    <div class="empty store-empty-state">
       <h2>${title}</h2>
       ${bodyHtml}
       ${cta}

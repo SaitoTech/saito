@@ -140,16 +140,40 @@
   transition: opacity 0.18s ease;
 }
 
-.prepare-store .step.upcoming {
-  opacity: 0.42;
-}
-
-.prepare-store .step.complete {
-  opacity: 0.72;
-}
-
+.prepare-store .step,
+.prepare-store .step.upcoming,
+.prepare-store .step.complete,
 .prepare-store .step.current {
   opacity: 1;
+}
+
+.prepare-store .step.upcoming .figure img,
+.prepare-store .step.complete .figure img,
+.prepare-store .step .figure img {
+  filter: none;
+}
+
+.prepare-store .step .copy {
+  margin: 0;
+  max-width: 18rem;
+  min-height: 3em;
+  font-size: var(--font-size-medium);
+  line-height: 1.45;
+  color: var(--saito-foreground);
+}
+
+.prepare-store .store-address {
+  margin-top: var(--saito-space-xl);
+  padding-top: var(--saito-space-md);
+  border-top: 1px solid var(--saito-border);
+  width: min(100%, 42rem);
+  align-self: center;
+}
+
+.prepare-store .store-address .label {
+  margin: 0 0 var(--saito-space-xs);
+  font-size: var(--font-size-small);
+  color: var(--saito-muted-foreground);
 }
 
 .prepare-store .step .index {
@@ -196,53 +220,6 @@
   object-position: bottom center;
 }
 
-/* Soften bright illustrations in side steps so the current step leads. */
-.prepare-store .step.upcoming .figure img,
-.prepare-store .step.complete .figure img {
-  filter: brightness(0.88);
-}
-
-.prepare-store .step .copy {
-  margin: 0;
-  max-width: 18rem;
-  min-height: 3em;
-  font-size: var(--font-size-medium);
-  line-height: 1.45;
-  color: var(--saito-muted-foreground);
-}
-
-.prepare-store .step .saito-button-primary {
-  margin: 0;
-  min-width: 12rem;
-  background: #a4d037;
-  color: #111111;
-  border-color: #a4d037;
-}
-
-.prepare-store .step .saito-button-primary:hover,
-.prepare-store .step .saito-button-primary:focus-visible {
-  background: color-mix(in srgb, #a4d037 82%, #ffffff);
-  color: #111111;
-}
-
-.prepare-store .step .saito-button-primary:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.prepare-store .store-address {
-  margin-top: auto;
-  padding-top: var(--saito-space-lg);
-  border-top: 1px solid var(--saito-border);
-  width: 100%;
-}
-
-.prepare-store .store-address .label {
-  margin: 0 0 var(--saito-space-sm);
-  font-size: var(--font-size-medium);
-  color: var(--saito-muted-foreground);
-}
-
 .prepare-store .storefront-url-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -255,11 +232,11 @@
 .prepare-store .storefront-url {
   margin: 0;
   min-width: 0;
-  padding: 0.7rem 1rem;
+  padding: 0.45rem 0.75rem;
   border: 1px solid var(--saito-border);
   border-radius: var(--saito-radius);
-  background: color-mix(in srgb, #ffffff 8%, transparent);
-  color: color-mix(in srgb, #ffffff 94%, var(--saito-muted-foreground));
+  background: transparent;
+  color: var(--saito-muted-foreground);
   font-family:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
     monospace;

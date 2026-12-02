@@ -176,22 +176,22 @@ class DelistOverlay {
       return;
     }
 
-    const display = summary.returnMediaDisplay?.() || {};
     const media = document.querySelector('.listing-detail.delist .media');
-    const mainImage = document.querySelector('.listing-detail.delist .image');
     if (!media) {
       return;
     }
 
+    const display = summary.returnMediaDisplay?.() || {};
+    const images = media.querySelectorAll('.image, .image-blur');
     let content = media.querySelector('.media-content');
     if (display.loading) {
       return;
     }
 
     if (display.innerHtml) {
-      if (mainImage) {
-        mainImage.style.display = 'none';
-      }
+      images.forEach((img) => {
+        img.style.display = 'none';
+      });
       if (!content) {
         content = document.createElement('div');
         content.className = 'media-content';
@@ -204,12 +204,12 @@ class DelistOverlay {
     if (content) {
       content.remove();
     }
-    if (mainImage) {
-      mainImage.style.display = '';
+    images.forEach((img) => {
+      img.style.display = '';
       if (display.backgroundImage && this.app?.browser?.isSafeMediaUrl?.(display.backgroundImage)) {
-        mainImage.setAttribute('src', display.backgroundImage);
+        img.setAttribute('src', display.backgroundImage);
       }
-    }
+    });
   }
 
   attachEvents() {

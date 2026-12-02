@@ -1,3 +1,8 @@
+function embeddedOn(mod) {
+  if (typeof mod.savedPresentation === 'function') return mod.savedPresentation() === 'embedded';
+  return !mod.browser_active;
+}
+
 module.exports = (app, mod, keys) => {
   let html = `
       <div class="videocall-splash stun-appspace">
@@ -29,7 +34,7 @@ module.exports = (app, mod, keys) => {
             <div class="embedded_switch">
               <label class="switch_label" for="embedded_call_switch">embedded</label>
               <label class="switch">
-                <input type="checkbox" id="embedded_call_switch"${mod.browser_active ? '' : ' checked'}>
+                <input type="checkbox" id="embedded_call_switch"${embeddedOn(mod) ? ' checked' : ''}>
                 <span class="slider"></span>
               </label>
             </div>

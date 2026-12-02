@@ -19,6 +19,7 @@ class StorefrontView {
     this.activeSummaries = [];
     this.inventoryLoaded = false;
     this.loading = false;
+    this.loadFailed = false;
     this.loadToken = 0;
     this.page = 1;
     this.page_size = DEFAULT_PAGE_SIZE;
@@ -39,6 +40,9 @@ class StorefrontView {
     /** @type {'home' | 'active'} Admin content section when viewMode is admin */
     this.adminSection = 'home';
     this.category = '';
+    this.featured = true;
+    this.categories = [];
+    this.featuredIds = [];
 
     // Progress overlay complete → refresh inventory from warehouse (no local injection).
     this.app.connection.on('store-listing-lifecycle', (entry) => {
@@ -91,12 +95,11 @@ class StorefrontView {
     }
 
     const isDashboard = this.isAdminMode();
-    const rawTitle = this.app.keychain?.returnUsername?.(this.publicKey) || 'Store';
     const shareUrl = this.publicKey ? this.mod.returnStorefrontUrl?.(this.publicKey) || '' : '';
 
     this.app.browser.replaceElementContentBySelector(
       StorefrontViewTemplate({
-        title: this.escapeHtml(rawTitle),
+        title: '',
         description: '',
         shareUrl,
         loading:
@@ -199,7 +202,7 @@ class StorefrontView {
    */
   async show(
     publicKey = '',
-    { viewMode = 'public', adminSection = 'home', category = '' } = {}
+    { viewMode = 'public', adminSection = 'home', category = '', featured = false } = {}
   ) {
     const nextKey = String(publicKey || '').trim();
     if (!nextKey) {
@@ -221,6 +224,7 @@ class StorefrontView {
     this.viewMode = nextViewMode;
     this.adminSection = nextSection;
     this.category = nextCategory;
+    this.featured = nextViewMode === 'public' && (!!featured || !nextCategory);
 
     if (this.viewMode === 'admin-denied') {
       this.loading = false;
@@ -257,21 +261,45 @@ class StorefrontView {
     }
 
     this.loading = true;
+    this.loadFailed = false;
     const token = ++this.loadToken;
     this.render();
 
     try {
       const result = await loadListingsPage(this.app, this.mod, {
         public_key: this.publicKey,
-        category: this.category || '',
+        category: this.featured ? '' : this.category || '',
+        featured: this.featured,
         offset: 0,
         page_size: MAX_PAGE_SIZE
       });
       if (token !== this.loadToken) {
         return;
       }
+      const featuredVisible =
+        result.featured_visible !== 0 && result.featured_visible !== false;
+      if (this.featured && !featuredVisible) {
+        const next = (result.categories || []).find((category) => category?.category_id);
+        if (next?.category_id) {
+          this.loading = false;
+          this.mod.main?.openStorefront?.(this.publicKey, {
+            category: next.category_id,
+            featured: false,
+            admin: false,
+            asPublic: this.viewMode === 'public' && this.isOwnStorefront()
+          });
+          return;
+        }
+      }
       this.activeSummaries = result.listings || [];
+      this.categories = result.categories || [];
+      this.featuredIds = result.featured || [];
       this.inventoryLoaded = true;
+      this.mod.header?.setCatalog?.({
+        categories: this.categories,
+        active: this.featured && featuredVisible ? 'featured' : this.category || '',
+        featuredVisible
+      });
     } catch (err) {
       console.warn('Store: load-listings (storefront) failed', err?.message || err);
       if (token !== this.loadToken) {
@@ -279,6 +307,7 @@ class StorefrontView {
       }
       this.activeSummaries = [];
       this.inventoryLoaded = true;
+      this.loadFailed = true;
     }
 
     if (token !== this.loadToken) {
@@ -299,13 +328,15 @@ class StorefrontView {
 
     this.page = next_page;
     this.loading = true;
+    this.loadFailed = false;
     const token = ++this.loadToken;
     this.render();
 
     try {
       const result = await loadListingsPage(this.app, this.mod, {
         public_key: this.publicKey,
-        category: this.category || '',
+        category: '',
+        featured: false,
         offset,
         page_size: this.page_size,
         status: 'active'
@@ -314,6 +345,8 @@ class StorefrontView {
         return;
       }
       this.activeSummaries = result.listings || [];
+      this.categories = result.categories || [];
+      this.featuredIds = result.featured || [];
       this.noteWeb3Listings(this.activeSummaries);
       this.pagination = result.pagination || null;
       this.page = this.pagination?.page || this.page;
@@ -324,6 +357,7 @@ class StorefrontView {
         return;
       }
       this.activeSummaries = [];
+      this.loadFailed = true;
       this.pagination = {
         offset: 0,
         page: 1,
@@ -396,19 +430,33 @@ class StorefrontView {
 
     const visible = this.returnVisibleSummaries();
     if (!visible.length) {
-      teasersEl.innerHTML = '';
-      const emptyHost = document.createElement('div');
-      emptyHost.className = 'storefront-empty';
-      teasersEl.appendChild(emptyHost);
-      this.empty.title = 'No listings yet';
-      this.empty.body = 'This creator has not published any listings yet.';
-      this.empty.actionLabel = '';
-      this.empty.onAction = null;
-      this.empty.render(`${this.container} .storefront-empty`);
+      if (this.loadFailed) {
+        teasersEl.innerHTML = '';
+        const status = document.querySelector(`${this.container} [data-storefront-status]`);
+        if (status) {
+          status.hidden = false;
+          status.innerHTML = '<p>Unable to load listings.</p>';
+        }
+        return;
+      }
+      this.renderVisitorEmpty(teasersEl);
       return;
     }
 
     this.teasers.render(`${this.container} .teasers`, visible);
+  }
+
+  renderVisitorEmpty(teasersEl) {
+    teasersEl.innerHTML = '';
+    const host = document.createElement('div');
+    host.className = 'storefront-empty storefront-visitor-empty';
+    host.innerHTML = `
+      <div class="empty store-empty-state">
+        <h2>Your store is waiting for its first listing</h2>
+        <p>Create a listing to make your first item available in the Saito Store.</p>
+      </div>
+    `;
+    teasersEl.appendChild(host);
   }
 
   renderAdminTable() {
@@ -422,27 +470,50 @@ class StorefrontView {
     const total = Number(this.pagination?.total ?? listings.length);
 
     if (!total) {
+      if (this.loadFailed) {
+        host.innerHTML = '';
+        const failed = document.querySelector(`${this.container} [data-storefront-status]`);
+        if (failed) {
+          failed.hidden = false;
+          failed.innerHTML = '<p>Unable to load listings.</p>';
+        }
+        if (footer) {
+          footer.hidden = true;
+          footer.innerHTML = '';
+        }
+        return;
+      }
       host.innerHTML = '<div class="storefront-empty"></div>';
       if (footer) {
         footer.hidden = true;
         footer.innerHTML = '';
       }
-      this.empty.title = 'No active listings.';
-      this.empty.body = '';
+      this.empty.title = 'Nothing listed yet';
+      this.empty.body = 'Add a listing and it will show up here.';
       this.empty.actionLabel = '+ Add New Listing';
       this.empty.onAction = () => this.onSell?.();
       this.empty.render(`${this.container} .storefront-empty`);
       return;
     }
 
+    const names = {};
+    (this.categories || []).forEach((category) => {
+      names[category.category_id] = category.name;
+    });
     host.innerHTML = ListingsTableTemplate({
       listings,
-      caption: 'Listings'
+      caption: 'Listings',
+      categoryNames: names,
+      featuredIds: this.featuredIds || [],
+      showFeatured: true
     });
 
     host.querySelectorAll('.listings-table tbody tr[data-signature]').forEach((row) => {
       row.classList.add('is-clickable');
       row.addEventListener('click', (e) => {
+        if (e.target.closest('[data-feature-nft], [data-feature-move], [data-feature-save]')) {
+          return;
+        }
         e.preventDefault();
         const signature = row.getAttribute('data-signature') || '';
         if (!signature) {
@@ -459,6 +530,20 @@ class StorefrontView {
           this.mod.delist_overlay = new DelistOverlay(this.app, this.mod);
         }
         this.mod.delist_overlay.open(summary);
+      });
+
+      row.querySelector('[data-feature-nft]')?.addEventListener('change', (e) => {
+        e.stopPropagation();
+        const nft_id = String(e.target.getAttribute('data-feature-nft') || '').toLowerCase();
+        if (!nft_id) {
+          return;
+        }
+        const next = (this.featuredIds || []).filter((id) => id !== nft_id);
+        if (e.target.checked) {
+          next.push(nft_id);
+        }
+        this.featuredIds = next;
+        void this.saveFeatured();
       });
 
       const submitBtn = row.querySelector('[data-action="submit-main-store"]');
@@ -481,17 +566,31 @@ class StorefrontView {
     });
 
     if (footer) {
-      footer.hidden = false;
-      footer.innerHTML = CatalogFooterTemplate({
+      const footerHtml = CatalogFooterTemplate({
         pagination: this.pagination,
-        empty: false
+        empty: false,
+        showAllListings: false
       });
+      footer.hidden = !footerHtml;
+      footer.innerHTML = footerHtml;
       CatalogFooterTemplate.attachCatalogFooterEvents(footer, {
         page: this.page,
         pagination: this.pagination,
         onPage: (page) => this.loadAdminPage({ page })
       });
     }
+  }
+
+  saveFeatured() {
+    const status = document.querySelector(`${this.container} [data-featured-status]`);
+    return new Promise((resolve) => {
+      this.mod.createModifyStoreFeaturedListingsTransaction(this.featuredIds || [], '', (response) => {
+        if (status) {
+          status.textContent = response?.err ? response.err : 'Featured order saved';
+        }
+        resolve(response);
+      });
+    });
   }
 
   returnVisibleSummaries() {

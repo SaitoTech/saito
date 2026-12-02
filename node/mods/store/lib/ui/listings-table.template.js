@@ -6,34 +6,35 @@ function escapeHtml(value = '') {
     .replace(/"/g, '&quot;');
 }
 
-function formatCreatedAt(ms) {
-  const n = Number(ms);
-  if (!n) {
-    return '—';
-  }
-  const date = new Date(n);
-  if (Number.isNaN(date.getTime())) {
-    return '—';
-  }
-  return date.toLocaleString();
-}
-
-module.exports = ({ listings = [], caption = '' } = {}) => {
+module.exports = ({
+  listings = [],
+  caption = '',
+  categoryNames = {},
+  featuredIds = [],
+  showFeatured = false
+} = {}) => {
+  const featured = new Set((featuredIds || []).map((id) => String(id || '').toLowerCase()));
   const rows = (listings || [])
     .map((summary) => {
       const signature = escapeHtml(summary.listing_signature || '');
       const title = escapeHtml(summary.returnTitle?.() || summary.title || 'Untitled Item');
-      const category = escapeHtml(summary.category || '');
+      const categoryId = String(summary.category || '');
+      const category = escapeHtml(
+        categoryId ? categoryNames[categoryId] || categoryId : 'Featured'
+      );
       const price = escapeHtml(summary.returnPrice?.() || '');
       const quantity = Number(summary.quantity_total ?? summary.quantity_available ?? 0) || 0;
-      const created = escapeHtml(formatCreatedAt(summary.created_at));
+      const nftId = String(summary.nft_id || '').toLowerCase();
+      const featuredCell = showFeatured
+        ? `<td class="listings-featured"><input type="checkbox" data-feature-nft="${escapeHtml(nftId)}" ${featured.has(nftId) ? 'checked' : ''} aria-label="Promote listing" /></td>`
+        : '';
       return `
           <tr data-signature="${signature}">
-            <td>${title}</td>
-            <td>${category}</td>
-            <td>${price || '—'}</td>
-            <td>${quantity}</td>
-            <td>${created}</td>
+            <td class="listings-title">${title}</td>
+            <td class="listings-price">${price || '—'}</td>
+            <td class="listings-quantity">${quantity}</td>
+            <td class="listings-category">${category}</td>
+            ${featuredCell}
           </tr>`;
     })
     .join('');
@@ -42,15 +43,15 @@ module.exports = ({ listings = [], caption = '' } = {}) => {
 
   return `
     <div class="listings-table-wrap">
-      <table class="listings-table">
+      <table class="listings-table admin-listings-table">
         ${captionHtml}
         <thead>
           <tr>
-            <th scope="col">Title</th>
-            <th scope="col">Category</th>
-            <th scope="col">Price</th>
-            <th scope="col">Quantity</th>
-            <th scope="col">Created_at</th>
+            <th scope="col" class="listings-title">Title</th>
+            <th scope="col" class="listings-price">Price</th>
+            <th scope="col" class="listings-quantity">Quantity</th>
+            <th scope="col" class="listings-category">Category</th>
+            ${showFeatured ? '<th scope="col" class="listings-featured">Promote</th>' : ''}
           </tr>
         </thead>
         <tbody>${rows}

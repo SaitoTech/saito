@@ -1,4 +1,5 @@
 const StoreAdminTemplate = require('./store-admin.template');
+const NavigationEditor = require('../ui/navigation-editor');
 
 class StoreAdmin {
   constructor(app, mod, container = '.admin-store') {
@@ -20,6 +21,7 @@ class StoreAdmin {
   }
 
   render() {
+    this.ensureStyles();
     this.loading = true;
     this.error = '';
     this.expanded = false;
@@ -41,6 +43,34 @@ class StoreAdmin {
       this.container
     );
     this.attachEvents();
+    this.mountNavigation();
+  }
+
+  ensureStyles() {
+    if (typeof document === 'undefined' || document.querySelector('link[data-store-admin-nav]')) {
+      return;
+    }
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = '/store/admin-nav.css';
+    link.setAttribute('data-store-admin-nav', '');
+    document.head.appendChild(link);
+  }
+
+  mountNavigation() {
+    if (!this.navigation) {
+      this.navigation = new NavigationEditor(this.app, this.mod, {
+        scope: 'main',
+        container: `${this.container} [data-store-navigation]`
+      });
+    }
+    if (this.navigation.categories.length) {
+      this.navigation.render();
+      return;
+    }
+    void this.navigation.load().catch((err) => {
+      console.warn('Store: main navigation editor failed', err?.message || err);
+    });
   }
 
   statusText() {
