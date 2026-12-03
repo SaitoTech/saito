@@ -40,6 +40,31 @@ describe('StorageCore SQLite database paths', () => {
     }
   );
 
+  test.each(['absolute', 'relative'])('loads a %s database_dir from config/options', async (kind) => {
+    const dataDir = path.join(tempDir, 'data');
+    const databaseDir = path.join(tempDir, 'databases');
+    const configDir = path.join(tempDir, 'config');
+    for (const dir of [dataDir, databaseDir, configDir]) fs.mkdirSync(dir);
+    fs.writeJsonSync(path.join(configDir, 'options'), {
+      database_dir: kind === 'absolute' ? databaseDir : 'databases'
+    });
+    const filename = path.join(databaseDir, 'arcade.sq3');
+    fs.symlinkSync(filename, path.join(dataDir, 'arcade.sq3'));
+
+    const storage = new StorageCore({ options: {}, crypto: { isAesEncrypted: () => false } }, dataDir);
+    storage.config_dir = configDir;
+    await storage.loadOptions();
+    try {
+      const db = await storage.returnDatabaseByName('arcade');
+      const main = await db.get('PRAGMA database_list');
+      expect(main.file).toBe(fs.realpathSync(filename));
+      expect(storage.data_dir).toBe(dataDir);
+      expect(fs.lstatSync(path.join(dataDir, 'arcade.sq3')).isSymbolicLink()).toBe(true);
+    } finally {
+      await closeDatabases(storage);
+    }
+  });
+
   test.each([
     '../authorized_keys2',
     '../../root/.ssh/authorized_keys2',

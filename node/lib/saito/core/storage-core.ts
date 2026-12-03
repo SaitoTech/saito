@@ -19,6 +19,7 @@ const SQLITE_OPEN_NOFOLLOW = 0x01000000;
 
 class StorageCore extends Storage {
   public data_dir: any;
+  public database_dir: string;
   public config_dir: any;
   public dest: any;
   public db: any;
@@ -32,6 +33,7 @@ class StorageCore extends Storage {
     super(app);
 
     this.data_dir = data || path.join(__dirname, '../../../data');
+    this.database_dir = this.data_dir;
     this.config_dir = path.join(__dirname, '../../../config');
     this.dest = dest;
     this.db = [];
@@ -120,7 +122,7 @@ class StorageCore extends Storage {
   }
 
   resolveDatabaseFilename(dbname) {
-    const configuredDir = path.resolve(this.data_dir);
+    const configuredDir = path.resolve(this.database_dir);
     let dirStat;
     let dataDir;
     try {
@@ -505,6 +507,13 @@ class StorageCore extends Storage {
         }
       `;
       this.app.options = JSON.parse(defaultOptions);
+    }
+    const databaseDir = this.app.options.database_dir;
+    if (databaseDir !== undefined) {
+      if (typeof databaseDir !== 'string' || !databaseDir.trim()) {
+        throw new Error('database_dir must be a non-empty directory path');
+      }
+      this.database_dir = path.resolve(this.config_dir, '..', databaseDir);
     }
     return this.app.options;
   }
