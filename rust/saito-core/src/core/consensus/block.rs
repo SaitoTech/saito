@@ -1787,6 +1787,26 @@ impl Block {
                                     i += 1;
                                 }
 
+                                info!(
+                                    "ATR Bound scan: block={}, source_tx={:?}, candidate_input_tuples={}",
+                                    atr_block.id,
+                                    transaction.hash_for_signature.map(|hash| hash.to_hex()),
+                                    nft_tuples.len()
+                                );
+                                info!(
+                                    "ATR Bound candidate input tuples: source_tx={:?}, count={}, amounts (left_bound, payload, right_bound)={:?}",
+                                    transaction.hash_for_signature.map(|hash| hash.to_hex()),
+                                    nft_tuples.len(),
+                                    nft_tuples
+                                        .iter()
+                                        .map(|(slip1, slip2, slip3)| (
+                                            slip1.amount,
+                                            slip2.amount,
+                                            slip3.amount
+                                        ))
+                                        .collect::<Vec<_>>()
+                                );
+
                                 //
                                 // Generate a single ATR rebroadcast transaction for all NFT tuples
                                 // so they move together as one UTXO in the network.
@@ -1861,6 +1881,20 @@ impl Block {
                                                 from_nft_tuples.clone(),
                                                 to_nft_tuples.clone(),
                                             );
+
+                                        info!(
+                                            "ATR Bound rebroadcast created: block={}, source_tx={:?}, input_tuples={}, output_tuples={}, input_amounts (left_bound, payload, right_bound)={:?}, output_amounts (left_bound, payload, right_bound)={:?}",
+                                            self.id,
+                                            transaction.hash_for_signature.map(|hash| hash.to_hex()),
+                                            rebroadcast_tx.from.len() / 3,
+                                            rebroadcast_tx.to.len() / 3,
+                                            rebroadcast_tx.from.chunks_exact(3)
+                                                .map(|tuple| (tuple[0].amount, tuple[1].amount, tuple[2].amount))
+                                                .collect::<Vec<_>>(),
+                                            rebroadcast_tx.to.chunks_exact(3)
+                                                .map(|tuple| (tuple[0].amount, tuple[1].amount, tuple[2].amount))
+                                                .collect::<Vec<_>>()
+                                        );
 
                                         // Update metrics: count of UTXOs, number of slips, payout vs deposit, fees
                                         cv.total_payout_atr += surplus;
@@ -2448,6 +2482,14 @@ impl Block {
         let adjustment = (previous_block_avg_payout_atr as i128 - cv.total_payout_atr as i128)
             / configs.get_consensus_config().unwrap().genesis_period as i128;
         cv.avg_payout_atr = (previous_block_avg_payout_atr as i128 - adjustment) as Currency;
+
+        info!(
+            "ATR rebroadcast summary: block={}, rebroadcast_transactions={}, rebroadcast_slips={}, rebroadcast_nolan={}",
+            self.id,
+            cv.rebroadcasts.len(),
+            cv.total_rebroadcast_slips,
+            cv.total_rebroadcast_nolan
+        );
 
         cv
     }
