@@ -982,49 +982,6 @@ class ModTemplate {
     }
 
     //
-    // load (legacy modules)
-    //
-    for (let i = 0; i < this.db_tables.length; i++) {
-      let expected_request = this.name.toLowerCase() + ' load ' + this.db_tables[i];
-      if (txmsg?.request === expected_request) {
-        console.trace('expected_request : ' + expected_request);
-        let select = txmsg.data?.select;
-        let dbname = txmsg.data?.dbname;
-        let tablename = txmsg.data?.tablename;
-        let where = txmsg.data?.where;
-
-        if (!/^[a-z"`'=_*()\.\n\t\r ,0-9A-Z]+$/.test(select)) {
-          return;
-        }
-        if (!/^[a-z"`'=_()\. ,0-9A-Z]+$/.test(dbname)) {
-          return;
-        }
-        if (!/^[a-z"`'=_()\. ,0-9A-Z]+$/.test(tablename)) {
-          return;
-        }
-
-        let sql = `SELECT ${select}
-                   FROM ${tablename}`;
-        if (where !== '') {
-          sql += ` WHERE ${where}`;
-        }
-        let params = {};
-        let rows = await this.app.storage.queryDatabase(sql, params, dbname);
-
-        let res = {};
-        res.err = '';
-        res.rows = rows;
-
-        if (mycallback) {
-          mycallback(res);
-          return 1;
-        }
-
-        return 0;
-      }
-    }
-
-    //
     // shortlinks — create
     //
     if (this.shortlinks_enabled) {
@@ -1134,49 +1091,6 @@ class ModTemplate {
 
   returnServices() {
     return this.services;
-  }
-
-  //
-  // PEER DATABASE CHECK
-  //
-  // this piggybacks on handlePeerRequest to provide automated database
-  // row-retrieval for clients who are connected to servers that run the
-  // data silos.
-  //
-  async sendPeerDatabaseRequest(
-    dbname,
-    tablename,
-    select = '',
-    where = '',
-    peer = null,
-    mycallback = null
-  ) {
-    const message = {};
-    message.request = dbname + ' load ' + tablename;
-    message.data = {};
-    message.data.dbname = dbname;
-    message.data.tablename = tablename;
-    message.data.select = select;
-    message.data.where = where;
-
-    if (peer == null) {
-      return this.app.network.sendRequestAsTransaction(
-        message.request,
-        message.data,
-        function (res) {
-          return mycallback(res);
-        }
-      );
-    } else {
-      return this.app.network.sendRequestAsTransaction(
-        message.request,
-        message.data,
-        function (res) {
-          return mycallback(res);
-        },
-        peer.publicKey
-      );
-    }
   }
 
   async sendPeerRequestWithServiceFilter(servicename, msg, success_callback = (res) => {}) {
