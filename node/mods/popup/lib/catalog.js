@@ -5,32 +5,19 @@ class PopupCatalog {
     this.lessons = [];
   }
 
-  static query() {
-    return `
-				SELECT lessons.id, lessons.title, lessons.content, lessons.slug, lessons.photo, lessons.username, lessons.userslug, lessons.pubdate
-				FROM lessons
-                   		ORDER BY lessons.pubdate DESC
-			`;
-  }
-
   load(peer, callback) {
-    this.mod.sendPeerDatabaseRequestWithFilter(
-      'Popup',
-      PopupCatalog.query(),
+    this.mod.app.network.sendRequestAsTransaction(
+      'popup: fetch catalog',
+      {},
       (res) => {
-        if (res && res.rows) {
+        if (Array.isArray(res?.rows)) {
           this.store(res.rows);
           if (typeof callback === 'function') {
             callback();
           }
         }
       },
-      (candidate) => {
-        if (candidate.publicKey == peer.publicKey) {
-          return 1;
-        }
-        return 0;
-      }
+      peer.publicKey
     );
   }
 

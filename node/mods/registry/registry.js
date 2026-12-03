@@ -2,6 +2,7 @@ const ModTemplate = require('./../../lib/templates/modtemplate');
 const RegisterUsernameOverlay = require('./lib/register-username');
 const PeerService = require('saito-js/lib/peer_service').default;
 const AppSettings = require('./lib/registry-settings');
+const RegistryDatabase = require('./lib/database');
 
 class Registry extends ModTemplate {
   constructor(app) {
@@ -56,6 +57,7 @@ class Registry extends ModTemplate {
     // this.registry_publickey with the public key of the main node
     //
     this.local_dev = 1;
+    this.database = new RegistryDatabase(app);
 
     //
     // EVENTS
@@ -65,6 +67,9 @@ class Registry extends ModTemplate {
     // process by showing a popup. The first is the entry point for most applications.
     //
     this.app.connection.on('registry-fetch-identifiers-and-update-dom', async (keys) => {
+      if (!Array.isArray(keys)) {
+        return;
+      }
       //
       // every 1 in 20 times, clear cache of anonymous keys to requery
       //
@@ -176,6 +181,7 @@ class Registry extends ModTemplate {
   //
   async initialize(app) {
     await super.initialize(app);
+    this.database.app = this.app;
 
     if (this.app.BROWSER == 0) {
       const endpointHost = app.options?.server?.endpoint?.host || '';
@@ -197,6 +203,15 @@ class Registry extends ModTemplate {
     if (!this.app.options.registry) {
       this.app.options.registry = {};
     }
+
+  }
+
+  async installModule(app) {
+    if (app.BROWSER) {
+      return;
+    }
+    this.database.app = app;
+    await this.database.ensureSchema();
   }
 
   //
@@ -227,16 +242,22 @@ class Registry extends ModTemplate {
   // an address. this is intended to limit the load on the parent server.
   //
   fetchManyIdentifiers(publickeys = [], mycallback = null) {
-    let registry_self = this;
-
     if (mycallback == null) {
       return;
+    }
+
+    if (!Array.isArray(publickeys)) {
+      mycallback({});
+      return 0;
     }
 
     const found_keys = {};
     const missing_keys = [];
 
-    publickeys.forEach((publickey) => {
+    [...new Set(publickeys)].forEach((publickey) => {
+      if (!this.isValidPublicKey(publickey)) {
+        return;
+      }
       const identifier = this.app.keychain.returnIdentifierByPublicKey(publickey);
 
       //returns "" if not found
@@ -252,28 +273,43 @@ class Registry extends ModTemplate {
       return 1;
     }
 
-    if (this.publicKey == this.registry_publickey) {
-      this.fetchIdentifiersFromDatabase(missing_keys, (identifiers) => {
-        for (let key in identifiers) {
-          registry_self.cached_keys[key] = identifiers[key];
-          found_keys[key] = identifiers[key];
+    if (!this.app.BROWSER && this.publicKey == this.registry_publickey) {
+      const batches = this.splitLookupBatches(missing_keys);
+      Promise.all(batches.map((keys) => new Promise((resolve) =>
+        this.fetchIdentifiersFromDatabase(keys, resolve)
+      ))).then((results) => {
+        for (const identifiers of results) {
+          Object.assign(found_keys, identifiers);
+          Object.assign(this.cached_keys, identifiers);
         }
         mycallback(found_keys);
       });
     } else {
-      for (let i = 0; i < this.peers.length; i++) {
-        this.queryKeys(this.peers[i], missing_keys, (identifiers) => {
-          //
-          // This callback is executed in the browser
-          //
-          for (let key in identifiers) {
-            registry_self.cached_keys[key] = identifiers[key];
-            found_keys[key] = identifiers[key];
-          }
-          mycallback(found_keys);
-        });
+      const peer = this.peers[0];
+      if (!peer) {
+        mycallback(found_keys);
+        return 0;
       }
+      const batches = this.splitLookupBatches(missing_keys);
+      Promise.all(batches.map((keys) => new Promise((resolve) =>
+        this.queryKeys(peer, keys, resolve)
+      ))).then((results) => {
+        for (const identifiers of results) {
+          Object.assign(found_keys, identifiers);
+          Object.assign(this.cached_keys, identifiers);
+        }
+        mycallback(found_keys);
+      });
     }
+    return 1;
+  }
+
+  splitLookupBatches(keys) {
+    const batches = [];
+    for (let index = 0; index < keys.length; index += RegistryDatabase.MAX_LOOKUP_KEYS) {
+      batches.push(keys.slice(index, index + RegistryDatabase.MAX_LOOKUP_KEYS));
+    }
+    return batches;
   }
 
   respondTo(type = '') {
@@ -371,11 +407,17 @@ class Registry extends ModTemplate {
     if (typeof identifier !== 'string') {
       throw TypeError('identifier must be a string');
     }
+    if (typeof domain !== 'string' || !/^@[^@\s]+$/.test(domain)) {
+      throw new TypeError('Invalid Registry domain');
+    }
+    if (!this.isValidPublicKey(this.registry_publickey)) {
+      throw new TypeError('Invalid Registry authority public key');
+    }
     identifier += domain;
     if (identifier.length > 51) {
       throw Error('Identifier must be 51 characters or fewer, including the domain');
     }
-    if (!/^[0-9A-Za-z]+@[^@]+$/.test(identifier)) {
+    if (!/^[0-9A-Za-z]+@[^@\s]+$/.test(identifier)) {
       throw Error('Alphanumeric Characters only');
     }
 
@@ -415,6 +457,61 @@ class Registry extends ModTemplate {
     return /^[0-9A-Za-z]+$/.test(name) && identifier.length <= 51;
   }
 
+  isValidLookupIdentifier(identifier) {
+    return typeof identifier === 'string' &&
+      identifier.length <= 51 &&
+      /^[0-9A-Za-z]+@[^@\s]+$/.test(identifier);
+  }
+
+  isValidPublicKey(publicKey) {
+    return typeof publicKey === 'string' &&
+      publicKey.length <= 128 &&
+      typeof this.app?.crypto?.isPublicKey === 'function' &&
+      this.app.crypto.isPublicKey(publicKey);
+  }
+
+  hasExactFields(value, fields) {
+    return value &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      Object.keys(value).length === fields.length &&
+      fields.every((field) => Object.prototype.hasOwnProperty.call(value, field));
+  }
+
+  validateIdentifierRows(rows, requestedIdentifier) {
+    if (!Array.isArray(rows) || rows.length > 100) {
+      return [];
+    }
+    return rows.filter((row) =>
+      this.hasExactFields(row, ['publickey', 'identifier']) &&
+      this.isValidPublicKey(row.publickey) &&
+      row.identifier === requestedIdentifier &&
+      this.isValidLookupIdentifier(row.identifier)
+    );
+  }
+
+  validateIdentifierMap(value, requestedKeys = null, maxEntries = RegistryDatabase.MAX_LOOKUP_KEYS) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return {};
+    }
+    const result = {};
+    const entries = Object.entries(value);
+    if (entries.length > maxEntries) {
+      return result;
+    }
+    for (const [publicKey, identifier] of entries) {
+      if (
+        !this.isValidPublicKey(publicKey) ||
+        (requestedKeys && !requestedKeys.includes(publicKey)) ||
+        (identifier !== publicKey && !this.isValidLookupIdentifier(identifier))
+      ) {
+        continue;
+      }
+      result[publicKey] = identifier;
+    }
+    return result;
+  }
+
   //
   // Local keychain first, then one registry namecheck for a finished username.
   // Returns a Saito public key, or null.
@@ -430,7 +527,7 @@ class Registry extends ModTemplate {
     }
 
     const peer = this.peers[0]?.publicKey;
-    if (!peer) {
+    if (!this.isValidPublicKey(peer)) {
       return null;
     }
 
@@ -448,7 +545,7 @@ class Registry extends ModTemplate {
         this.app.network.sendRequestAsTransaction(
           'registry query',
           { request: 'registry namecheck', identifier },
-          (res) => finish(res),
+          (res) => finish(this.validateIdentifierRows(res, identifier)),
           peer
         );
       } catch (err) {
@@ -474,7 +571,7 @@ class Registry extends ModTemplate {
    * Typically we call it from the browser on the first peer claiming to have a registry service
    */
   queryKeys(peer, keys, mycallback) {
-    if (peer == undefined) {
+    if (!this.isValidPublicKey(peer?.publicKey)) {
       console.error('Attempting to query keys from undefined peer');
       console.log('Available Registry service peers:', this.peers);
       if (mycallback) {
@@ -483,9 +580,19 @@ class Registry extends ModTemplate {
       return;
     }
 
+    if (!Array.isArray(keys) || keys.length < 1 || keys.length > RegistryDatabase.MAX_LOOKUP_KEYS) {
+      mycallback?.({});
+      return 0;
+    }
+    const requestedKeys = [...new Set(keys)];
+    if (requestedKeys.some((key) => !this.isValidPublicKey(key))) {
+      mycallback?.({});
+      return 0;
+    }
+
     let data = {
       request: 'registry query',
-      keys: keys
+      keys: requestedKeys
     };
 
     //console.log(`REGISTRY queryKeys from ${this.publicKey} to ${peer.publicKey}`);
@@ -493,12 +600,7 @@ class Registry extends ModTemplate {
       'registry query',
       data,
       mycallback
-        ? (identifiers) => mycallback(Object.fromEntries(
-          Object.entries(identifiers || {}).map(([key, identifier]) => [
-            key,
-            typeof identifier === 'string' && identifier !== key ? identifier.slice(0, 51) : identifier
-          ])
-        ))
+        ? (identifiers) => mycallback(this.validateIdentifierMap(identifiers, requestedKeys))
         : mycallback,
       peer.publicKey
     );
@@ -506,6 +608,9 @@ class Registry extends ModTemplate {
 
   onPeerServiceUp(app, peer, service = {}) {
     if (service.service === 'registry') {
+      if (!this.isValidPublicKey(peer?.publicKey)) {
+        return;
+      }
       let should_push = true;
       for (let i = 0; i < this.peers.length; i++) {
         if (this.peers[i].publicKey == peer.publicKey) {
@@ -579,10 +684,11 @@ class Registry extends ModTemplate {
         msg,
         (keys) => {
           console.debug('Synching cached keys with peer: ', keys);
-          for (let key in keys) {
+          const validKeys = this.validateIdentifierMap(keys, null, RegistryDatabase.MAX_CACHED_KEYS);
+          for (let key in validKeys) {
             if (!this.cached_keys[key] || key == this.cached_keys[key]) {
-              this.cached_keys[key] = keys[key];
-              this.app.browser.updateAddressHTML(key, keys[key]);
+              this.cached_keys[key] = validKeys[key];
+              this.app.browser.updateAddressHTML(key, validKeys[key]);
             }
           }
           // Try again know that we have cached and looked up the keys...
@@ -603,37 +709,83 @@ class Registry extends ModTemplate {
   // data queries hit here
   //
   async handlePeerTransaction(app, newtx = null, peer, mycallback = null) {
-    if (newtx == null) {
+    if (!newtx || typeof mycallback !== 'function') {
       return 0;
     }
-    let txmsg = newtx.returnMessage();
-    if (!txmsg?.data) {
+    let txmsg;
+    try {
+      txmsg = newtx.returnMessage();
+    } catch (err) {
       return 0;
     }
 
-    if (txmsg.request == 'registry query') {
-      if (txmsg.data.request === 'registry query') {
-        let keys = txmsg.data?.keys;
-        //console.log("REGISTRY query lookup: ", keys);
-        return this.fetchIdentifiersFromDatabase(keys, mycallback);
-      }
+    if (txmsg?.request !== 'registry query' && txmsg?.request !== 'registry') {
+      return 0;
+    }
+    if (this.app.BROWSER) {
+      return 0;
+    }
 
-      if (txmsg.data.request === 'registry namecheck') {
-        let identifier = txmsg.data?.identifier;
-        //console.log("REGISTRY check if identifer is registered: ", identifier);
-        return this.checkIdentifierInDatabase(identifier, mycallback);
+    const sender = newtx.from?.[0]?.publicKey || newtx.from?.[0]?.publickey;
+    if (!this.isValidPublicKey(peer?.publicKey) || sender !== peer.publicKey) {
+      return 0;
+    }
+    if (newtx.signature) {
+      const verify = this.app.crypto?.verifySignature;
+      if (
+        typeof verify !== 'function' ||
+        typeof newtx.getHashForSignature !== 'function' ||
+        !verify.call(
+          this.app.crypto,
+          newtx.getHashForSignature(),
+          newtx.signature,
+          sender
+        )
+      ) {
+        return 0;
       }
     }
 
-    if (txmsg.request == 'registry') {
-      if (txmsg.data.request === 'cached keys') {
-        if (mycallback) {
-          mycallback(this.cached_keys);
-        }
-      }
+    const data = txmsg.data;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      mycallback({ err: 'Invalid Registry request' });
+      return 1;
     }
 
-    return super.handlePeerTransaction(app, newtx, peer, mycallback);
+    if (txmsg.request === 'registry query' && data.request === 'registry query') {
+      if (!this.hasExactFields(data, ['request', 'keys'])) {
+        mycallback({ err: 'Invalid Registry request' });
+        return 1;
+      }
+      if (!Array.isArray(data.keys) || data.keys.length < 1 || data.keys.length > RegistryDatabase.MAX_LOOKUP_KEYS || data.keys.some((key) => !this.isValidPublicKey(key))) {
+        mycallback({ err: 'Invalid Registry request' });
+        return 1;
+      }
+      return this.fetchIdentifiersFromDatabase(data.keys, mycallback);
+    }
+
+    if (txmsg.request === 'registry query' && data.request === 'registry namecheck') {
+      if (!this.hasExactFields(data, ['request', 'identifier']) || !this.isValidLookupIdentifier(data.identifier)) {
+        mycallback({ err: 'Invalid Registry request' });
+        return 1;
+      }
+      return this.checkIdentifierInDatabase(data.identifier, mycallback);
+    }
+
+    if (txmsg.request === 'registry' && data.request === 'cached keys') {
+      if (!this.hasExactFields(data, ['request'])) {
+        mycallback({ err: 'Invalid Registry request' });
+        return 1;
+      }
+      const cacheSnapshot = Object.fromEntries(
+        Object.entries(this.cached_keys).slice(0, RegistryDatabase.MAX_CACHED_KEYS)
+      );
+      mycallback(this.validateIdentifierMap(cacheSnapshot, null, RegistryDatabase.MAX_CACHED_KEYS));
+      return 1;
+    }
+
+    mycallback({ err: 'Invalid Registry request' });
+    return 1;
   }
 
   //
@@ -651,23 +803,20 @@ class Registry extends ModTemplate {
 
     if (Number(conf) == 0) {
       if (txmsg?.module === 'Registry') {
-        if (
-          typeof txmsg.identifier !== 'string' ||
-          txmsg.identifier.length > 51 ||
-          !/^[0-9A-Za-z]+@[^@]+$/.test(txmsg.identifier)
-        ) {
+        const registrant = tx.from?.[0]?.publicKey || tx.from?.[0]?.publickey;
+        if (!this.isValidLookupIdentifier(txmsg.identifier) || !this.isValidPublicKey(registrant)) {
           return;
         }
 
-        console.log(`REGISTRY: ${tx.from[0].publicKey} -> ${txmsg.identifier}`);
+        console.log(`REGISTRY: ${registrant} -> ${txmsg.identifier}`);
 
         /////////////////////////////////////////
         // REGISTRATION REQUESTS - main server //
         /////////////////////////////////////////
-        if (tx.isTo(this.publicKey) && this.publicKey === this.registry_publickey) {
+        if (!this.app.BROWSER && tx.isTo(this.publicKey) && this.publicKey === this.registry_publickey) {
           console.log('I AM THE REGISTERING MACHINE!');
           let identifier = txmsg.identifier;
-          let publickey = tx.from[0].publicKey;
+          let publickey = registrant;
           let unixtime = new Date().getTime();
           let bid = blk.id;
           let bsh = blk.hash;
@@ -712,7 +861,6 @@ class Registry extends ModTemplate {
             newtx.msg.bid = bid;
             newtx.msg.bsh = bsh;
             newtx.msg.lock_block = lock_block;
-            newtx.msg.bsh = unixtime;
             newtx.msg.signer = signer;
             newtx.msg.signed_message = signed_message;
             newtx.msg.signature = sig;
@@ -725,7 +873,6 @@ class Registry extends ModTemplate {
             newtx.msg.bid = bid;
             newtx.msg.bsh = bsh;
             newtx.msg.lock_block = lock_block;
-            newtx.msg.bsh = unixtime;
             newtx.msg.signer = signer;
             newtx.msg.signed_message = '';
             newtx.msg.signature = '';
@@ -744,28 +891,41 @@ class Registry extends ModTemplate {
       ////////////////////////////////////////
       // OTHER SERVERS - mirror central DNS //
       ////////////////////////////////////////
-      if (txmsg?.module == 'Email') {
+      if (txmsg?.module == 'Email' && txmsg?.origin === 'Registry') {
         console.log('REGISTRY EMAIL: ' + txmsg.title, 'to: ', tx.to[0].publicKey);
         console.log(tx);
 
-        if (tx.from[0].publicKey == this.registry_publickey) {
+        if ((tx.from?.[0]?.publicKey || tx.from?.[0]?.publickey) === this.registry_publickey) {
           console.log('FROM THE REGISTRAR!');
           try {
             //
             // am email? for us? from the DNS registrar?
             //
-            let publickey = tx.to[0].publicKey;
-            let identifier = tx.msg.identifier;
-            let signed_message = tx.msg.signed_message;
-            let sig = tx.msg.signature;
-            let bid = tx.msg.bid;
-            let bsh = tx.msg.bsh;
-            let unixtime = tx.msg.unixtime;
-            let lock_block = tx.msg.lock_block;
-            let signer = tx.msg.signer;
+            let publickey = tx.to?.[0]?.publicKey || tx.to?.[0]?.publickey;
+            let identifier = txmsg.identifier;
+            let signed_message = txmsg.signed_message;
+            let sig = txmsg.signature;
+            let bid = txmsg.bid;
+            let bsh = txmsg.bsh;
+            let unixtime = txmsg.unixtime;
+            let lock_block = txmsg.lock_block;
+            let signer = txmsg.signer;
             let lc = 1;
 
-            if (this.app.crypto.verifyMessage(signed_message, sig, this.registry_publickey)) {
+            const numericBid = Number(bid);
+            if (
+              txmsg.title === 'Address Registration Success!' &&
+              this.isValidLookupIdentifier(identifier) &&
+              this.isValidPublicKey(publickey) &&
+              Number.isSafeInteger(unixtime) && unixtime >= 0 &&
+              Number.isSafeInteger(numericBid) && numericBid >= 0 &&
+              typeof bsh === 'string' && bsh.length > 0 && bsh.length <= 128 &&
+              Number.isSafeInteger(lock_block) && lock_block >= 0 &&
+              signer === this.registry_publickey &&
+              signed_message === `${identifier}${publickey}${bid}${bsh}` &&
+              typeof sig === 'string' && sig.length > 0 && sig.length <= 512 &&
+              this.app.crypto.verifyMessage(signed_message, sig, this.registry_publickey)
+            ) {
               if (this.publicKey != this.registry_publickey) {
                 // servers update database
                 if (!this.app.BROWSER) {
@@ -773,7 +933,7 @@ class Registry extends ModTemplate {
                     identifier,
                     publickey,
                     unixtime,
-                    bid,
+                    numericBid,
                     bsh,
                     lock_block,
                     sig,
@@ -817,54 +977,51 @@ class Registry extends ModTemplate {
    * Any requested keys not found are passed on to any peers with the DNS publickey
    */
   async fetchIdentifiersFromDatabase(keys, mycallback = null) {
-    let registry_self = this;
-    let found_keys = {};
-    let missing_keys = [];
-
-    let myregexp = new RegExp('^([a-zA-Z0-9])*$');
-    for (let i = keys.length - 1; i >= 0; i--) {
-      if (!myregexp.test(keys[i])) {
-        keys.splice(i, 1);
-        continue;
-      }
-      /*if (this.cached_keys[keys[i]] && this.cached_keys[keys[i]] !== keys[i]) {
-        found_keys[keys[i]] = this.cached_keys[keys[i]];
-        keys.splice(i, 1);
-      }*/
+    if (typeof mycallback !== 'function') {
+      return 0;
+    }
+    if (this.app.BROWSER) {
+      mycallback({});
+      return 0;
+    }
+    const registry_self = this;
+    const found_keys = {};
+    const uniqueKeys = Array.isArray(keys) ? [...new Set(keys)] : [];
+    if (
+      uniqueKeys.length > RegistryDatabase.MAX_LOOKUP_KEYS ||
+      uniqueKeys.some((key) => !this.isValidPublicKey(key))
+    ) {
+      mycallback?.({});
+      return 0;
+    }
+    if (uniqueKeys.length === 0) {
+      mycallback?.({});
+      return 0;
     }
 
-    //
-    // check database if needed
-    //
-    if (keys.length > 0) {
-      const where_statement = `publickey in ("${keys.join('","')}")`;
-      const sql = `SELECT * 
-                   FROM records
-                   WHERE ${where_statement}`;
-
-      let rows = await this.app.storage.queryDatabase(sql, {}, 'registry');
-      if (rows?.length > 0) {
-        for (let i = 0; i < rows.length; i++) {
-          // Bound lookup results without rewriting signed records.
-          const identifier = typeof rows[i].identifier === 'string'
-            ? rows[i].identifier.slice(0, 51)
-            : rows[i].identifier;
-          found_keys[rows[i].publickey] = identifier;
-          registry_self.cached_keys[rows[i].publickey] = identifier;
-        }
+    let rows;
+    try {
+      rows = await this.database.findByPublicKeys(uniqueKeys);
+    } catch (err) {
+      mycallback({});
+      return 0;
+    }
+    for (const row of rows || []) {
+      if (!this.isValidPublicKey(row.publickey) || typeof row.identifier !== 'string') {
+        continue;
       }
+      // Preserve the existing 51-character public lookup response limit. The
+      // signed database record itself remains unchanged.
+      const identifier = row.identifier.slice(0, 51);
+      found_keys[row.publickey] = identifier;
+      this.cached_keys[row.publickey] = identifier;
     }
 
     //
     // which keys are we missing ?
     //
-    let found_check = Object.keys(found_keys);
-
-    for (let key of keys) {
-      if (!found_check.includes(key)) {
-        missing_keys.push(key);
-      }
-    }
+    const found_check = Object.keys(found_keys);
+    const missing_keys = uniqueKeys.filter((key) => !found_check.includes(key));
 
     //console.log("this REGISTRY found", found_keys, "but not", missing_keys);
 
@@ -886,9 +1043,10 @@ class Registry extends ModTemplate {
             //
             for (let key in res) {
               if (res[key] !== key) {
-                const identifier = typeof res[key] === 'string' ? res[key].slice(0, 51) : res[key];
-                registry_self.cached_keys[key] = identifier;
-                found_keys[key] = identifier;
+                if (registry_self.isValidPublicKey(key) && registry_self.isValidLookupIdentifier(res[key])) {
+                  registry_self.cached_keys[key] = res[key];
+                  found_keys[key] = res[key];
+                }
               }
             }
 
@@ -923,36 +1081,32 @@ class Registry extends ModTemplate {
   }
 
   async checkIdentifierInDatabase(identifier, mycallback = null) {
-    if (!mycallback) {
-      console.warn('No callback');
+    if (typeof mycallback !== 'function' || !this.isValidLookupIdentifier(identifier)) {
       return 0;
     }
 
-    if (this.publicKey == this.registry_publickey) {
-      const sql = `SELECT * FROM records WHERE identifier = ?`;
-
-      let rows = await this.app.storage.queryDatabase(sql, [identifier], 'registry');
-
-      mycallback(rows);
+    if (!this.app.BROWSER && this.publicKey == this.registry_publickey) {
+      try {
+        const rows = await this.database.findByIdentifier(identifier);
+        mycallback(this.validateIdentifierRows(rows, identifier));
+      } catch (err) {
+        mycallback([]);
+      }
       return 1;
     } else {
-      await this.sendPeerDatabaseRequestWithFilter(
-        'Registry',
-        `SELECT * FROM records WHERE identifier = "${identifier}"`,
-        (res) => {
-          mycallback(res?.rows);
-          return 1;
-        },
-
-        (p) => {
-          if (p.publicKey == this.registry_publickey) {
-            return 1;
-          }
-          return 0;
-        }
+      const peer = this.peers.find((candidate) => candidate.publicKey === this.registry_publickey);
+      if (!this.isValidPublicKey(peer?.publicKey)) {
+        mycallback([]);
+        return 0;
+      }
+      this.app.network.sendRequestAsTransaction(
+        'registry query',
+        { request: 'registry namecheck', identifier },
+        (rows) => mycallback(this.validateIdentifierRows(rows, identifier)),
+        peer.publicKey
       );
+      return 1;
     }
-    return 0;
   }
 
   async addRecord(
@@ -966,46 +1120,39 @@ class Registry extends ModTemplate {
     signer = '',
     lc = 1
   ) {
-    let sql = `INSERT OR IGNORE INTO records (identifier,
-                                    publickey,
-                                    unixtime,
-                                    bid,
-                                    bsh,
-                                    lock_block,
-                                    sig,
-                                    signer,
-                                    lc)
-               VALUES ($identifier,
-                       $publickey,
-                       $unixtime,
-                       $bid,
-                       $bsh,
-                       $lock_block,
-                       $sig,
-                       $signer,
-                       $lc)`;
-    let params = {
-      $identifier: identifier,
-      $publickey: publickey,
-      $unixtime: unixtime,
-      $bid: Number(bid),
-      $bsh: bsh,
-      $lock_block: lock_block,
-      $sig: sig,
-      $signer: signer,
-      $lc: lc
-    };
-
-    let res = await this.app.storage.runDatabase(sql, params, 'registry');
-
+    const res = await this.database.insertRecord({
+      identifier,
+      publickey,
+      unixtime,
+      bid: this.normalizeBlockHeight(bid),
+      bsh,
+      lock_block: lock_block,
+      sig,
+      signer,
+      lc
+    });
     return res?.changes;
   }
 
+  normalizeBlockHeight(bid) {
+    if (typeof bid === 'number' && Number.isSafeInteger(bid) && bid >= 0) {
+      return bid;
+    }
+    if (typeof bid === 'bigint' && bid >= BigInt(0) && bid <= BigInt(Number.MAX_SAFE_INTEGER)) {
+      return Number(bid);
+    }
+    throw new TypeError('Invalid Registry block height');
+  }
+
   async onChainReorganization(bid, bsh, lc) {
-    var sql = 'UPDATE records SET lc = $lc WHERE bid = $bid AND bsh = $bsh';
-    var params = { $bid: Number(bid), $bsh: String(bsh || ''), $lc: lc ? 1 : 0 };
-    await this.app.storage.runDatabase(sql, params, 'registry');
-    return;
+    const status = lc === true || lc === 1 ? 1 : lc === false || lc === 0 ? 0 : null;
+    if (status === null) {
+      throw new TypeError('Invalid Registry chain status');
+    }
+    if (typeof bsh !== 'string') {
+      throw new TypeError('Invalid Registry block hash');
+    }
+    return this.database.updateChainStatus(this.normalizeBlockHeight(bid), bsh, status);
   }
 
   shouldAffixCallbackToModule(modname) {

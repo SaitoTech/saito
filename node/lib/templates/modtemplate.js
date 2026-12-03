@@ -1025,41 +1025,6 @@ class ModTemplate {
     }
 
     //
-    // odd error previously if referencing txmsg.request directly
-    // webpack seems to struggle for some reason. suggest extracting
-    // value and then running a string comparison this way.
-    //
-    let txreq = txmsg.request;
-    if (txreq === 'rawSQL') {
-      if (txmsg?.data?.module === this.name) {
-        let sql = txmsg?.data?.sql;
-        let dbname = txmsg?.data?.dbname;
-        let params = {};
-        let rows;
-
-        if (this.sqlcache[sql] && this.sqlcache_enabled === 1) {
-          rows = this.sqlcache[sql];
-        } else {
-          rows = await this.app.storage.queryDatabase(sql, params, dbname);
-          if (this.sqlcache_enabled) {
-            this.sqlcache[sql] = rows;
-          }
-        }
-
-        let res = {};
-        res.err = '';
-        res.rows = rows;
-
-        if (mycallback) {
-          mycallback(res);
-          return 1;
-        }
-
-        return 0;
-      }
-    }
-
-    //
     // shortlinks — create
     //
     if (this.shortlinks_enabled) {
@@ -1214,39 +1179,6 @@ class ModTemplate {
     }
   }
 
-  async sendPeerDatabaseRequestWithFilter(
-    modname = '',
-    sql = '',
-    success_callback = null,
-    peerfilter = null
-  ) {
-    if (sql === '') {
-      return;
-    }
-    if (modname === '') {
-      return;
-    }
-    if (!this.app.modules.returnModule(modname)) {
-      console.error(modname + ' not found!');
-      return;
-    }
-    let msg = {};
-
-    msg.request = 'rawSQL';
-    msg.data = {};
-    msg.data.sql = sql;
-    msg.data.module = modname;
-    msg.data.dbname = this.app.modules.returnModule(modname).returnSlug();
-
-    this.sendPeerRequestWithFilter(
-      () => {
-        return msg;
-      },
-      success_callback,
-      peerfilter
-    );
-  }
-
   async sendPeerRequestWithServiceFilter(servicename, msg, success_callback = (res) => {}) {
     this.sendPeerRequestWithFilter(
       () => {
@@ -1300,20 +1232,6 @@ class ModTemplate {
     }
   }
 
-  async sendPeerDatabaseRequestRaw(db, sql, mycallback = null) {
-    const message = {};
-
-    message.request = 'rawSQL';
-    message.data = {};
-    message.data.sql = sql;
-    message.data.dbname = db;
-    message.data.module = this.name;
-
-    return this.app.network.sendRequestAsTransaction(message.request, message.data, function (res) {
-      //JSON.stringify("callback data1: " + JSON.stringify(res));
-      return mycallback(res);
-    });
-  }
 
   activateModule() {
     if (!this.app.BROWSER) {
