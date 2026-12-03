@@ -402,17 +402,21 @@ class Graffiti extends ModTemplate {
 
     const ordinalsBuffer = Buffer.from(this.byteArray_fromBitString(ordinalsCode));
 
-    this.Jimp = require('jimp');
-    const boardImage = new this.Jimp(width, height);
+    const { PNG } = require('pngjs');
+    const boardImage = new PNG({ width, height });
     for (let i = 0; i < width; i++) {
       for (let j = 0; j < height; j++) {
         const tileRgbaColor = board[i][j]?.rgbaColor ?? null;
         const { red, green, blue, alpha } =
           tileRgbaColor !== null ? tileRgbaColor : { red: 0, green: 0, blue: 0, alpha: 0 };
-        boardImage.setPixelColor(this.Jimp.rgbaToInt(red, green, blue, alpha), i, j);
+        const offset = 4 * (j * width + i);
+        boardImage.data[offset] = red;
+        boardImage.data[offset + 1] = green;
+        boardImage.data[offset + 2] = blue;
+        boardImage.data[offset + 3] = alpha;
       }
     }
-    const boardImageBuffer = await boardImage.getBufferAsync(this.Jimp.MIME_PNG);
+    const boardImageBuffer = PNG.sync.write(boardImage);
 
     return Buffer.concat([ordinalsBuffer, boardImageBuffer]);
   }
@@ -456,50 +460,46 @@ class Graffiti extends ModTemplate {
       const ordinalsCode_bitsize = tail;
       const ordinalsBuffer_bytesize = Math.ceil(ordinalsCode_bitsize / 8);
 
+      const colorsBuffer = buffer.subarray(ordinalsBuffer_bytesize);
+      let pixels;
       if (this.app.BROWSER) {
-        const colorsBuffer = buffer.buffer.slice(ordinalsBuffer_bytesize);
         const boardImage = await new Promise((resolve, reject) => {
           const image = new Image();
-          image.src = URL.createObjectURL(new Blob([colorsBuffer], { type: 'image/png' }));
+          const url = URL.createObjectURL(new Blob([colorsBuffer], { type: 'image/png' }));
           image.onload = () => {
+            URL.revokeObjectURL(url);
             resolve(image);
           };
+          image.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error('Invalid board image'));
+          };
+          image.src = url;
         });
         const canvas = new OffscreenCanvas(width, height);
         const ctx = canvas.getContext('2d');
 
         ctx.drawImage(boardImage, 0, 0, width, height);
 
-        const imageData = ctx.getImageData(0, 0, width, height);
-        for (let i = 0; i < width; i++) {
-          for (let j = 0; j < height; j++) {
-            if (board[i][j] !== null) {
-              const index = 4 * (j * width + i);
-              board[i][j].rgbaColor = {
-                red: imageData.data[index + 0],
-                green: imageData.data[index + 1],
-                blue: imageData.data[index + 2],
-                alpha: imageData.data[index + 3]
-              };
-            }
-          }
-        }
+        pixels = ctx.getImageData(0, 0, width, height).data;
       } else {
-        const colorsBuffer = buffer.slice(ordinalsBuffer_bytesize);
-
-        this.Jimp = require('jimp');
-        const boardImage = await this.Jimp.read(colorsBuffer);
-        for (let i = 0; i < width; i++) {
-          for (let j = 0; j < height; j++) {
-            if (board[i][j] !== null) {
-              const {
-                r: red,
-                g: green,
-                b: blue,
-                a: alpha
-              } = this.Jimp.intToRGBA(boardImage.getPixelColor(i, j));
-              board[i][j].rgbaColor = { red, green, blue, alpha };
-            }
+        const { PNG } = require('pngjs');
+        // Check the PNG header before allocating space for a peer's image.
+        if (colorsBuffer.readUInt32BE(16) !== width || colorsBuffer.readUInt32BE(20) !== height) {
+          throw new Error('Unexpected board image dimensions');
+        }
+        pixels = PNG.sync.read(colorsBuffer).data;
+      }
+      for (let i = 0; i < width; i++) {
+        for (let j = 0; j < height; j++) {
+          if (board[i][j] !== null) {
+            const offset = 4 * (j * width + i);
+            board[i][j].rgbaColor = {
+              red: pixels[offset],
+              green: pixels[offset + 1],
+              blue: pixels[offset + 2],
+              alpha: pixels[offset + 3]
+            };
           }
         }
       }
