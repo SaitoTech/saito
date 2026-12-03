@@ -1,7 +1,8 @@
 module.exports = (streamId, app, mod, externalClass = '') => {
   //
-  // Do you want presentation videos to be mirrored (flipped) or not ???
-  // The Css file flips local video so it is like looking in a mirror at yourself
+  // Tiles stay in camera orientation. A mirrored self-view would be copied
+  // into a screen capture, so the host would look reversed on YouTube while
+  // everyone else did not.
   // Don't randomly apply in-line styling unless ABSOLUTELY necessary
   //
 

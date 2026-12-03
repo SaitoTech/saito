@@ -29,7 +29,7 @@ function selectSlide(state) {
             <div class="verify-box" aria-label="Verification options">
               ${optionRow(state, 'email', true, 'email')}
               ${optionRow(state, 'supporting photo', true, 'photo')}
-              ${optionRow(state, 'passport photo', true, 'passport')}
+              ${optionRow(state, "driver's license", true, 'passport')}
             </div>
           </div>
     `
@@ -42,17 +42,17 @@ function selectSlide(state) {
           </div>
     `;
   return {
-    title: 'Select the Information Required for Verification',
+    title: 'Select Verification Requirements',
     body: `
       <div class="choice">
         <div class="options" role="tablist" aria-label="Account level">
           <button type="button" class="option${free ? ' active' : ''}" data-plan="free" role="tab" aria-selected="${free}"${disabled}>
-            <span class="kicker">Free</span>
-            <span class="label">High security</span>
+            <span class="kicker">Basic</span>
+            <span class="label">Identity verification</span>
           </button>
           <button type="button" class="option${free ? '' : ' active'}" data-plan="premium" role="tab" aria-selected="${!free}"${disabled}>
-            <span class="kicker">Premium</span>
-            <span class="label">More convenient</span>
+            <span class="kicker">Advanced</span>
+            <span class="label">More options</span>
           </button>
         </div>
         <section class="tier-details" role="tabpanel">

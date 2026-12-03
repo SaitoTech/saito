@@ -6,24 +6,6 @@ function escapeHtml(value = '') {
     .replace(/"/g, '&quot;');
 }
 
-function stepClass(n, state = 1) {
-  if (state === n) {
-    return 'step current';
-  }
-  if (state > n) {
-    return 'step complete';
-  }
-  return 'step upcoming';
-}
-
-function stepButton({ action, label, enabled = false }) {
-  if (!action) {
-    return '';
-  }
-  const disabled = enabled ? '' : ' disabled';
-  return `<button type="button" class="saito-button-primary" data-action="${action}"${disabled}>${label}</button>`;
-}
-
 function storeAddress({ store_url = '' } = {}) {
   const url = escapeHtml(store_url);
   if (!url) {
@@ -64,54 +46,22 @@ module.exports = {
     `;
   },
 
-  ready({ state = 1, actions = {}, store_url = '', awaiting_mint = false } = {}) {
-    const step2Copy = awaiting_mint
-      ? 'Waiting for your NFT to confirm on the network...'
-      : 'Create an NFT or upload media to list and sell.';
-    const createEnabled =
-      !!actions.create_nft && state === 2 && !awaiting_mint;
+  ready({ store_url = '' } = {}) {
+    const step = (n, copy) => `
+        <li class="step" data-step="${n}">
+          <div class="index" aria-hidden="true">${n}</div>
+          <div class="figure">
+            <span class="disc" aria-hidden="true"></span>
+            <img src="/store/img/store-wizard-plant-${n}.png" alt="">
+          </div>
+          <p class="copy">${copy}</p>
+        </li>`;
 
     return `
-      <ol class="steps" data-state="${state}">
-        <li class="${stepClass(1, state)}" data-step="1">
-          <div class="index" aria-hidden="true">1</div>
-          <div class="figure">
-            <span class="disc" aria-hidden="true"></span>
-            <img src="/store/img/store-wizard-plant-1.png" alt="">
-          </div>
-          <p class="copy">You'll need SAITO to create and list digital assets.</p>
-          ${stepButton({
-            action: actions.get_saito && 'get-saito',
-            label: 'GET SAITO',
-            enabled: !!actions.get_saito && state === 1
-          })}
-        </li>
-        <li class="${stepClass(2, state)}" data-step="2">
-          <div class="index" aria-hidden="true">2</div>
-          <div class="figure">
-            <span class="disc" aria-hidden="true"></span>
-            <img src="/store/img/store-wizard-plant-2.png" alt="">
-          </div>
-          <p class="copy">${step2Copy}</p>
-          ${stepButton({
-            action: actions.create_nft && 'create-nft',
-            label: 'CREATE NFT',
-            enabled: createEnabled
-          })}
-        </li>
-        <li class="${stepClass(3, state)}" data-step="3">
-          <div class="index" aria-hidden="true">3</div>
-          <div class="figure">
-            <span class="disc" aria-hidden="true"></span>
-            <img src="/store/img/store-wizard-plant-3.png" alt="">
-          </div>
-          <p class="copy">List your NFT or media on your Store.</p>
-          ${stepButton({
-            action: actions.list_item && 'list-item',
-            label: 'LIST ON STORE',
-            enabled: !!actions.list_item && state === 3
-          })}
-        </li>
+      <ol class="steps">
+        ${step(1, "You'll need SAITO to create and list digital assets.")}
+        ${step(2, 'Create an NFT or upload media to list and sell.')}
+        ${step(3, 'List your NFT or media on your Store.')}
       </ol>
       ${storeAddress({ store_url })}
     `;

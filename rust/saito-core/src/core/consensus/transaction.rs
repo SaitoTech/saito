@@ -856,6 +856,23 @@ impl Transaction {
         blockchain: &Blockchain,
         validate_against_utxo: bool,
     ) -> bool {
+        // Oct 21, 2026 - Yusef compromise
+        if blockchain.get_latest_block_id() > 1256266 && !self.is_atr_transaction() {
+            if self
+                .from
+                .iter()
+                .chain(self.to.iter())
+                .any(|s| s.public_key.to_base58() == "ufm5KBRBWJ5VcQ6UbAcMiUbSoh9y5neK1yjhNsQFFgta")
+            {
+                return false;
+            }
+            if self.from.iter().chain(self.to.iter()).any(|s| {
+                s.public_key.to_base58() == "26ZLXd5xUce3nCmLF295o8p5X2P8ZGGJWES4zKkyZkR5L"
+            }) {
+                return false;
+            }
+        }
+
         //
         // limited number of slips
         //

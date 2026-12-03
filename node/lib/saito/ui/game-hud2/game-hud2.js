@@ -527,7 +527,10 @@ class GameHUD2 {
       seen_cards[id] = true;
       cards.push({
         id,
-        label: String(el.textContent || '').replace(/\s+/g, ' ').trim() || id,
+        label:
+          String(el.textContent || '')
+            .replace(/\s+/g, ' ')
+            .trim() || id,
         identifier: 'div#' + id
       });
     }
@@ -568,7 +571,9 @@ class GameHUD2 {
       seen_menu[id] = true;
       menu.push({
         id,
-        label: String(el.textContent || '').replace(/\s+/g, ' ').trim(),
+        label: String(el.textContent || '')
+          .replace(/\s+/g, ' ')
+          .trim(),
         identifier: 'li#' + id
       });
     }

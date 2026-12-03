@@ -9,7 +9,12 @@ function escapeHtml(value = '') {
 }
 
 /** Public marketplace sidebar. Featured is a page, not a saved category. */
-function browseTemplate({ showMyStore = false, categories = [] } = {}) {
+function browseTemplate({
+  showMyStore = false,
+  categories = [],
+  featuredName = 'Featured',
+  featuredVisible = true
+} = {}) {
   const categoryItems = (Array.isArray(categories) ? categories : [])
     .map((category) => {
       const id = String(category.category_id || category.id || '');
@@ -23,14 +28,18 @@ function browseTemplate({ showMyStore = false, categories = [] } = {}) {
     : `<li class="item" role="button" tabindex="0" data-action="list-item">List Item for Sale</li>`;
 
   return `
+    <div class="store-search-slot" data-store-search></div>
     <ul class="list saito-menu-select-subtle" role="list">
       <li class="item moderation-item" id="store-menu-moderate" hidden role="button" tabindex="-1" data-view="moderation" aria-hidden="true">
         <span class="label">Moderate</span>
         <span class="saito-notification-dot badge" data-moderation-count aria-hidden="true">0</span>
       </li>
-      <li class="item active" role="button" tabindex="0" data-view="featured">Featured</li>
+      ${
+        featuredVisible
+          ? `<li class="item" role="button" tabindex="0" data-view="featured">${escapeHtml(featuredName || 'Featured')}</li>`
+          : ''
+      }
       ${categoryItems}
-      <li class="item" role="button" tabindex="0" data-view="all" data-category="">All Listings</li>
       <li class="divider" role="separator"></li>
       ${footerItem}
     </ul>

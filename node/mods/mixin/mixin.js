@@ -417,7 +417,11 @@ class Mixin extends ModTemplate {
   }
 
   isSlug(slug) {
-    return slug === this.returnSlug() || slug === 'migration';
+    return (
+      slug === this.returnSlug() ||
+      slug === 'migration' ||
+      (slug === 'buy' && !this.app.modules?.returnModule?.('BuySaito'))
+    );
   }
 
   shouldAffixCallbackToModule(modname) {
@@ -1709,7 +1713,7 @@ class Mixin extends ModTemplate {
 
     // The old purchase page lived at /buy. Keep that entry point when BuySaito
     // is not installed to register it itself.
-    if (!app.modules?.returnModule?.('BuySaito')) {
+    if (this.isSlug('buy')) {
       expressapp.get('/buy', (req, res) => {
         sendPage(res);
       });
@@ -1823,6 +1827,9 @@ class Mixin extends ModTemplate {
       if (!this.hasCurrencyCatalogue(provider)) {
         this.available_currencies = null;
         this.erc_saito = null;
+        if (this.browser_active) {
+          this.purchase_overlay?.renderAmountPage();
+        }
       }
       if (data?.message || data?.err) {
         this.app.connection.emit('saito-purchase-error-notification', {

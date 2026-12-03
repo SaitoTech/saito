@@ -18,7 +18,6 @@ function holdProgress(startedAt, now = Date.now()) {
 
 const { escapeHTML } = require('./publish.escape');
 const { shareRows } = require('./publish.flow');
-const { SHARE_RETENTION_MS } = require('../../share-protocol');
 
 function pagesCoverAll(pages, pageCount) {
   const count = Number(pageCount) || 0;
@@ -164,7 +163,7 @@ function readySlide(state) {
     body: `
       <div class="share-step">
         ${peopleHTML(state)}
-        <p class="share-instruction">Continue sends an invitation to each email address above. Each link is valid for ${retentionDays(SHARE_RETENTION_MS)}. After that, the server deletes the document and its associated information. If you wish to sign the document in advance, you can <button type="button" class="share-text-link" data-publish-action="ready-sign">click here</button> to verify your identity and sign before sharing.</p>
+        <p class="share-instruction">Clicking continue will send an email to each signing party with instructions on how to sign this document. The links will be valid for two days. If you are a signatory and wish to sign the document before sharing, you can <button type="button" class="share-text-link" data-publish-action="ready-sign">click here</button> to verify your identity in advance.</p>
       </div>
     `
   };
@@ -377,14 +376,6 @@ module.exports.holdProgress = holdProgress;
 module.exports.PROGRESS_MINIMUM_MS = PROGRESS_MINIMUM_MS;
 module.exports.EMAIL_DELIVERY_NOTICE = EMAIL_DELIVERY_NOTICE;
 module.exports.requirementLines = requirementLines;
-
-function retentionDays(ms) {
-  const days = Math.round(Number(ms) / (24 * 60 * 60 * 1000));
-  if (days === 1) {
-    return '1 day';
-  }
-  return `${Math.max(days, 1)} days`;
-}
 
 const INSPECTABLE_SIGNER_STEPS = new Set(['ready', 'share', 'signature-complete', 'signature-export']);
 

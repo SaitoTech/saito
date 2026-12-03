@@ -568,6 +568,9 @@ class Wordblocks extends GameTemplate {
 			this.hud.updateCards([]);
 		}
 		if (this.gameBrowserActive() && this.play) {
+			if (this.game.player !== this.game.target) {
+				this.play.releaseTurn();
+			}
 			this.play.renderRack();
 			this.play.renderControls();
 			if (this.game.player === this.game.target) {

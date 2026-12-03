@@ -19,6 +19,7 @@ class StorefrontView {
     this.activeSummaries = [];
     this.inventoryLoaded = false;
     this.loading = false;
+    this.loadFailed = false;
     this.loadToken = 0;
     this.page = 1;
     this.page_size = DEFAULT_PAGE_SIZE;
@@ -94,12 +95,11 @@ class StorefrontView {
     }
 
     const isDashboard = this.isAdminMode();
-    const rawTitle = this.app.keychain?.returnUsername?.(this.publicKey) || 'Store';
     const shareUrl = this.publicKey ? this.mod.returnStorefrontUrl?.(this.publicKey) || '' : '';
 
     this.app.browser.replaceElementContentBySelector(
       StorefrontViewTemplate({
-        title: this.escapeHtml(rawTitle),
+        title: '',
         description: '',
         shareUrl,
         loading:
@@ -261,6 +261,7 @@ class StorefrontView {
     }
 
     this.loading = true;
+    this.loadFailed = false;
     const token = ++this.loadToken;
     this.render();
 
@@ -275,13 +276,29 @@ class StorefrontView {
       if (token !== this.loadToken) {
         return;
       }
+      const featuredVisible =
+        result.featured_visible !== 0 && result.featured_visible !== false;
+      if (this.featured && !featuredVisible) {
+        const next = (result.categories || []).find((category) => category?.category_id);
+        if (next?.category_id) {
+          this.loading = false;
+          this.mod.main?.openStorefront?.(this.publicKey, {
+            category: next.category_id,
+            featured: false,
+            admin: false,
+            asPublic: this.viewMode === 'public' && this.isOwnStorefront()
+          });
+          return;
+        }
+      }
       this.activeSummaries = result.listings || [];
       this.categories = result.categories || [];
       this.featuredIds = result.featured || [];
       this.inventoryLoaded = true;
-      this.mod.main?.user_store_sidebar?.setCategories?.(this.categories, {
-        category: this.category,
-        featured: this.featured
+      this.mod.header?.setCatalog?.({
+        categories: this.categories,
+        active: this.featured && featuredVisible ? 'featured' : this.category || '',
+        featuredVisible
       });
     } catch (err) {
       console.warn('Store: load-listings (storefront) failed', err?.message || err);
@@ -290,6 +307,7 @@ class StorefrontView {
       }
       this.activeSummaries = [];
       this.inventoryLoaded = true;
+      this.loadFailed = true;
     }
 
     if (token !== this.loadToken) {
@@ -310,6 +328,7 @@ class StorefrontView {
 
     this.page = next_page;
     this.loading = true;
+    this.loadFailed = false;
     const token = ++this.loadToken;
     this.render();
 
@@ -338,6 +357,7 @@ class StorefrontView {
         return;
       }
       this.activeSummaries = [];
+      this.loadFailed = true;
       this.pagination = {
         offset: 0,
         page: 1,
@@ -410,19 +430,33 @@ class StorefrontView {
 
     const visible = this.returnVisibleSummaries();
     if (!visible.length) {
-      teasersEl.innerHTML = '';
-      const emptyHost = document.createElement('div');
-      emptyHost.className = 'storefront-empty';
-      teasersEl.appendChild(emptyHost);
-      this.empty.title = 'No listings yet';
-      this.empty.body = 'This creator has not published any listings yet.';
-      this.empty.actionLabel = '';
-      this.empty.onAction = null;
-      this.empty.render(`${this.container} .storefront-empty`);
+      if (this.loadFailed) {
+        teasersEl.innerHTML = '';
+        const status = document.querySelector(`${this.container} [data-storefront-status]`);
+        if (status) {
+          status.hidden = false;
+          status.innerHTML = '<p>Unable to load listings.</p>';
+        }
+        return;
+      }
+      this.renderVisitorEmpty(teasersEl);
       return;
     }
 
     this.teasers.render(`${this.container} .teasers`, visible);
+  }
+
+  renderVisitorEmpty(teasersEl) {
+    teasersEl.innerHTML = '';
+    const host = document.createElement('div');
+    host.className = 'storefront-empty storefront-visitor-empty';
+    host.innerHTML = `
+      <div class="empty store-empty-state">
+        <h2>Your store is waiting for its first listing</h2>
+        <p>Create a listing to make your first item available in the Saito Store.</p>
+      </div>
+    `;
+    teasersEl.appendChild(host);
   }
 
   renderAdminTable() {
@@ -436,13 +470,26 @@ class StorefrontView {
     const total = Number(this.pagination?.total ?? listings.length);
 
     if (!total) {
+      if (this.loadFailed) {
+        host.innerHTML = '';
+        const failed = document.querySelector(`${this.container} [data-storefront-status]`);
+        if (failed) {
+          failed.hidden = false;
+          failed.innerHTML = '<p>Unable to load listings.</p>';
+        }
+        if (footer) {
+          footer.hidden = true;
+          footer.innerHTML = '';
+        }
+        return;
+      }
       host.innerHTML = '<div class="storefront-empty"></div>';
       if (footer) {
         footer.hidden = true;
         footer.innerHTML = '';
       }
-      this.empty.title = 'No active listings.';
-      this.empty.body = '';
+      this.empty.title = 'Nothing listed yet';
+      this.empty.body = 'Add a listing and it will show up here.';
       this.empty.actionLabel = '+ Add New Listing';
       this.empty.onAction = () => this.onSell?.();
       this.empty.render(`${this.container} .storefront-empty`);
@@ -460,7 +507,6 @@ class StorefrontView {
       featuredIds: this.featuredIds || [],
       showFeatured: true
     });
-    this.renderFeaturedOrder(host);
 
     host.querySelectorAll('.listings-table tbody tr[data-signature]').forEach((row) => {
       row.classList.add('is-clickable');
@@ -497,7 +543,6 @@ class StorefrontView {
           next.push(nft_id);
         }
         this.featuredIds = next;
-        this.renderFeaturedOrder(host);
         void this.saveFeatured();
       });
 
@@ -521,72 +566,19 @@ class StorefrontView {
     });
 
     if (footer) {
-      footer.hidden = false;
-      footer.innerHTML = CatalogFooterTemplate({
+      const footerHtml = CatalogFooterTemplate({
         pagination: this.pagination,
-        empty: false
+        empty: false,
+        showAllListings: false
       });
+      footer.hidden = !footerHtml;
+      footer.innerHTML = footerHtml;
       CatalogFooterTemplate.attachCatalogFooterEvents(footer, {
         page: this.page,
         pagination: this.pagination,
         onPage: (page) => this.loadAdminPage({ page })
       });
     }
-  }
-
-  renderFeaturedOrder(host) {
-    if (!host) {
-      return;
-    }
-    let panel = host.querySelector('[data-featured-order]');
-    if (!panel) {
-      panel = document.createElement('div');
-      panel.className = 'store-featured-order';
-      panel.setAttribute('data-featured-order', '');
-      host.prepend(panel);
-    }
-    const titles = {};
-    (this.activeSummaries || []).forEach((summary) => {
-      if (summary.nft_id) {
-        titles[String(summary.nft_id).toLowerCase()] = summary.returnTitle?.() || summary.title || summary.nft_id;
-      }
-    });
-    const rows = (this.featuredIds || [])
-      .map((nft_id, index) => {
-        const title = titles[nft_id] || nft_id;
-        return `<li>
-          <span>${this.escapeHtml(title)}</span>
-          <button type="button" data-feature-move="up" data-index="${index}">Up</button>
-          <button type="button" data-feature-move="down" data-index="${index}">Down</button>
-        </li>`;
-      })
-      .join('');
-    panel.innerHTML = `<p>Featured</p><ol>${rows || '<li>No featured assets</li>'}</ol><p data-featured-status></p>`;
-    panel.querySelectorAll('[data-feature-move]').forEach((button) => {
-      button.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const index = Number(button.getAttribute('data-index'));
-        const direction = button.getAttribute('data-feature-move');
-        const next = this.featuredIds.slice();
-        const target = direction === 'up' ? index - 1 : index + 1;
-        if (target < 0 || target >= next.length) {
-          return;
-        }
-        const [item] = next.splice(index, 1);
-        next.splice(target, 0, item);
-        this.featuredIds = next;
-        this.renderFeaturedOrder(host);
-        void this.saveFeatured();
-      });
-    });
-  }
-
-  escapeHtml(value = '') {
-    return String(value)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
   }
 
   saveFeatured() {

@@ -196,6 +196,20 @@ describe('call persistence', () => {
     created.clearSwarmcastRecovery();
   });
 
+  test('a live YouTube address is stored on the call and cleared when the broadcast stops', () => {
+    const { created } = harness();
+    created.youtube = { state: 'broadcasting', ingestionUrl: 'https://a.upload.youtube.com/http_upload_hls?cid=saved&copy=0&file=' };
+    created.persistCallState();
+    expect(created.app.options.videocall.session.youtube).toBe(
+      'https://a.upload.youtube.com/http_upload_hls?cid=saved&copy=0&file='
+    );
+
+    created.youtube.state = 'ready';
+    created.youtube.ingestionUrl = '';
+    created.persistCallState();
+    expect(created.app.options.videocall.session.youtube).toBe('');
+  });
+
   test('initialization drops a record that has exceeded its maximum age', () => {
     const { created, saved, entries } = harness();
     const stale = Date.now() - MAX_AGE - 1;
@@ -363,6 +377,25 @@ describe('call persistence', () => {
     expect(created.playback_allowed).toBe(true);
     expect(play).toHaveBeenCalledTimes(1);
     global.document = previousDocument;
+    global.sconfirm = previous;
+  });
+
+  test('confirming a restored call resumes a YouTube address without a second question', async () => {
+    const created = liveSession('originator');
+    const previous = global.sconfirm;
+    created.app.options.videocall.session.youtube = 'https://a.upload.youtube.com/http_upload_hls?cid=saved&copy=0&file=';
+    created.youtube = { resumeAfterCall: jest.fn() };
+    global.sconfirm = async (message) => {
+      expect(message).toBe('continue videocall?');
+      return true;
+    };
+
+    created.restoreCall();
+    await created.playback_prompt;
+
+    expect(created.youtube.resumeAfterCall).toHaveBeenCalledWith(
+      'https://a.upload.youtube.com/http_upload_hls?cid=saved&copy=0&file='
+    );
     global.sconfirm = previous;
   });
 

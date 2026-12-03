@@ -1,4 +1,5 @@
 const TeaserTemplate = require('./teaser.template');
+const { framedImageHtml } = require('./framed-media');
 const Summary = require('../summary');
 const { DREAMSCAPE_PLACEHOLDER } = require('../summary');
 const { listingTeaserDataAttrs, listingTeaserSelector } = require('./summary-cache');
@@ -94,42 +95,110 @@ class Teaser {
     }
   }
 
+  static mountFramedImages(media, url, alt = '') {
+    if (!media) {
+      return;
+    }
+    media.classList.add('framed-media');
+    let blur = media.querySelector(':scope > .image-blur');
+    let image = media.querySelector(':scope > .image');
+    if (!blur) {
+      blur = document.createElement('img');
+      blur.className = 'image-blur';
+      blur.alt = '';
+      blur.setAttribute('aria-hidden', 'true');
+      media.insertBefore(blur, media.firstChild);
+    }
+    if (!image) {
+      image = document.createElement('img');
+      image.className = 'image';
+      blur.insertAdjacentElement('afterend', image);
+    }
+    image.alt = alt || '';
+    blur.hidden = false;
+    image.hidden = false;
+    blur.style.display = '';
+    image.style.display = '';
+    if (blur.getAttribute('src') !== url) {
+      blur.setAttribute('src', url);
+    }
+    if (image.getAttribute('src') !== url) {
+      image.setAttribute('src', url);
+    }
+  }
+
   static applyMediaToElement(app, media, display = {}, placeholder = DREAMSCAPE_PLACEHOLDER) {
     if (!media) {
       return;
     }
 
+    media.classList.add('framed-media');
     media.classList.toggle('loading', !!display.loading);
     if (display.loading) {
       return;
     }
 
-    media.classList.remove('placeholder', 'has-image', 'loading', 'has-media-content');
+    media.classList.remove('loading');
+    media.querySelector('.loader')?.remove();
+    media.classList.remove('placeholder', 'has-image', 'has-media-content');
+    media.style.background = '';
 
-    let content = media.querySelector('.media-content');
+    const images = media.querySelectorAll(':scope > .image, :scope > .image-blur');
+    let content = media.querySelector(':scope > .media-content');
     if (display.innerHtml) {
+      images.forEach((img) => {
+        img.hidden = true;
+      });
       if (!content) {
         content = document.createElement('div');
         content.className = 'media-content';
-        media.insertBefore(content, media.firstChild);
+        media.appendChild(content);
       }
       content.innerHTML = display.innerHtml;
-    } else if (content) {
+      media.classList.add('has-media-content');
+      return;
+    }
+
+    if (content) {
       content.remove();
     }
 
     const bg = display.backgroundImage;
-    if (bg && app?.browser?.isSafeMediaUrl?.(bg)) {
-      media.classList.add('has-image');
-      media.style.background = Teaser.mediaBackground(bg, 'contain');
+    const url = bg && app?.browser?.isSafeMediaUrl?.(bg) ? bg : placeholder;
+    const usingPlaceholder = url === placeholder;
+    media.classList.add(usingPlaceholder ? 'placeholder' : 'has-image');
+    Teaser.mountFramedImages(media, url, '');
+    Teaser.bindImageFallback(media, url, placeholder);
+  }
+
+  static bindImageFallback(media, url, placeholder) {
+    const image = media.querySelector(':scope > .image');
+    const blur = media.querySelector(':scope > .image-blur');
+    if (!image) {
       return;
     }
-
-    if (!display.innerHtml) {
+    const expected = String(url || '');
+    media.dataset.mediaUrl = expected;
+    image.onerror = () => {
+      if (media.dataset.mediaUrl !== expected) {
+        return;
+      }
+      image.onerror = null;
+      if (expected === placeholder) {
+        if (blur) {
+          blur.hidden = true;
+        }
+        return;
+      }
+      media.classList.remove('has-image');
       media.classList.add('placeholder');
-      media.style.background = Teaser.mediaBackground(placeholder, 'cover');
-    } else {
-      media.style.background = '';
+      Teaser.mountFramedImages(media, placeholder, '');
+      Teaser.bindImageFallback(media, placeholder, placeholder);
+    };
+    if (blur) {
+      blur.onerror = () => {
+        blur.hidden = true;
+      };
     }
   }
 
@@ -157,7 +226,7 @@ class Teaser {
       ? this.summary.returnImage()
       : this.summary.returnPlaceholderImage();
     const mediaClass = this.returnMediaClass(image, display);
-    const mediaBackground = this.returnMediaBackground(image, display);
+    const mediaHtml = this.returnMediaHtml(image, display);
     const showLoading = !!display.loading;
     const seller = this.summary.returnSeller?.() || this.summary.seller || '';
     const identicon = this.app.keychain.returnIdenticon(seller);
@@ -172,6 +241,7 @@ class Teaser {
       price,
       seller: shortSeller,
       identicon,
+      featured: this.summary.featured === true || this.summary.is_featured === true,
       show_buy_now: this.summary.show_buy_now ?? this.summary.can_buy ?? this.summary.badge ?? false
     };
 
@@ -180,7 +250,7 @@ class Teaser {
         templateData,
         listingTeaserDataAttrs(this.summary),
         mediaClass,
-        mediaBackground,
+        mediaHtml,
         showLoading
       ),
       this.container
@@ -215,19 +285,23 @@ class Teaser {
     return 'has-image';
   }
 
-  static mediaBackground(url = '', fit = 'contain') {
-    const safe = String(url || '').replace(/"/g, '%22');
-    return `var(--saito-muted) url("${safe}") center / ${fit} no-repeat`;
-  }
-
-  returnMediaBackground(image = '', display = {}) {
+  returnMediaHtml(image = '', display = {}) {
+    if (display.innerHtml || display.loading) {
+      return '';
+    }
     const fallback = this.summary.returnPlaceholderImage?.() || DREAMSCAPE_PLACEHOLDER;
     const raw = display.backgroundImage || image || fallback;
-    const fit = display.backgroundImage || (image && image !== fallback) ? 'contain' : 'cover';
-    if (!this.app.browser.isSafeMediaUrl(raw)) {
-      return Teaser.mediaBackground(fallback, 'cover');
-    }
-    return Teaser.mediaBackground(raw, fit);
+    const url = this.app.browser.isSafeMediaUrl(raw) ? raw : fallback;
+    const alt = this.summary.returnTitle?.() || 'Listing image';
+    return framedImageHtml(this.escapeHtml(url), this.escapeHtml(alt));
+  }
+
+  escapeHtml(value = '') {
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   attachEvents() {

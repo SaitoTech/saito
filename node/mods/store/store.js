@@ -1,5 +1,5 @@
 const ModTemplate = require('../../lib/templates/modtemplate');
-const SaitoHeader = require('../../lib/saito/ui/saito-header/saito-header');
+const StoreHeader = require('./lib/ui/header');
 const PeerService = require('saito-js/lib/peer_service').default;
 const Main = require('./lib/ui/main');
 const Warehouse = require('./lib/warehouse');
@@ -92,7 +92,8 @@ class Store extends ModTemplate {
     }
 
     if (this.browser_active) {
-      this.header = new SaitoHeader(this.app, this);
+      this.header = new StoreHeader(this.app, this);
+      this.header.header_class = 'store';
       await this.header.initialize(this.app);
       this.addComponent(this.header);
 
@@ -483,6 +484,25 @@ class Store extends ModTemplate {
       }
     }
 
+    if (txmsg?.request === 'store-search') {
+      if (!this.app.BROWSER && mycallback != null) {
+        const data = txmsg.data && typeof txmsg.data === 'object' ? txmsg.data : {};
+        const public_key = String(data.public_key || '').trim();
+        try {
+          const result = await this.warehouse.db.search({
+            search_term: data.search_term || '',
+            public_key,
+            offset: data.offset,
+            whitelist_sellers: public_key ? [] : this.returnMarketplaceWhitelist()
+          });
+          mycallback(result);
+        } catch (err) {
+          mycallback({ err: err?.message || 'Unable to search' });
+        }
+        return 1;
+      }
+    }
+
     if (txmsg?.request === 'load-listings') {
       if (!this.app.BROWSER && mycallback != null) {
         const data = txmsg.data && typeof txmsg.data === 'object' ? txmsg.data : {};
@@ -509,6 +529,7 @@ class Store extends ModTemplate {
         }
         const store_key = public_key;
         const categories = await this.warehouse.db.returnStoreCategories(store_key);
+        const featuredConfig = await this.warehouse.db.returnFeaturedConfig(store_key);
         const featured_ids = await this.warehouse.db.returnFeaturedNftIds(store_key);
         const listings = result.listings.map((summary) => summary.serialize());
         mycallback({
@@ -516,6 +537,8 @@ class Store extends ModTemplate {
           public_key,
           category: result.category,
           categories,
+          featured_name: featuredConfig.name,
+          featured_visible: featuredConfig.visible,
           featured: featured_ids,
           pagination: result.pagination
         });
@@ -1303,9 +1326,14 @@ class Store extends ModTemplate {
       return;
     }
 
-    await super.render();
-
     const route = this.returnStoreRouteFromPath();
+    if (this.header) {
+      this.header.header_class = 'store';
+      this.header.storeKey = !route.moderate && route.publicKey ? String(route.publicKey) : '';
+    }
+    document.body.classList.add('store-body');
+
+    await super.render();
     if (route.moderate) {
       await this.main.openModerate({ updateUrl: false });
       return;
@@ -1322,7 +1350,7 @@ class Store extends ModTemplate {
     if (!route.publicKey && !route.moderate && !route.signature) {
       this.main.manager.browse.category = route.category || '';
       this.main.manager.browse.featured = route.featured !== false && !route.category;
-      this.main.menu.setActive(route.category || (this.main.manager.browse.featured ? 'featured' : 'all'));
+      this.main.menu.setActive(route.category || (this.main.manager.browse.featured ? 'featured' : ''));
     }
   }
 
