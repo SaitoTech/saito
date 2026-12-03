@@ -7,6 +7,7 @@ const PopupReview = require('./lib/review');
 const PopupMain = require('./lib/main');
 const PopupLessonManager = require('./lib/manager');
 const PopupCatalog = require('./lib/catalog');
+const PopupDatabase = require('./lib/database');
 const HskTests = require('./lib/ui/hsk-tests/hsk-tests');
 const { isHskCategory } = require('./lib/hsk-archive');
 const PeerService = require('saito-js/lib/peer_service').default;
@@ -56,6 +57,7 @@ class Popup extends ModTemplate {
     this.dbVersion = 1;
 
     this.catalog = new PopupCatalog(app, this);
+    this.database = new PopupDatabase(app);
     this.offset = 0;
 
     return this;
@@ -458,6 +460,81 @@ class Popup extends ModTemplate {
     }
   }
 
+  async handlePeerTransaction(app, tx = null, peer, mycallback = null) {
+    if (!tx) {
+      return 0;
+    }
+
+    let message;
+    try {
+      message = tx.returnMessage();
+    } catch (err) {
+      return 0;
+    }
+
+    const request = message?.request;
+    if (typeof request !== 'string' || !request.startsWith('popup:')) {
+      return 0;
+    }
+
+    const respond = (result) => {
+      if (typeof mycallback === 'function') {
+        mycallback(result);
+      }
+      return 1;
+    };
+    const invalid = () => respond({ err: 'Invalid Popup request' });
+
+    if (
+      request !== 'popup: fetch catalog' &&
+      request !== 'popup: fetch lesson sentences' &&
+      request !== 'popup: fetch lesson words' &&
+      request !== 'popup: fetch lesson questions'
+    ) {
+      return invalid();
+    }
+
+    if (this.app.BROWSER) {
+      return respond({ err: 'Popup data is unavailable' });
+    }
+
+    const data = message.data;
+    const hasExactFields = (fields) =>
+      data &&
+      typeof data === 'object' &&
+      !Array.isArray(data) &&
+      Object.keys(data).length === fields.length &&
+      fields.every((field) => Object.prototype.hasOwnProperty.call(data, field));
+
+    if (request === 'popup: fetch catalog') {
+      if (!hasExactFields([])) {
+        return invalid();
+      }
+    } else if (!hasExactFields(['lessonId']) ||
+      typeof data.lessonId !== 'number' ||
+      !Number.isSafeInteger(data.lessonId) ||
+      data.lessonId < 1) {
+      return invalid();
+    }
+
+    try {
+      let rows;
+      if (request === 'popup: fetch catalog') {
+        rows = await this.database.fetchCatalog();
+      } else if (request === 'popup: fetch lesson sentences') {
+        rows = await this.database.fetchLessonSentences(data.lessonId);
+      } else if (request === 'popup: fetch lesson words') {
+        rows = await this.database.fetchLessonWords(data.lessonId);
+      } else {
+        rows = await this.database.fetchLessonQuestions(data.lessonId);
+      }
+      return respond({ err: '', rows });
+    } catch (err) {
+      console.error('Popup database request failed');
+      return respond({ err: 'Popup data is unavailable' });
+    }
+  }
+
   //////////////////////
   // Lesson Functions //
   //////////////////////
@@ -473,21 +550,16 @@ class Popup extends ModTemplate {
     //
     // sentences
     //
-    this.sendPeerDatabaseRequestWithFilter(
-      'Popup',
-      `SELECT * FROM sentences WHERE lesson_id = ${lesson.id} ORDER BY display_order ASC`,
+    this.app.network.sendRequestAsTransaction(
+      'popup: fetch lesson sentences',
+      { lessonId: lesson.id },
       async (res) => {
-        if (res.rows) {
+        if (Array.isArray(res?.rows)) {
           this.lesson.sentences = res.rows;
           mycallback();
         }
       },
-      (p) => {
-        if (p.publicKey == peer.publicKey) {
-          return 1;
-        }
-        return 0;
-      }
+      peer.publicKey
     );
   }
   loadLessonWords(lesson, mycallback) {
@@ -502,21 +574,16 @@ class Popup extends ModTemplate {
     //
     // words
     //
-    this.sendPeerDatabaseRequestWithFilter(
-      'Popup',
-      `SELECT * FROM words WHERE lesson_id = ${lesson.id} ORDER BY display_order ASC`,
+    this.app.network.sendRequestAsTransaction(
+      'popup: fetch lesson words',
+      { lessonId: lesson.id },
       async (res2) => {
-        if (res2.rows) {
+        if (Array.isArray(res2?.rows)) {
           this.lesson.words = res2.rows;
           mycallback();
         }
       },
-      (p) => {
-        if (p.publicKey == peer.publicKey) {
-          return 1;
-        }
-        return 0;
-      }
+      peer.publicKey
     );
   }
 
@@ -532,21 +599,16 @@ class Popup extends ModTemplate {
     //
     // questions
     //
-    this.sendPeerDatabaseRequestWithFilter(
-      'Popup',
-      `SELECT * FROM questions WHERE lesson_id = ${lesson.id} ORDER BY display_order ASC`,
+    this.app.network.sendRequestAsTransaction(
+      'popup: fetch lesson questions',
+      { lessonId: lesson.id },
       async (res3) => {
-        if (res3.rows) {
+        if (Array.isArray(res3?.rows)) {
           this.lesson.questions = res3.rows;
           mycallback();
         }
       },
-      (p) => {
-        if (p.publicKey == peer.publicKey) {
-          return 1;
-        }
-        return 0;
-      }
+      peer.publicKey
     );
   }
 
@@ -557,18 +619,13 @@ class Popup extends ModTemplate {
     }
     const peer = this.peers[0];
     return new Promise((resolve) => {
-      this.sendPeerDatabaseRequestWithFilter(
-        'Popup',
-        `SELECT * FROM questions WHERE lesson_id = ${id} ORDER BY display_order ASC`,
+      this.app.network.sendRequestAsTransaction(
+        'popup: fetch lesson questions',
+        { lessonId: id },
         (res) => {
-          resolve((res && res.rows) || []);
+          resolve(Array.isArray(res?.rows) ? res.rows : []);
         },
-        (candidate) => {
-          if (candidate.publicKey == peer.publicKey) {
-            return 1;
-          }
-          return 0;
-        }
+        peer.publicKey
       );
     });
   }

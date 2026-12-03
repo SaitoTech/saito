@@ -21,7 +21,12 @@ function registry(db) {
     BROWSER: 0,
     options: {},
     connection: { on: jest.fn() },
-    crypto: { signMessage: jest.fn(), verifyMessage: jest.fn() },
+    crypto: {
+      signMessage: jest.fn(),
+      verifyMessage: jest.fn(),
+      verifySignature: jest.fn(() => true),
+      isPublicKey: (key) => typeof key === 'string' && /^[A-Za-z0-9]{1,128}$/.test(key)
+    },
     wallet: {
       createUnsignedTransactionWithDefaultFee: jest.fn().mockResolvedValue({
         msg: {},
@@ -29,8 +34,13 @@ function registry(db) {
       })
     },
     network: { propagateTransaction: jest.fn(), sendRequestAsTransaction: jest.fn() },
+    keychain: { returnIdentifierByPublicKey: jest.fn(() => '') },
     storage: {
       returnFileSystem: () => fs,
+      returnDatabaseByName: async (dbname) => {
+        expect(dbname).toBe('registry');
+        return db;
+      },
       executeDatabase: (sql) => db.exec(sql),
       queryDatabase: (sql, params) => db.all(sql, params),
       runDatabase: jest.fn((sql, params) => db.run(sql, params))
@@ -101,6 +111,7 @@ describe('registry identifier limits', () => {
       expect(mod.app.crypto.signMessage).toHaveBeenCalledTimes(1);
       expect(mod.addRecord.mock.calls[0][0]).toBe(identifier);
       expect(reply.msg.identifier).toBe(identifier);
+      expect(reply.msg.bsh).toBe('BlockHash');
       expect(reply.msg.title).toBe('Address Registration Success!');
       expect(mod.app.network.propagateTransaction).toHaveBeenCalledWith(reply);
     }
@@ -198,7 +209,7 @@ describe('registry identifier limits', () => {
 
     await mod.fetchIdentifiersFromDatabase(['LegacyKey', 'NormalKey'], callback);
 
-    const expected = { LegacyKey: 'a'.repeat(46) + '@sait', NormalKey: 'normal@saito' };
+    const expected = { NormalKey: 'normal@saito' };
     expect(callback).toHaveBeenCalledWith(expected);
     expect(mod.cached_keys).toEqual(expected);
   });
@@ -207,7 +218,17 @@ describe('registry identifier limits', () => {
     await db.exec(schema);
     const mod = registry(db);
     const identifier = 'a'.repeat(256) + '@saito';
-    expect(await mod.addRecord(identifier)).toBe(1);
+    expect(await mod.addRecord(
+      identifier,
+      'LegacyKey',
+      1,
+      1,
+      'BlockHash',
+      0,
+      'signature',
+      mod.registry_publickey,
+      1
+    )).toBe(1);
     expect(await db.get('SELECT identifier FROM records')).toEqual({ identifier });
   });
 
@@ -221,11 +242,9 @@ describe('registry identifier limits', () => {
     });
     const callback = jest.fn();
     mod.queryKeys({ publicKey: 'PeerKey' }, ['NormalKey', 'LegacyKey', missingKey], callback);
-    expect(callback).toHaveBeenCalledWith({
-      NormalKey: 'normal@saito',
-      LegacyKey: length <= 51 ? identifier : identifier.substring(0, 51),
-      [missingKey]: missingKey
-    });
+    const expected = { NormalKey: 'normal@saito', [missingKey]: missingKey };
+    if (length <= 51) expected.LegacyKey = identifier;
+    expect(callback).toHaveBeenCalledWith(expected);
     expect(response.LegacyKey).toBe(identifier);
   });
 
@@ -253,15 +272,192 @@ describe('registry identifier limits', () => {
     try {
       overlay.attachEvents();
       submit.onclick({ preventDefault() {} });
-      const callback = mod.app.network.sendRequestAsTransaction.mock.calls[0][2];
-      await callback([]);
-      expect(global.salert).toHaveBeenCalledWith('Identifier must be 51 characters or fewer, including the domain');
+      expect(global.salert).toHaveBeenCalledWith('Identifier must be 51 characters or fewer and contain only alphanumeric characters');
       expect(mod.app.wallet.createUnsignedTransactionWithDefaultFee).not.toHaveBeenCalled();
       expect(mod.app.network.propagateTransaction).not.toHaveBeenCalled();
+      expect(mod.app.network.sendRequestAsTransaction).not.toHaveBeenCalled();
       expect(overlay.render).toHaveBeenCalledTimes(1);
     } finally {
       delete global.document;
       delete global.salert;
     }
+  });
+});
+
+describe('registry pure transaction protocol', () => {
+  let db;
+  beforeEach(async () => {
+    db = await open({ filename: ':memory:', driver: sqlite3.Database });
+    await db.exec(schema);
+  });
+  afterEach(async () => db.close());
+
+  test('supports batch lookup, namecheck, and cached-key sync through named transactions', async () => {
+    const mod = registry(db);
+    await mod.addRecord(
+      'alice@saito', 'PublicKeyOne', 1, 1, 'BlockHash', 0, 'signature', mod.registry_publickey, 1
+    );
+    mod.cached_keys = { PublicKeyOne: 'alice@saito' };
+
+    const peer = { publicKey: 'RemotePeer' };
+    const send = async (request, data, sender = peer.publicKey, signature = '') => {
+      let response;
+      const handled = await mod.handlePeerTransaction(
+        mod.app,
+        {
+          from: [{ publicKey: sender }],
+          signature,
+          getHashForSignature: () => 'hash',
+          returnMessage: () => ({ request, data })
+        },
+        peer,
+        (value) => { response = value; }
+      );
+      return { handled, response };
+    };
+
+    expect(await send('registry query', {
+      request: 'registry query', keys: ['PublicKeyOne']
+    })).toEqual({ handled: true, response: { PublicKeyOne: 'alice@saito' } });
+    expect(await send('registry query', {
+      request: 'registry namecheck', identifier: 'alice@saito'
+    })).toEqual({
+      handled: 1,
+      response: [{ publickey: 'PublicKeyOne', identifier: 'alice@saito' }]
+    });
+    expect(await send('registry', { request: 'cached keys' })).toEqual({
+      handled: 1,
+      response: { PublicKeyOne: 'alice@saito' }
+    });
+    expect(await db.get('SELECT COUNT(*) AS count FROM records')).toEqual({ count: 1 });
+  });
+
+  test('bounds multi-key lookup transactions and queries only the first Registry peer', async () => {
+    const mod = registry(db);
+    mod.publicKey = 'LocalNode';
+    mod.peers = [{ publicKey: 'RegistryPeer' }, { publicKey: 'SecondPeer' }];
+    mod.app.network.sendRequestAsTransaction.mockImplementation((request, data, callback) => {
+      callback({});
+    });
+    const callback = jest.fn();
+    const keys = Array.from({ length: 205 }, (_, index) => `PublicKey${index}`);
+
+    mod.fetchManyIdentifiers(keys, callback);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(mod.app.network.sendRequestAsTransaction).toHaveBeenCalledTimes(3);
+    expect(mod.app.network.sendRequestAsTransaction.mock.calls.map((call) => call[1].keys.length))
+      .toEqual([100, 100, 5]);
+    expect(mod.app.network.sendRequestAsTransaction.mock.calls.every((call) => call[3] === 'RegistryPeer'))
+      .toBe(true);
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
+
+  test('module installation initializes the Registry schema through its database class', async () => {
+    const mod = registry(db);
+    await mod.installModule(mod.app);
+    expect(await db.get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'records'"))
+      .toEqual({ name: 'records' });
+  });
+
+  test('duplicate registration proofs cannot replace an existing identifier record', async () => {
+    const mod = registry(db);
+    const original = [
+      'alice@saito', 'PublicKeyOne', 1, 7, 'BlockHash', 0, 'signature', mod.registry_publickey, 1
+    ];
+    expect(await mod.addRecord(...original)).toBe(1);
+    expect(await mod.addRecord(
+      'alice@saito', 'PublicKeyTwo', 2, 8, 'OtherHash', 0, 'other-signature', mod.registry_publickey, 1
+    )).toBe(0);
+    expect(await db.get('SELECT publickey, bid FROM records WHERE identifier = ?', 'alice@saito'))
+      .toEqual({ publickey: 'PublicKeyOne', bid: 7 });
+  });
+
+  test('reorganization updates validate their inputs and use the database interface', async () => {
+    const mod = registry(db);
+    await mod.addRecord(
+      'alice@saito', 'PublicKeyOne', 1, 7, 'BlockHash', 0, 'signature', mod.registry_publickey, 1
+    );
+    await mod.onChainReorganization(7, 'BlockHash', false);
+    expect(await db.get('SELECT lc FROM records WHERE identifier = ?', 'alice@saito')).toEqual({ lc: 0 });
+    await expect(mod.onChainReorganization('7; DELETE FROM records', 'BlockHash', false)).rejects.toThrow();
+    await expect(mod.onChainReorganization(7, 'BlockHash', '0')).rejects.toThrow(/chain status/);
+    expect(await db.get('SELECT COUNT(*) AS count FROM records')).toEqual({ count: 1 });
+  });
+
+  test('rejects spoofed senders, invalid signatures, extra fields, oversized lookups, and SQL payloads', async () => {
+    const mod = registry(db);
+    const peer = { publicKey: 'RemotePeer' };
+    const request = { request: 'registry query', keys: ['PublicKeyOne'] };
+    const callback = jest.fn();
+    const tx = (data, sender = peer.publicKey, signature = '') => ({
+      from: [{ publicKey: sender }],
+      signature,
+      getHashForSignature: () => 'hash',
+      returnMessage: () => ({ request: 'registry query', data })
+    });
+
+    expect(await mod.handlePeerTransaction(mod.app, tx(request, 'SpoofedPeer'), peer, callback)).toBe(0);
+    expect(callback).not.toHaveBeenCalled();
+
+    mod.app.crypto.verifySignature.mockReturnValue(false);
+    expect(await mod.handlePeerTransaction(mod.app, tx(request, peer.publicKey, 'bad-signature'), peer, callback)).toBe(0);
+    expect(callback).not.toHaveBeenCalled();
+    mod.app.crypto.verifySignature.mockReturnValue(true);
+
+    for (const data of [
+      { ...request, sql: 'SELECT * FROM records' },
+      { request: 'registry query', keys: ['PublicKeyOne'], dbname: '../escape' },
+      { request: 'registry query', keys: Array(101).fill('PublicKeyOne') },
+      { request: 'registry query', keys: ['PublicKeyOne; DROP TABLE records'] },
+      { request: 'registry write', sql: 'DELETE FROM records' }
+    ]) {
+      callback.mockClear();
+      const response = await mod.handlePeerTransaction(mod.app, tx(data), peer, callback);
+      expect(response).toBe(1);
+      expect(callback).toHaveBeenCalledWith({ err: 'Invalid Registry request' });
+    }
+    expect(await db.get('SELECT COUNT(*) AS count FROM records')).toEqual({ count: 0 });
+  });
+
+  test('mirrors only proofs whose signed fields match the record fields', async () => {
+    const mod = registry(db);
+    mod.publicKey = 'MirrorNode';
+    mod.app.crypto.verifyMessage.mockReturnValue(true);
+    const proof = {
+      module: 'Email',
+      origin: 'Registry',
+      title: 'Address Registration Success!',
+      identifier: 'alice@saito',
+      publickey: 'UserKey',
+      unixtime: 123,
+      bid: 7,
+      bsh: 'BlockHash',
+      lock_block: 0,
+      signer: mod.registry_publickey,
+      signed_message: 'alice@saitoUserKey7BlockHash',
+      signature: 'signature'
+    };
+    const tx = {
+      returnMessage: () => proof,
+      from: [{ publicKey: mod.registry_publickey }],
+      to: [{ publicKey: 'UserKey' }],
+      isTo: () => false
+    };
+
+    await mod.onConfirmation({ id: 8, hash: 'ConfirmationBlock' }, tx, 0);
+    expect(await db.get('SELECT identifier, publickey, bid, bsh FROM records')).toEqual({
+      identifier: 'alice@saito',
+      publickey: 'UserKey',
+      bid: 7,
+      bsh: 'BlockHash'
+    });
+
+    await db.exec('DELETE FROM records');
+    await mod.onConfirmation({ id: 8, hash: 'ConfirmationBlock' }, {
+      ...tx,
+      returnMessage: () => ({ ...proof, bsh: 'TamperedHash' })
+    }, 0);
+    expect(await db.get('SELECT COUNT(*) AS count FROM records')).toEqual({ count: 0 });
   });
 });

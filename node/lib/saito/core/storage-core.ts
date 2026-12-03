@@ -13,6 +13,10 @@ import Block from '../block';
 import Slip from '../slip';
 import { SlipType } from 'saito-js/lib/slip';
 
+// SQLITE_OPEN_NOFOLLOW is supported by the bundled SQLite version but is not
+// currently exported by the sqlite3 JavaScript binding.
+const SQLITE_OPEN_NOFOLLOW = 0x01000000;
+
 class StorageCore extends Storage {
   public data_dir: any;
   public config_dir: any;
@@ -58,25 +62,109 @@ class StorageCore extends Storage {
   }
 
   async returnDatabaseByName(dbname) {
+    this.validateDatabaseName(dbname);
+
+    const filename = this.resolveDatabaseFilename(dbname);
+    this.assertDatabasePathIsRegular(filename, true);
+
     for (let i = 0; i < this.dbname.length; i++) {
-      if (dbname == this.dbname[i]) {
+      if (dbname === this.dbname[i]) {
         return this.db[i];
       }
     }
     try {
       const db = await open({
-        filename: this.data_dir + '/' + dbname + '.sq3',
-        driver: sqlite3.Database
+        filename,
+        driver: sqlite3.Database,
+        mode: sqlite3.OPEN_READWRITE | sqlite3.OPEN_CREATE | SQLITE_OPEN_NOFOLLOW
       });
+
+      // Recheck after opening as defense in depth; SQLITE_OPEN_NOFOLLOW blocks
+      // the final-component symlink race in SQLite itself.
+      try {
+        this.assertDatabasePathIsRegular(filename, false);
+      } catch (err) {
+        await db.close();
+        throw err;
+      }
 
       this.dbname.push(dbname);
       this.db.push(db);
 
       return this.db[this.db.length - 1];
     } catch (err) {
+      if (err?.code === 'SQLITE_PATH_SECURITY') {
+        throw err;
+      }
+      try {
+        this.assertDatabasePathIsRegular(filename, true);
+      } catch (pathErr) {
+        if (pathErr?.code === 'SQLITE_PATH_SECURITY') {
+          throw pathErr;
+        }
+      }
       console.error('Error creating database for db-name: ' + dbname);
       // console.error(err);
       return null;
+    }
+  }
+
+  validateDatabaseName(dbname) {
+    if (typeof dbname !== 'string' || !/^[A-Za-z0-9_-]+$/.test(dbname)) {
+      const error = new TypeError(
+        'Invalid database name: expected a non-empty identifier containing only ASCII letters, numbers, underscores, or hyphens'
+      );
+      (error as any).code = 'SQLITE_PATH_SECURITY';
+      throw error;
+    }
+  }
+
+  resolveDatabaseFilename(dbname) {
+    const configuredDir = path.resolve(this.data_dir);
+    let dirStat;
+    let dataDir;
+    try {
+      dirStat = fs.lstatSync(configuredDir);
+      dataDir = fs.realpathSync(configuredDir);
+    } catch (err) {
+      const error = new Error('Invalid SQLite data directory: it must exist and be accessible');
+      (error as any).code = 'SQLITE_PATH_SECURITY';
+      throw error;
+    }
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+      const error = new Error('Invalid SQLite data directory: symlinks and non-directories are rejected');
+      (error as any).code = 'SQLITE_PATH_SECURITY';
+      throw error;
+    }
+
+    const filename = path.resolve(dataDir, `${dbname}.sq3`);
+    const relative = path.relative(dataDir, filename);
+    if (relative !== `${dbname}.sq3` || path.isAbsolute(relative) || relative.startsWith(`..${path.sep}`)) {
+      const error = new Error('SQLite database path escapes the configured data directory');
+      (error as any).code = 'SQLITE_PATH_SECURITY';
+      throw error;
+    }
+    return filename;
+  }
+
+  assertDatabasePathIsRegular(filename, allowMissing) {
+    try {
+      const fileStat = fs.lstatSync(filename);
+      if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
+        const error = new Error('SQLite database path must be a regular file, not a symlink');
+        (error as any).code = 'SQLITE_PATH_SECURITY';
+        throw error;
+      }
+    } catch (err) {
+      if (err?.code === 'SQLITE_PATH_SECURITY') {
+        throw err;
+      }
+      if (allowMissing && err?.code === 'ENOENT') {
+        return;
+      }
+      const error = new Error('Unable to validate SQLite database path');
+      (error as any).code = 'SQLITE_PATH_SECURITY';
+      throw error;
     }
   }
 
@@ -821,6 +909,9 @@ class StorageCore extends Storage {
         return await db.run(sql, params, mycallback);
       }
     } catch (err) {
+      if (err?.code === 'SQLITE_PATH_SECURITY') {
+        throw err;
+      }
       // console.error('sql : ', sql);
       // console.error(err);
     }
@@ -838,6 +929,9 @@ class StorageCore extends Storage {
       const db = await this.returnDatabaseByName(database);
       return await db.exec(sql);
     } catch (err) {
+      if (err?.code === 'SQLITE_PATH_SECURITY') {
+        throw err;
+      }
       // console.error('db error: ', err);
       // console.warn('failed executing sql : ', sql);
     }
@@ -853,6 +947,9 @@ class StorageCore extends Storage {
       }
       return rows;
     } catch (err) {
+      if (err?.code === 'SQLITE_PATH_SECURITY') {
+        throw err;
+      }
       // console.error('db error: ', err);
       // console.warn('failed executing sql : ', sql);
       return [];

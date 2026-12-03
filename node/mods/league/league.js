@@ -6,6 +6,7 @@ const LeagueMain = require('./lib/main');
 const SaitoHeader = require('../../lib/saito/ui/saito-header/saito-header');
 const SaitoOverlay = require('../../lib/saito/ui/saito-overlay/saito-overlay');
 const JoinLeagueOverlay = require('./lib/overlays/join');
+const LeagueDatabase = require('./lib/database');
 const PeerService = require('saito-js/lib/peer_service').default;
 
 //Trial -- So that we can display league results in game page
@@ -33,6 +34,7 @@ class League extends ModTemplate {
     this.styles = ['/arcade/style.css', '/league/style.css'];
 
     this.leagues = [];
+    this.database = new LeagueDatabase(app);
     // id
     // game - name of game mod
     // name - name of league
@@ -271,6 +273,102 @@ class League extends ModTemplate {
     return '';
   }
 
+  async handlePeerTransaction(app, tx = null, peer, mycallback = null) {
+    if (!tx) {
+      return 0;
+    }
+
+    let message;
+    try {
+      message = tx.returnMessage();
+    } catch (err) {
+      return 0;
+    }
+
+    const request = message?.request;
+    if (typeof request !== 'string') {
+      return 0;
+    }
+
+    // Consume League's legacy generic database request names here as well, so
+    // they cannot fall through to ModTemplate's generic database handler.
+    if (!/^league(?::|\s|$)/i.test(request)) {
+      return super.handlePeerTransaction(app, tx, peer, mycallback);
+    }
+
+    const respond = (result) => {
+      if (typeof mycallback === 'function') {
+        mycallback(result);
+      }
+      return 1;
+    };
+    const invalid = () => respond({ err: 'Invalid League request' });
+    const unavailable = () => respond({ err: 'League data is unavailable' });
+
+    const supportedRequests = [
+      'league: fetch public leagues',
+      'league: fetch selected leagues',
+      'league: fetch rankings',
+      'league: fetch leaderboard'
+    ];
+    if (!supportedRequests.includes(request)) {
+      return invalid();
+    }
+    if (this.app.BROWSER) {
+      return unavailable();
+    }
+
+    const data = message.data;
+    const hasExactFields = (fields) =>
+      data &&
+      typeof data === 'object' &&
+      !Array.isArray(data) &&
+      Object.keys(data).length === fields.length &&
+      fields.every((field) => Object.prototype.hasOwnProperty.call(data, field));
+
+    if (request === 'league: fetch public leagues' && !hasExactFields([])) {
+      return invalid();
+    }
+    if (
+      request === 'league: fetch selected leagues' &&
+      (!hasExactFields(['leagueIds']) || !Array.isArray(data.leagueIds))
+    ) {
+      return invalid();
+    }
+    if (
+      request === 'league: fetch rankings' &&
+      (!hasExactFields(['leagueIds']) || !Array.isArray(data.leagueIds))
+    ) {
+      return invalid();
+    }
+    if (
+      request === 'league: fetch leaderboard' &&
+      (!hasExactFields(['leagueId']) || typeof data.leagueId !== 'string')
+    ) {
+      return invalid();
+    }
+
+    try {
+      let rows;
+      if (request === 'league: fetch public leagues') {
+        rows = await this.database.fetchPublicLeagues();
+      } else if (request === 'league: fetch selected leagues') {
+        rows = await this.database.fetchSelectedLeagues(data.leagueIds);
+      } else if (request === 'league: fetch rankings') {
+        rows = await this.database.fetchRankings(data.leagueIds);
+      } else {
+        rows = await this.database.fetchLeaderboard(data.leagueId);
+      }
+      return respond({ err: '', rows });
+    } catch (err) {
+      if (err instanceof TypeError) {
+        return invalid();
+      }
+      console.error('League database request failed');
+      return unavailable();
+    }
+  }
+
   async onPeerServiceUp(app, peer, service) {
     //
     // add remote leagues
@@ -280,16 +378,15 @@ class League extends ModTemplate {
     if (service.service === 'league') {
       let league_id = this.validateID(app.browser.returnURLParameter('league_id'));
 
-      let sql;
+      let request;
+      let data;
 
       if (this.browser_active) {
         if (this.debug) {
           console.debug('Load all leagues');
         }
-        sql = `SELECT *
-               FROM leagues
-               WHERE status = 'public'
-                 AND deleted = 0`;
+        request = 'league: fetch public leagues';
+        data = {};
       } else {
         // If in a game module, just get the most up-to-date rankings
         let am_name = this.app.modules.returnActiveModule()?.name;
@@ -309,46 +406,25 @@ class League extends ModTemplate {
           }
         }
 
-        let league_list = '';
-        if (this.app.options?.league?.leagues) {
-          league_list = this.app.options.league.leagues.map((x) => `'${x}'`).join(', ');
-        }
-
-        if (league_id && !league_list.includes(league_id)) {
-          if (league_list) {
-            league_list += `, '${league_id}'`;
-          } else {
-            league_list = `'${league_id}'`;
-          }
-        }
-        if (
-          this.auto_open_league_overlay_league_id &&
-          !league_list.includes(this.auto_open_league_overlay_league_id)
-        ) {
-          if (league_list) {
-            league_list += `, '${this.auto_open_league_overlay_league_id}'`;
-          } else {
-            league_list = `'${this.auto_open_league_overlay_league_id}'`;
-          }
+        const leagueIds = [...(this.app.options?.league?.leagues || [])];
+        if (league_id) leagueIds.push(league_id);
+        if (this.auto_open_league_overlay_league_id) {
+          leagueIds.push(this.auto_open_league_overlay_league_id);
         }
 
         if (this.debug) {
-          console.debug('Load my leagues: ' + league_list);
+          console.debug('Load my leagues:', leagueIds);
         }
-
-        //sql = `SELECT * FROM leagues WHERE id IN (${league_list})`;
-        sql = `SELECT *
-               FROM leagues
-               WHERE (admin = '' OR id IN (${league_list}))
-                 AND deleted = 0`;
+        request = 'league: fetch selected leagues';
+        data = { leagueIds: [...new Set(leagueIds)] };
       }
       //
       // load any requested league we may not have in options file
       // or refresh any league data that has changed
       //
-      this.sendPeerDatabaseRequestWithFilter(
-        'League',
-        sql,
+      this.app.network.sendRequestAsTransaction(
+        request,
+        data,
         async (res) => {
           if (res?.rows) {
             for (let league of res.rows) {
@@ -384,12 +460,7 @@ class League extends ModTemplate {
             );
           }
         },
-        (p) => {
-          if (p.publicKey == peer.publicKey) {
-            return 1;
-          }
-          return 0;
-        }
+        peer.publicKey
       );
 
       //
@@ -397,20 +468,18 @@ class League extends ModTemplate {
       //
 
       setTimeout(() => {
-        let league_list = this.leagues.map((x) => `'${x.id}'`).join(', ');
+        const leagueIds = [...new Set(this.leagues.map((league) => league.id))];
+        if (leagueIds.length === 0) {
+          return;
+        }
 
         let league = null;
         let rank, myPlayerStats;
         let cutoff = new Date().getTime() - 3 * 24 * 60 * 60 * 1000;
 
-        this.sendPeerDatabaseRequestWithFilter(
-          'League',
-          `SELECT *
-           FROM players
-           WHERE deleted = 0
-             AND games_finished > 0
-             AND league_id IN (${league_list})
-           ORDER BY league_id, score DESC, games_won DESC, games_tied DESC, games_finished DESC`,
+        this.sendPeerRequestWithServiceFilter(
+          'league',
+          { request: 'league: fetch rankings', data: { leagueIds } },
           async (res) => {
             if (res?.rows) {
               let league_id = 0;
@@ -1171,16 +1240,10 @@ class League extends ModTemplate {
   }
 
   async getPlayersFromLeague(league_id, players) {
-    let sql2 = `SELECT *
-                FROM players
-                WHERE league_id = ?
-                  AND publickey IN (`;
-    for (let pk of players) {
-      sql2 += `'${pk}', `;
+    let sqlResults = null;
+    if (!this.app.BROWSER) {
+      sqlResults = await this.database.fetchLeaguePlayers(league_id, players);
     }
-    sql2 = sql2.substring(0, sql2.length - 2) + `) AND deleted = 0`;
-
-    let sqlResults = await this.app.storage.queryDatabase(sql2, [league_id], 'league');
 
     if (sqlResults) {
       sqlResults = sqlResults.map(this.validatePlayer, this);
@@ -1528,6 +1591,7 @@ class League extends ModTemplate {
     newObj.games_won = obj.games_won || 0;
     newObj.games_tied = obj.games_tied || 0;
     newObj.email = obj.email || '';
+    newObj.email_verified = obj.email_verified ?? Boolean(newObj.email);
     newObj.timestamp = obj.timestamp || 0;
 
     return newObj;
@@ -1557,7 +1621,7 @@ class League extends ModTemplate {
       }
 
       if (league.admin && league.admin !== this.publicKey) {
-        league.unverified = newPlayer.email == '';
+        league.unverified = !newPlayer.email_verified;
       }
     }
 
@@ -1621,13 +1685,9 @@ class League extends ModTemplate {
 
     let cutoff = new Date().getTime() - 3 * 24 * 60 * 60 * 1000;
 
-    this.sendPeerDatabaseRequestWithFilter(
-      'League',
-      `SELECT *
-       FROM players
-       WHERE league_id = '${league_id}'
-         AND deleted = 0
-       ORDER BY score DESC, games_won DESC, games_tied DESC, games_finished DESC`,
+    this.sendPeerRequestWithServiceFilter(
+      'league',
+      { request: 'league: fetch leaderboard', data: { leagueId: league_id } },
       async (res) => {
         if (res?.rows) {
           for (let p of res.rows) {

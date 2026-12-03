@@ -6,6 +6,12 @@ const path = require('node:path');
 const PopupCatalog = require('../../../mods/popup/lib/catalog');
 
 const database = path.join(__dirname, '../../../data/popup.sq3');
+const catalogQuery = `
+  SELECT id, title, content, slug, photo, username, userslug, pubdate
+    FROM lessons
+   ORDER BY pubdate DESC
+   LIMIT 2000
+`;
 
 function loadCatalog() {
   const rows = JSON.parse(
@@ -22,10 +28,10 @@ print(json.dumps([dict(row) for row in connection.execute(sql)]))
 `,
         database
       ],
-      { input: PopupCatalog.query(), encoding: 'utf8' }
+      { input: catalogQuery, encoding: 'utf8' }
     )
   );
-  const catalog = new PopupCatalog({}, { sendPeerDatabaseRequestWithFilter() {} });
+  const catalog = new PopupCatalog({}, { app: { network: { sendRequestAsTransaction() {} } } });
   catalog.store(rows);
   return catalog;
 }
@@ -88,18 +94,21 @@ test('load stores the peer response and ignores a repeated lesson id', () => {
   const catalog = new PopupCatalog(
     {},
     {
-      sendPeerDatabaseRequestWithFilter(service, sql, callback, filter) {
-        assert.equal(service, 'Popup');
-        assert.match(sql, /ORDER BY lessons\.pubdate DESC/);
-        assert.equal(filter({ publicKey: 'peer' }), 1);
-        assert.equal(filter({ publicKey: 'other' }), 0);
-        callback({
-          rows: [
-            { id: 2, title: 'Older', userslug: 'elementary', slug: 'older', pubdate: '2008-01-01 09:00:00' },
-            { id: 2, title: 'Duplicate', userslug: 'elementary', slug: 'older', pubdate: '2008-01-01 09:00:00' },
-            { id: 3, title: 'Newer', userslug: 'advanced', slug: 'newer', pubdate: '2015-01-01 09:00:00' }
-          ]
-        });
+      app: {
+        network: {
+          sendRequestAsTransaction(request, data, callback, publicKey) {
+            assert.equal(request, 'popup: fetch catalog');
+            assert.deepEqual(data, {});
+            assert.equal(publicKey, 'peer');
+            callback({
+              rows: [
+                { id: 2, title: 'Older', userslug: 'elementary', slug: 'older', pubdate: '2008-01-01 09:00:00' },
+                { id: 2, title: 'Duplicate', userslug: 'elementary', slug: 'older', pubdate: '2008-01-01 09:00:00' },
+                { id: 3, title: 'Newer', userslug: 'advanced', slug: 'newer', pubdate: '2015-01-01 09:00:00' }
+              ]
+            });
+          }
+        }
       }
     }
   );
