@@ -1,0 +1,203 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {
+  resolveArchiveFilePath,
+  writeArchiveFile,
+  readArchiveFile,
+  deleteArchiveFile
+} = require('../../mods/archive/lib/archive-files');
+const Archive = require('../../mods/archive/archive');
+
+const validSignature = 'a'.repeat(128);
+
+function withArchiveDirectory(callback) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'saito-archive-test-'));
+  const archiveDir = path.join(root, 'archive');
+  fs.mkdirSync(archiveDir);
+  try {
+    callback({ root, archiveDir });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('archive file paths accept canonical signatures and reject path-like identifiers', () => {
+  withArchiveDirectory(({ archiveDir }) => {
+    assert.equal(resolveArchiveFilePath(archiveDir, validSignature), path.join(archiveDir, validSignature));
+    for (const invalid of [
+      '', '../outside', '/tmp/outside', 'C:\\outside', 'a/b', 'a\\b', '%2e%2e%2f',
+      'a'.repeat(127), `${'a'.repeat(127)}\0`, 'g'.repeat(128)
+    ]) {
+      assert.throws(() => resolveArchiveFilePath(archiveDir, invalid));
+    }
+  });
+});
+
+test('archive writes, reads, and deletes preserve large transaction files', () => {
+  withArchiveDirectory(({ root, archiveDir }) => {
+    const body = 'serialized transaction'.repeat(3000);
+    writeArchiveFile(fs, archiveDir, validSignature, body);
+    assert.equal(readArchiveFile(fs, archiveDir, validSignature), body);
+    assert.equal(deleteArchiveFile(fs, archiveDir, validSignature), true);
+    assert.equal(fs.existsSync(path.join(root, validSignature)), false);
+  });
+});
+
+test('archive writes and reads refuse symlinks', () => {
+  withArchiveDirectory(({ root, archiveDir }) => {
+    const outside = path.join(root, 'outside');
+    fs.writeFileSync(outside, 'keep');
+    try {
+      fs.symlinkSync(outside, path.join(archiveDir, validSignature));
+    } catch (err) {
+      if (['EPERM', 'EACCES', 'ENOTSUP'].includes(err.code)) {
+        return;
+      }
+      throw err;
+    }
+    assert.throws(() => writeArchiveFile(fs, archiveDir, validSignature, 'overwrite'));
+    assert.throws(() => readArchiveFile(fs, archiveDir, validSignature));
+    assert.throws(() => deleteArchiveFile(fs, archiveDir, validSignature));
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'keep');
+  });
+});
+
+test('saveTransaction ignores peer signature overrides and uses the transaction signature', async () => {
+  const archive = Object.create(Archive.prototype);
+  let savedParams;
+  archive.app = {
+    BROWSER: 0,
+    storage: {
+      queryDatabase: async () => [],
+      returnFileSystem: () => fs,
+      runDatabase: async (_sql, params) => { savedParams = params; return { changes: 1 }; }
+    }
+  };
+  const tx = {
+    signature: validSignature,
+    from: [{ publicKey: 'sender' }],
+    timestamp: 1,
+    optional: {},
+    serialize_to_web: () => 'small transaction'
+  };
+  await archive.saveTransaction(tx, { signature: '../outside', sig: '../other' });
+  assert.equal(savedParams.$sig, validSignature);
+});
+
+test('updateTransaction does not write when the database row is missing', async () => {
+  const archive = Object.create(Archive.prototype);
+  let databaseWrites = 0;
+  archive.app = {
+    BROWSER: 0,
+    storage: {
+      queryDatabase: async () => [],
+      returnFileSystem: () => fs,
+      runDatabase: async () => { databaseWrites++; }
+    }
+  };
+  const tx = {
+    signature: validSignature,
+    optional: {},
+    serialize_to_web: () => 'x'.repeat(50001)
+  };
+  assert.equal(await archive.updateTransaction(tx, { signature: validSignature }), 0);
+  assert.equal(databaseWrites, 0);
+});
+
+test('an authorized local metadata update still updates an existing row', async () => {
+  const archive = Object.create(Archive.prototype);
+  archive.schema = ['owner', 'field1', 'updated_at', 'tx', 'tx_size'];
+  let databaseWrites = 0;
+  archive.app = {
+    BROWSER: 0,
+    storage: {
+      queryDatabase: async () => [{ sig: validSignature, owner: '' }],
+      runDatabase: async (sql) => {
+        assert.match(sql, /^UPDATE archives SET field1 = \$field1/);
+        databaseWrites++;
+      }
+    }
+  };
+  assert.equal(await archive.updateTransaction(null, { sig: validSignature, field1: 'updated' }), 1);
+  assert.equal(databaseWrites, 1);
+});
+
+test('duplicate saves do not overwrite an existing archive file', async () => {
+  const archive = Object.create(Archive.prototype);
+  let databaseWrites = 0;
+  archive.app = {
+    BROWSER: 0,
+    storage: {
+      returnFileSystem: () => { throw new Error('filesystem must not be accessed'); },
+      runDatabase: async () => { databaseWrites++; return { changes: 0 }; }
+    }
+  };
+  const tx = {
+    signature: validSignature,
+    from: [{ publicKey: 'sender' }],
+    timestamp: 1,
+    optional: {},
+    serialize_to_web: () => 'x'.repeat(50001)
+  };
+  await archive.saveTransaction(tx, {});
+  assert.equal(databaseWrites, 1);
+});
+
+test('peer updates to unowned rows fail before filesystem or database writes', async () => {
+  const archive = Object.create(Archive.prototype);
+  archive.schema = ['owner', 'tx', 'updated_at'];
+  let databaseWrites = 0;
+  let selectedSignature;
+  archive.app = {
+    BROWSER: 0,
+    storage: {
+      queryDatabase: async (_sql, params) => {
+        selectedSignature = params.$sig;
+        return [{ sig: validSignature, owner: '' }];
+      },
+      returnFileSystem: () => { throw new Error('filesystem must not be accessed'); },
+      runDatabase: async () => { databaseWrites++; }
+    }
+  };
+  const tx = {
+    signature: validSignature,
+    optional: {},
+    serialize_to_web: () => 'x'.repeat(50001)
+  };
+  assert.equal(await archive.updateTransaction(
+    tx,
+    { signature: '../outside', sig: '../also-outside' },
+    { publicKey: 'peer' }
+  ), 0);
+  assert.equal(selectedSignature, validSignature);
+  assert.equal(databaseWrites, 0);
+});
+
+test('peer multidelete is rejected before database access', async () => {
+  const archive = Object.create(Archive.prototype);
+  let databaseWrites = 0;
+  archive.app = { storage: { runDatabase: async () => { databaseWrites++; } } };
+  assert.equal(await archive.deleteTransactions({}, { publicKey: 'peer' }), 0);
+  assert.equal(databaseWrites, 0);
+});
+
+test('database rows with invalid signatures cannot trigger archive file reads', async () => {
+  const archive = Object.create(Archive.prototype);
+  archive.schema = ['id', 'sig', 'field1', 'owner', 'tx', 'tx_size'];
+  archive.enforce_access_hash = 0;
+  const filesystemPaths = [];
+  const fsProbe = Object.create(fs);
+  fsProbe.existsSync = (filename) => { filesystemPaths.push(filename); return true; };
+  archive.app = {
+    BROWSER: 0,
+    storage: {
+      queryDatabase: async () => [{ sig: '../outside', field1: 'moves', owner: '', tx: '' }],
+      returnFileSystem: () => fsProbe
+    }
+  };
+  const rows = await archive.loadTransactions({ field1: 'moves' });
+  assert.equal(rows[0].tx, '');
+  assert.deepEqual(filesystemPaths, []);
+});

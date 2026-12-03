@@ -9,6 +9,13 @@ const ArchiveSummary = require('./lib/archive-summary.template');
 const ArchiveSettings = require('./lib/archive-settings');
 const SaitoOverlay = require('../../lib/saito/ui/saito-overlay/saito-overlay');
 const jsonTree = require('json-tree-viewer');
+const {
+  archiveDirectoryPath,
+  resolveArchiveFilePath,
+  writeArchiveFile,
+  readArchiveFile,
+  deleteArchiveFile
+} = require('./lib/archive-files');
 
 function archiveLogBindParams(params) {
   const out = {};
@@ -139,13 +146,16 @@ class Archive extends ModTemplate {
         }
       }
     } else {
-      const path = this.app.storage.returnPath();
       const fs = this.app.storage.returnFileSystem();
-      if (fs && path) {
-        let data_dir = `${__dirname}/../../data/archive`;
-        if (!fs.existsSync(path.normalize(data_dir))) {
+      if (fs) {
+        const data_dir = archiveDirectoryPath(`${__dirname}/../../data/archive`);
+        if (!fs.existsSync(data_dir)) {
           fs.mkdirSync(data_dir);
           console.info('Created directory for archive to store large transactions');
+        }
+        const archiveStat = fs.lstatSync(data_dir);
+        if (archiveStat.isSymbolicLink() || !archiveStat.isDirectory()) {
+          throw new Error('Archive directory must not be a symlink');
         }
       }
     }
@@ -402,16 +412,16 @@ class Archive extends ModTemplate {
       newtx.deserialize_from_web(app, req.data.serial_transaction);
 
       if (req.data.request === 'delete') {
-        await this.deleteTransaction(newtx, req.data);
+        await this.deleteTransaction(newtx, req.data, peer);
       }
       if (req.data.request === 'multidelete') {
-        await this.deleteTransactions(req.data);
+        await this.deleteTransactions(req.data, peer);
       }
       if (req.data.request === 'save') {
         await this.saveTransaction(newtx, req.data);
       }
       if (req.data.request === 'update') {
-        await this.updateTransaction(newtx, req.data);
+        await this.updateTransaction(newtx, req.data, peer);
       }
 
       // archive returns 0 if callback not sent !
@@ -434,7 +444,15 @@ class Archive extends ModTemplate {
 
     newObj.publicKey = obj?.publicKey || tx.from[0].publicKey;
     newObj.owner = obj?.owner || '';
-    newObj.sig = obj?.signature || tx.signature || obj?.sig;
+    // The transaction's own signature is the archive identity. Metadata in
+    // the peer request must never select a filesystem name or DB primary key.
+    newObj.sig = tx?.signature || '';
+    try {
+      resolveArchiveFilePath(`${__dirname}/../../data/archive`, newObj.sig);
+    } catch (err) {
+      console.warn('Archive save rejected invalid transaction signature', err.code || err.message);
+      return 0;
+    }
     //Field1-3 are set by default in app.storage
     newObj.field1 = obj?.field1 || '';
     newObj.field2 = obj?.field2 || '';
@@ -530,23 +548,33 @@ class Archive extends ModTemplate {
         $preserve: newObj.preserve
       };
 
-      if (newObj.tx_size > 50000) {
+      // Insert first. This preserves INSERT OR IGNORE duplicate semantics and
+      // ensures a duplicate/failed insert cannot replace a prior file. Keep
+      // the transaction in SQLite unless the file write and follow-up update
+      // both succeed, so disk errors do not lose the archived transaction.
+      const insertResult = await this.app.storage.runDatabase(sql, params, 'archive');
+      if (newObj.tx_size > 50000 && insertResult?.changes > 0) {
         const fs = this.app?.storage?.returnFileSystem();
         if (fs) {
-          let filename = `${__dirname}/../../data/archive/${newObj.sig}`;
-          fs.writeFileSync(filename, newObj.tx);
-          params['$tx'] = '';
+          try {
+            writeArchiveFile(fs, `${__dirname}/../../data/archive`, newObj.sig, newObj.tx);
+            await this.app.storage.runDatabase(
+              'UPDATE archives SET tx = $tx WHERE sig = $sig',
+              { $tx: '', $sig: newObj.sig },
+              'archive'
+            );
+          } catch (err) {
+            console.warn('Archive transaction file optimization skipped', err.code || err.message);
+          }
         }
       }
-
-      await this.app.storage.runDatabase(sql, params, 'archive');
     }
   }
 
   /////////////////////////////////////////////////////
   // update  -- we can update any arbitrary set of the fields (though we usually just update the tx itself)
   /////////////////////////////////////////////////////
-  async updateTransaction(tx, obj = {}) {
+  async updateTransaction(tx, obj = {}, peer = null) {
     //
     // update records
     //
@@ -563,9 +591,15 @@ class Archive extends ModTemplate {
     // tx == null  → identity must come from obj.sig (or obj.signature)
     // tx != null  → preserve prior resolution order: obj.signature || obj.sig || tx.signature
     //
-    let tx_to_update = tx
-      ? obj?.signature || obj?.sig || tx?.signature || ''
-      : obj?.sig || obj?.signature || '';
+    // Metadata-only updates may identify a row by its DB signature. When a
+    // transaction is present its canonical signature must match the lookup.
+    let tx_to_update = tx ? tx?.signature || '' : obj?.sig || obj?.signature || '';
+    try {
+      resolveArchiveFilePath(`${__dirname}/../../data/archive`, tx_to_update);
+    } catch (err) {
+      console.warn('Archive update rejected invalid transaction signature', err.code || err.message);
+      return 0;
+    }
 
     // fallback in case we didn't provide a timestamp (though should be handled by storage.ts)
     if (!obj.updated_at) {
@@ -604,6 +638,15 @@ class Archive extends ModTemplate {
         where: { sig: tx_to_update },
         limit: 1
       });
+    }
+
+    // Missing rows and mismatched transaction identities fail closed before
+    // any filesystem or database mutation.
+    if (!existing_rows || existing_rows.length === 0) {
+      return 0;
+    }
+    if (tx && tx.signature !== tx_to_update) {
+      return 0;
     }
 
     //
@@ -670,6 +713,10 @@ class Archive extends ModTemplate {
         if (!can_update) {
           return 0;
         }
+      } else if (peer) {
+        // Peer requests may only update records that explicitly require and
+        // pass owner authorization. Local index maintenance remains allowed.
+        return 0;
       }
     }
 
@@ -687,8 +734,12 @@ class Archive extends ModTemplate {
       if (tx && newObj.tx_size > 50000) {
         const fs = this.app?.storage?.returnFileSystem();
         if (fs) {
-          const filename = `${__dirname}/../../data/archive/${tx_to_update}`;
-          fs.writeFileSync(filename, newObj.tx);
+          try {
+            writeArchiveFile(fs, `${__dirname}/../../data/archive`, tx_to_update, newObj.tx);
+          } catch (err) {
+            console.warn('Archive transaction file write rejected', err.code || err.message);
+            throw err;
+          }
           params['$tx'] = '';
         }
       }
@@ -904,9 +955,11 @@ class Archive extends ModTemplate {
       } else {
         for (let r of rows) {
           if (!r.tx) {
-            let filename = `${__dirname}/../../data/archive/${r.sig}`;
-            if (fs.existsSync(filename)) {
-              r.tx = fs.readFileSync(filename, { encoding: 'UTF-8' });
+            try {
+              const filename = resolveArchiveFilePath(`${__dirname}/../../data/archive`, r.sig, fs);
+              if (fs.existsSync(filename)) r.tx = readArchiveFile(fs, `${__dirname}/../../data/archive`, r.sig);
+            } catch (err) {
+              console.warn('Invalid archive file reference skipped', err.code || err.message);
             }
           }
         }
@@ -1097,7 +1150,7 @@ class Archive extends ModTemplate {
   // - server operator can delete any transactions anytime
   // - server operator respectfully avoid deleting transactions with preserve=1
   //
-  async deleteTransaction(tx, obj = {}) {
+  async deleteTransaction(tx, obj = {}, peer = null) {
     let sql = '';
     let params = {};
     let rows = [];
@@ -1111,6 +1164,13 @@ class Archive extends ModTemplate {
       sig = tx;
     } else {
       console.error('Not a valid tx/signature');
+      return false;
+    }
+
+    try {
+      resolveArchiveFilePath(`${__dirname}/../../data/archive`, sig);
+    } catch (err) {
+      console.warn('Archive delete rejected invalid signature', err.code || err.message);
       return false;
     }
 
@@ -1171,6 +1231,8 @@ class Archive extends ModTemplate {
       if (!can_delete) {
         return false;
       }
+    } else if (peer) {
+      return false;
     } else {
       //
       // No owner specified, proceed with deletion (existing behavior)
@@ -1201,17 +1263,12 @@ class Archive extends ModTemplate {
       }
     } else {
       const fs = this.app.storage.returnFileSystem();
-      const path = this.app.storage.returnPath();
-      if (fs && path) {
-        const filepath = path.normalize(`${__dirname}/../../data/archive/${sig}`);
-        if (fs.existsSync(filepath)) {
-          fs.unlink(filepath, (err) => {
-            if (err) {
-              console.error(err);
-            } else {
-              console.info(`Deleted ${filepath}`);
-            }
-          });
+      if (fs) {
+        try {
+          deleteArchiveFile(fs, `${__dirname}/../../data/archive`, sig);
+        } catch (err) {
+          console.warn('Archive file delete rejected', err.code || err.message);
+          return false;
         }
       }
     }
@@ -1229,7 +1286,10 @@ class Archive extends ModTemplate {
   // - server operator can delete any transactions anytime
   // - server operator respectfully avoid deleting transactions with preserve=1
   //
-  async deleteTransactions(obj = {}) {
+  async deleteTransactions(obj = {}, peer = null) {
+    // Bulk peer deletion has no per-record authorization model. Keep it for
+    // trusted local maintenance only.
+    if (peer) return 0;
     let rows = [];
 
     let timestamp_limiting_clause = ' archives.preserve = 0';

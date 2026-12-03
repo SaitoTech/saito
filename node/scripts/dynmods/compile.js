@@ -31,7 +31,7 @@ Module._resolveFilename = function (request, parent, isMain, options) {
 const path = require('path');
 const fs = require('fs');
 const readline = require('readline');
-const { execSync, execFileSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const unzipper = require('unzipper');
 const { getMetadataFromZip } = require('./helpers/metadata');
 const { getAppPath } = require('./helpers/getAppPath');
@@ -249,10 +249,7 @@ async function compileOne(zipFileName) {
   }
 
   try {
-    //fix for path on linux
-    //const entry = appPath.replace(`${slug}/`, '');
-    //execSync(`node config/build/webpack.config.dynmod.cjs --entrypoint=${entry}`, {
-    execSync(`node config/build/webpack.config.dynmod.cjs --entrypoint=${appPath}`, {
+    execFileSync('node', ['config/build/webpack.config.dynmod.cjs', `--entrypoint=${appPath}`], {
       cwd: PROJECT_ROOT,
       stdio: 'pipe',
       maxBuffer: 10 * 1024 * 1024
@@ -315,10 +312,7 @@ async function runSingle(zipPath, slugArg) {
     await directory.extract({ path: TMP_MOD });
     const entryPath = path.join(TMP_MOD, appPath);
     if (!fs.existsSync(entryPath)) throw new Error(`Entry point not found: ${entryPath}`);
-    //fix for path on linux
-    //const entry = appPath.replace(`${slug}/`, '');
-    //execSync(`node config/build/webpack.config.dynmod.cjs --entrypoint=${entry}`, {
-    execSync(`node config/build/webpack.config.dynmod.cjs --entrypoint=${appPath}`, {
+    execFileSync('node', ['config/build/webpack.config.dynmod.cjs', `--entrypoint=${appPath}`], {
       cwd: PROJECT_ROOT,
       stdio: 'pipe',
       maxBuffer: 10 * 1024 * 1024
