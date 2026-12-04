@@ -18,7 +18,7 @@ class PopupDatabase {
     const storage = this.app?.storage;
     const filesystem = storage?.returnFileSystem?.();
     const path = storage?.returnPath?.();
-    const dataDir = storage?.data_dir;
+    const dataDir = storage?.database_dir ?? storage?.data_dir;
 
     if (!filesystem || !path || !dataDir || typeof storage.returnDatabaseByName !== 'function') {
       throw new Error('Popup database storage is unavailable');

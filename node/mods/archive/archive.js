@@ -1,6 +1,7 @@
 const ModTemplate = require('../../lib/templates/modtemplate');
 const saito = require('../../lib/saito/saito');
 const JsStore = require('jsstore');
+const path = require('path');
 const JSON = require('json-bigint');
 const Transaction = require('../../lib/saito/transaction').default;
 const PeerService = require('saito-js/lib/peer_service').default;
@@ -10,7 +11,7 @@ const ArchiveSettings = require('./lib/archive-settings');
 const SaitoOverlay = require('../../lib/saito/ui/saito-overlay/saito-overlay');
 const jsonTree = require('json-tree-viewer');
 const {
-  archiveDirectoryPath,
+  assertArchiveSignature,
   resolveArchiveFilePath,
   writeArchiveFile,
   readArchiveFile,
@@ -119,6 +120,11 @@ class Archive extends ModTemplate {
     }
   }
 
+  get archiveDirectory() {
+    const databaseFile = this.app.storage.resolveDatabaseFilename('archive');
+    return path.join(path.dirname(databaseFile), 'archive');
+  }
+
   async initialize(app) {
     await super.initialize(app);
     this.load();
@@ -148,9 +154,9 @@ class Archive extends ModTemplate {
     } else {
       const fs = this.app.storage.returnFileSystem();
       if (fs) {
-        const data_dir = archiveDirectoryPath(`${__dirname}/../../data/archive`);
+        const data_dir = this.archiveDirectory;
         if (!fs.existsSync(data_dir)) {
-          fs.mkdirSync(data_dir);
+          fs.mkdirSync(data_dir, { recursive: true });
           console.info('Created directory for archive to store large transactions');
         }
         const archiveStat = fs.lstatSync(data_dir);
@@ -448,7 +454,7 @@ class Archive extends ModTemplate {
     // the peer request must never select a filesystem name or DB primary key.
     newObj.sig = tx?.signature || '';
     try {
-      resolveArchiveFilePath(`${__dirname}/../../data/archive`, newObj.sig);
+      assertArchiveSignature(newObj.sig);
     } catch (err) {
       console.warn('Archive save rejected invalid transaction signature', err.code || err.message);
       return 0;
@@ -557,7 +563,7 @@ class Archive extends ModTemplate {
         const fs = this.app?.storage?.returnFileSystem();
         if (fs) {
           try {
-            writeArchiveFile(fs, `${__dirname}/../../data/archive`, newObj.sig, newObj.tx);
+            writeArchiveFile(fs, this.archiveDirectory, newObj.sig, newObj.tx);
             await this.app.storage.runDatabase(
               'UPDATE archives SET tx = $tx WHERE sig = $sig',
               { $tx: '', $sig: newObj.sig },
@@ -595,7 +601,7 @@ class Archive extends ModTemplate {
     // transaction is present its canonical signature must match the lookup.
     let tx_to_update = tx ? tx?.signature || '' : obj?.sig || obj?.signature || '';
     try {
-      resolveArchiveFilePath(`${__dirname}/../../data/archive`, tx_to_update);
+      assertArchiveSignature(tx_to_update);
     } catch (err) {
       console.warn('Archive update rejected invalid transaction signature', err.code || err.message);
       return 0;
@@ -735,7 +741,7 @@ class Archive extends ModTemplate {
         const fs = this.app?.storage?.returnFileSystem();
         if (fs) {
           try {
-            writeArchiveFile(fs, `${__dirname}/../../data/archive`, tx_to_update, newObj.tx);
+            writeArchiveFile(fs, this.archiveDirectory, tx_to_update, newObj.tx);
           } catch (err) {
             console.warn('Archive transaction file write rejected', err.code || err.message);
             throw err;
@@ -956,8 +962,9 @@ class Archive extends ModTemplate {
         for (let r of rows) {
           if (!r.tx) {
             try {
-              const filename = resolveArchiveFilePath(`${__dirname}/../../data/archive`, r.sig, fs);
-              if (fs.existsSync(filename)) r.tx = readArchiveFile(fs, `${__dirname}/../../data/archive`, r.sig);
+              const directory = this.archiveDirectory;
+              const filename = resolveArchiveFilePath(directory, r.sig, fs);
+              if (fs.existsSync(filename)) r.tx = readArchiveFile(fs, directory, r.sig);
             } catch (err) {
               console.warn('Invalid archive file reference skipped', err.code || err.message);
             }
@@ -1168,7 +1175,7 @@ class Archive extends ModTemplate {
     }
 
     try {
-      resolveArchiveFilePath(`${__dirname}/../../data/archive`, sig);
+      assertArchiveSignature(sig);
     } catch (err) {
       console.warn('Archive delete rejected invalid signature', err.code || err.message);
       return false;
@@ -1265,7 +1272,7 @@ class Archive extends ModTemplate {
       const fs = this.app.storage.returnFileSystem();
       if (fs) {
         try {
-          deleteArchiveFile(fs, `${__dirname}/../../data/archive`, sig);
+          deleteArchiveFile(fs, this.archiveDirectory, sig);
         } catch (err) {
           console.warn('Archive file delete rejected', err.code || err.message);
           return false;

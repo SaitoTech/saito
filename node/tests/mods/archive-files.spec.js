@@ -9,6 +9,7 @@ const {
   deleteArchiveFile
 } = require('../../mods/archive/lib/archive-files');
 const Archive = require('../../mods/archive/archive');
+const StorageCore = require('../../lib/saito/core/storage-core').default;
 
 const validSignature = 'a'.repeat(128);
 
@@ -43,6 +44,39 @@ test('archive writes, reads, and deletes preserve large transaction files', () =
     assert.equal(deleteArchiveFile(fs, archiveDir, validSignature), true);
     assert.equal(fs.existsSync(path.join(root, validSignature)), false);
   });
+});
+
+test('Archive stores and retrieves large transactions beside the configured SQLite file', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'saito-archive-location-'));
+  const databaseDir = path.join(root, 'databases');
+  const app = { BROWSER: 0, wallet: { getPublicKey: () => 'server' }, options: { archive: { last_prune: Date.now() } } };
+  const storage = new StorageCore(app, root);
+  app.storage = storage;
+  storage.database_dir = databaseDir;
+  const archive = new Archive(app);
+  const timer = jest.spyOn(global, 'setInterval').mockImplementation(() => 0);
+  try {
+    fs.mkdirSync(databaseDir);
+    await archive.initialize(app);
+    const db = await storage.returnDatabaseByName('archive');
+    await db.exec(fs.readFileSync(path.join(__dirname, '../../mods/archive/sql/archives1.sql'), 'utf8'));
+    let body = 'a'.repeat(50001);
+    const tx = { signature: validSignature, from: [{ publicKey: 'sender' }], timestamp: 1, serialize_to_web: () => body };
+    const filename = path.join(databaseDir, 'archive', validSignature);
+    await archive.saveTransaction(tx);
+    assert.equal(fs.readFileSync(filename, 'utf8'), body);
+    assert.equal((await db.get('SELECT tx FROM archives')).tx, '');
+    body = 'b'.repeat(50001);
+    await archive.updateTransaction(tx);
+    assert.equal((await archive.loadTransactions({ sig: validSignature }))[0].tx, body);
+    assert.equal(await archive.deleteTransaction(tx), true);
+    assert.equal(fs.existsSync(filename), false);
+    assert.equal(fs.existsSync(path.join(root, 'archive')), false);
+  } finally {
+    timer.mockRestore();
+    await Promise.all(storage.db.map((db) => db.close()));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('archive writes and reads refuse symlinks', () => {
@@ -194,6 +228,7 @@ test('database rows with invalid signatures cannot trigger archive file reads', 
     BROWSER: 0,
     storage: {
       queryDatabase: async () => [{ sig: '../outside', field1: 'moves', owner: '', tx: '' }],
+      resolveDatabaseFilename: () => path.join(os.tmpdir(), 'archive.sq3'),
       returnFileSystem: () => fsProbe
     }
   };

@@ -21,7 +21,7 @@ class LeagueDatabase {
     const storage = this.app?.storage;
     const filesystem = storage?.returnFileSystem?.();
     const storagePath = storage?.returnPath?.();
-    const dataDir = storage?.data_dir;
+    const dataDir = storage?.database_dir ?? storage?.data_dir;
     if (
       this.app?.BROWSER ||
       typeof storage?.returnDatabaseByName !== 'function' ||
