@@ -700,7 +700,7 @@ The SQL source files are part of the module.
 
 During module installation on a Node server, Saito reads the SQL files and initializes the application's database.
 
-The resulting database is stored under:
+The server uses the following default path. Set the top-level `database_dir` in `node/config/options` to use a different directory.
 
     node/data/<dbname>.sq3
 
