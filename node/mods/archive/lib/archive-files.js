@@ -12,12 +12,15 @@ function archiveDirectoryPath(directory) {
   return path.resolve(directory);
 }
 
-function resolveArchiveFilePath(directory, signature, fs = null) {
-  const root = archiveDirectoryPath(directory);
+function assertArchiveSignature(signature) {
   if (typeof signature !== 'string' || !SIGNATURE_RE.test(signature)) {
     throw new TypeError('Invalid archive transaction signature');
   }
+}
 
+function resolveArchiveFilePath(directory, signature, fs = null) {
+  assertArchiveSignature(signature);
+  const root = archiveDirectoryPath(directory);
   const destination = path.resolve(root, signature);
   const relative = path.relative(root, destination);
   if (!relative || path.isAbsolute(relative) || relative === '..' || relative.startsWith(`..${path.sep}`)) {
@@ -135,6 +138,7 @@ function deleteArchiveFile(fs, directory, signature) {
 
 module.exports = {
   SIGNATURE_RE,
+  assertArchiveSignature,
   archiveDirectoryPath,
   resolveArchiveFilePath,
   writeArchiveFile,
