@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { createHash, randomBytes } = require('crypto');
 const Base58 = require('base-58');
 const secp256k1 = require('secp256k1');
+const wasm = require('saito-wasm/pkg/node');
 const test = require('node:test');
 const {
   addSignature,
@@ -23,6 +24,7 @@ const SERVER = 'server-key';
 
 function app() {
   return {
+    core: { crypto: { verifySignature: wasm.verify_signature } },
     crypto: {
       hash(value) {
         return createHash('sha256').update(String(value)).digest('hex');
@@ -246,10 +248,10 @@ test('a Saito transaction signature is accepted without hashing the hash again',
     privateKey = randomBytes(32);
   }
   const hash = randomBytes(32);
-  const signature = Buffer.from(secp256k1.sign(hash, privateKey).signature);
+  const signature = wasm.sign_hash(hash, privateKey.toString('hex'));
   const publicKey = Base58.encode(Buffer.from(secp256k1.publicKeyCreate(privateKey)));
   const accepted = uploaderKey(cryptoApp, {
-    signature: signature.toString('hex'),
+    signature,
     from: [{ publicKey }],
     generateHashForSignature() {},
     getHashForSignature() {

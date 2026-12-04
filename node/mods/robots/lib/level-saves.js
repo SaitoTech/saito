@@ -1,7 +1,5 @@
 const Transaction = require('../../../lib/saito/transaction').default;
 const Game = require('./robots-game');
-const Base58 = require('base-58');
-const secp256k1 = require('secp256k1');
 
 const PREFERENCE = 'Robots_level_saves';
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -129,10 +127,11 @@ class LevelSaves {
   valid(tx) {
     try {
       tx.generateHashForSignature();
-      const signatureValid = secp256k1.verify(
+      const signature = Buffer.from(tx.signature, 'hex');
+      const signatureValid = this.app.core.crypto.verifySignature(
         Buffer.from(tx.getHashForSignature()),
-        Buffer.from(tx.signature, 'hex'),
-        Buffer.from(Base58.decode(this.mod.publicKey))
+        signature.toString('hex'),
+        this.mod.publicKey
       );
       const msg = tx.returnMessage();
       const checkpoint = msg.checkpoint;

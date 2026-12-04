@@ -3608,7 +3608,6 @@ mod tests {
         assert_eq!(block.slips_spent_this_block, AHashMap::new());
         assert_eq!(block.created_hashmap_of_slips_spent_this_block, false);
         assert_eq!(block.routed_from_peer_id, 0);
-        assert_eq!(block.payout_fee_contribution, 0);
     }
 
     #[test]

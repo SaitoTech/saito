@@ -71,9 +71,10 @@ function signedTx(who, data) {
     async sign() {
       raw.data = Buffer.from(JSON.stringify(this.msg));
       raw.generate_hash_for_signature();
-      this.signature = secp256k1
-        .sign(Buffer.from(raw.get_hash_for_signature()), who.privateKey)
-        .signature.toString('hex');
+      this.signature = wasm.sign_hash(
+        Buffer.from(raw.get_hash_for_signature()),
+        who.privateKey.toString('hex')
+      );
     }
   };
   return tx;
