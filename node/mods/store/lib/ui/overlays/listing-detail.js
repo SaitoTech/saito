@@ -272,8 +272,8 @@ class ListingDetailOverlay {
       price: '1',
       web3_ticker: 'SAITO',
       web3_amount: '1',
-      quantity_total: 1,
-      quantity_available: 1,
+      quantity_total: max_quantity_total,
+      quantity_available: max_quantity_total,
       category: ''
     };
   }
@@ -669,7 +669,13 @@ class ListingDetailOverlay {
     up?.addEventListener('click', () => apply(Number(input.value) + 1, { refreshMax: true }));
     input.addEventListener('input', () => {
       input.value = input.value.replace(/[^\d]/g, '');
-      this.refreshListingQuantity();
+      const max = this.returnMaxQuantity();
+      const entered = Number(input.value);
+      if (input.value && Number.isFinite(entered) && entered > max) {
+        apply(max, { refreshMax: true });
+      } else {
+        this.refreshListingQuantity();
+      }
     });
     input.addEventListener('change', () => apply(input.value, { refreshMax: true }));
     apply(input.value || 1, { refreshMax: true });

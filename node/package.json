@@ -84,6 +84,7 @@
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "5.4.624",
     "pngjs": "7.0.0",
+    "process": "0.11.10",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "saito-js": "0.3.18",

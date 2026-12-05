@@ -250,7 +250,8 @@ class Database {
       'ALTER TABLE listing_sales ADD COLUMN web3_payment_withdrawal_created_at INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE listing_sales ADD COLUMN web3_payment_withdrawal_mixin_uuid TEXT NOT NULL DEFAULT ""',
       'ALTER TABLE listing_sales ADD COLUMN inbound_payment_uuid TEXT NOT NULL DEFAULT ""',
-      'ALTER TABLE listing_sales ADD COLUMN transfer_uuid TEXT NOT NULL DEFAULT ""'
+      'ALTER TABLE listing_sales ADD COLUMN transfer_uuid TEXT NOT NULL DEFAULT ""',
+      'ALTER TABLE listing_sales ADD COLUMN event_type TEXT NOT NULL DEFAULT "sale"'
     ];
     for (const sql of sale_columns) {
       try {
@@ -307,7 +308,8 @@ class Database {
 			          LIMIT 1
 			       ), '')
 			       ELSE listing_sales.web3_amount
-			     END`
+				   END
+			 WHERE event_type = 'sale'`
     );
 
     await db.run(
@@ -672,6 +674,24 @@ class Database {
     return res?.[0] || null;
   }
 
+  async updateListingSeller(signature, block_hash_listed, seller) {
+    const db = await this.app.storage.returnDatabaseByName(this.dbname);
+    if (!db) {
+      throw new Error('Store database unavailable');
+    }
+    return db.run(
+      `UPDATE listings
+			 SET seller = $seller, updated_at = $updated_at
+			 WHERE signature = $signature AND block_hash_listed = $block_hash_listed`,
+      {
+        $signature: String(signature || ''),
+        $block_hash_listed: String(block_hash_listed || ''),
+        $seller: String(seller || ''),
+        $updated_at: Date.now()
+      }
+    );
+  }
+
   /**
    * The inclusion a listing transaction currently has on the longest chain. Inventory
    * operations must use this row: its slips are the ones the chain can still spend.
@@ -785,6 +805,7 @@ class Database {
 				      WHERE listing_sales.signature = listings.signature
 				        AND listing_sales.block_hash_listed = listings.block_hash_listed
 				        AND listing_sales.longest_chain_sold = 1
+				        AND listing_sales.event_type = 'sale'
 				   )`;
   }
 
@@ -858,8 +879,7 @@ class Database {
   async returnListingRowsForSpendMatch() {
     try {
       return await this.app.storage.queryDatabase(
-        `SELECT signature, block_hash_listed, quantity, nft_id, price,
-				        utxo_slip1, utxo_slip2, utxo_slip3
+				        `SELECT *
 				   FROM listings
 				  WHERE utxo_slip1 != ''
 				    AND utxo_slip2 != ''
@@ -940,7 +960,8 @@ class Database {
       quantity_sold = 0,
       sold_at = 0,
       inbound_payment_uuid = '',
-      transfer_uuid = ''
+      transfer_uuid = '',
+      event_type = 'sale'
     } = {},
     now = Date.now()
   ) {
@@ -962,7 +983,7 @@ class Database {
       return;
     }
 
-    const sale_ticker = web3SaleTicker(inclusion.web3_ticker);
+    const sale_ticker = event_type === 'sale' ? web3SaleTicker(inclusion.web3_ticker) : '';
     const params = {
       $signature: String(signature || ''),
       $block_hash_listed: String(inclusion.block_hash_listed || ''),
@@ -979,7 +1000,8 @@ class Database {
       $web3_ticker: sale_ticker,
       $web3_amount: sale_ticker ? String(inclusion.web3_amount || '').trim() : '',
       $inbound_payment_uuid: String(inbound_payment_uuid || '').trim(),
-      $transfer_uuid: String(transfer_uuid || '').trim()
+      $transfer_uuid: String(transfer_uuid || '').trim(),
+      $event_type: String(event_type || 'sale')
     };
 
     // The confirmed sale is committed before the listing snapshot is updated.
@@ -990,12 +1012,12 @@ class Database {
 					  signature, block_hash_listed,
 					  block_id_sold, block_hash_sold, transaction_id_sold, longest_chain_sold,
 					  buyer, note, quantity_sold, sold_at, created_at, updated_at,
-					  seller, web3_ticker, web3_amount, inbound_payment_uuid, transfer_uuid
+					  seller, web3_ticker, web3_amount, inbound_payment_uuid, transfer_uuid, event_type
 					) VALUES (
 					  $signature, $block_hash_listed,
 					  $block_id_sold, $block_hash_sold, $transaction_id_sold, 1,
 					  $buyer, $note, $quantity_sold, $sold_at, $created_at, $updated_at,
-					  $seller, $web3_ticker, $web3_amount, $inbound_payment_uuid, $transfer_uuid
+					  $seller, $web3_ticker, $web3_amount, $inbound_payment_uuid, $transfer_uuid, $event_type
 					)
 					ON CONFLICT(signature, block_hash_listed, block_hash_sold) DO UPDATE SET
 					  block_id_sold = excluded.block_id_sold,
@@ -1013,6 +1035,7 @@ class Database {
 					    WHEN listing_sales.inbound_payment_uuid = '' THEN excluded.inbound_payment_uuid
 					    ELSE listing_sales.inbound_payment_uuid
 					  END,
+					  event_type = excluded.event_type,
 					  transfer_uuid = CASE
 					    WHEN listing_sales.transfer_uuid = '' THEN excluded.transfer_uuid
 					    ELSE listing_sales.transfer_uuid
@@ -1080,6 +1103,7 @@ class Database {
         `SELECT web3_ticker, web3_amount, quantity_sold, block_id_sold, longest_chain_sold
 				 FROM listing_sales
 				 WHERE seller = $seller
+				   AND event_type = 'sale'
 				   AND web3_payment_withdrawal_processed = 0
 				   AND IFNULL(web3_payment_withdrawal_request, '') = ''
 				   AND TRIM(web3_ticker) != ''
@@ -1329,7 +1353,14 @@ class Database {
     await db.run(
       `UPDATE listings
 			 SET longest_chain_sold = 0,
-			     longest_chain_listed = -1,
+			     longest_chain_listed = CASE WHEN EXISTS (
+			       SELECT 1 FROM listing_sales touched
+			        WHERE touched.signature = listings.signature
+			          AND touched.block_hash_listed = listings.block_hash_listed
+			          AND touched.block_id_sold = $block_id
+			          AND touched.block_hash_sold = $block_hash
+			          AND touched.event_type = 'atr'
+			     ) THEN 1 ELSE -1 END,
 			     updated_at = $updated_at
 			 WHERE EXISTS (
 			   SELECT 1 FROM listing_sales touched

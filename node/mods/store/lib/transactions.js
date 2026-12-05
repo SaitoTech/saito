@@ -315,6 +315,44 @@ module.exports = {
     } catch (err) {}
   },
 
+  async receiveATRListAssetTransaction(blk, atr_tx) {
+    try {
+      const source_tx = new Transaction();
+      source_tx.deserialize(atr_tx.data);
+      if (!source_tx.signature || source_tx.signature !== atr_tx.signature) {
+        return;
+      }
+
+      const txmsg = source_tx.returnMessage();
+      if (txmsg?.module !== 'Store' || txmsg?.request !== 'list-asset') {
+        return;
+      }
+
+      const listing_key =
+        slipPublicKey(this.app, txmsg.p2sh_address || '') || txmsg.p2sh_address || '';
+      const owns_listing_tuple = returnCreatedNftTuples(atr_tx).some(
+        (tuple) => tuple.custody_public_key === listing_key
+      );
+      if (!listing_key || !owns_listing_tuple) {
+        return;
+      }
+
+      const nft = new SaitoNFT(this.app, this, source_tx, null);
+      const spent_rows = await this.warehouse.matchSpentListings(atr_tx, { includeSold: true });
+      await this.warehouse.removeListing(spent_rows, atr_tx, txmsg, blk, { event_type: 'atr' });
+      await this.warehouse.resetSettlementsForRebroadcast(spent_rows);
+      await this.warehouse.addListingFromTransaction(nft, atr_tx, txmsg, blk, {
+        sourceTx: source_tx,
+        archive: false
+      });
+    } catch (err) {
+      console.error('Store: ATR listing processing failed', {
+        signature: atr_tx?.signature,
+        error: err?.message || String(err)
+      });
+    }
+  },
+
   async receiveFulfillmentTransaction(blk, tx) {
     console.log('Store: receiveFulfillmentTransaction start', tx.signature);
 

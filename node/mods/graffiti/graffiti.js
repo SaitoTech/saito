@@ -502,12 +502,10 @@ class Graffiti extends ModTemplate {
 
       const ordinalsCode_bitsize = tail;
       const ordinalsBuffer_bytesize = Math.ceil(ordinalsCode_bitsize / 8);
-      const colorsBuffer = buffer.slice(ordinalsBuffer_bytesize);
+      const colorsBuffer = buffer.subarray(ordinalsBuffer_bytesize);
       if (!this.isValidPngBuffer(colorsBuffer, width, height)) {
         throw new Error('Board buffer contains an invalid image');
       }
-
-      const colorsBuffer = buffer.subarray(ordinalsBuffer_bytesize);
       let pixels;
       if (this.app.BROWSER) {
         const boardImage = await new Promise((resolve, reject) => {
