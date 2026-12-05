@@ -47,10 +47,11 @@ module.exports = {
         typeof publicKey === 'string' &&
         typeof tx.signature === 'string' &&
         context.app &&
-        context.app.crypto &&
-        typeof context.app.crypto.verifySignature === 'function'
+        context.app.core &&
+        context.app.core.crypto &&
+        typeof context.app.core.crypto.verifySignature === 'function'
       ) {
-        sig_ok = context.app.crypto.verifySignature(hash_bytes, tx.signature, publicKey) === true;
+        sig_ok = context.app.core.crypto.verifySignature(hash_bytes, tx.signature, publicKey) === true;
       }
     }
 

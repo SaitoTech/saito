@@ -487,6 +487,7 @@ mod tests {
             total_work_for_me: tx.total_work_for_me,
             cumulative_fees: tx.cumulative_fees,
             routed_from_peer_id: tx.routed_from_peer_id,
+	    payout_fee_contribution: tx.payout_fee_contribution,
         }
     }
     fn combine_transactions_into_spv(mut tx1: Transaction, tx2: Transaction) -> Transaction {

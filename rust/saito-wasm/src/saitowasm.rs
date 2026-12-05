@@ -44,6 +44,7 @@ use saito_core::core::storage::storage::Storage;
 use saito_core::core::util::configuration::Configuration;
 use saito_core::core::util::crypto::{
     generate_keypair_from_private_key, generate_shared_secret as generate_shared_secret_core, sign,
+    sign_hash as sign_hash_core,
 };
 use saito_core::core::verification_thread::{VerificationThread, VerifyRequest};
 use secp256k1::SECP256K1;
@@ -802,7 +803,24 @@ pub fn sign_buffer(buffer: Uint8Array, private_key: JsString) -> Result<JsString
 }
 
 #[wasm_bindgen]
-pub fn verify_signature(buffer: Uint8Array, signature: JsString, public_key: JsString) -> bool {
+pub fn sign_hash(hash: Uint8Array, private_key: JsString) -> Result<JsString, JsValue> {
+    let hash: [u8; 32] = match hash.to_vec().try_into() {
+        Ok(hash) => hash,
+        Err(_) => return Err(JsValue::from("Signature hash must be exactly 32 bytes")),
+    };
+    let key = string_to_hex(private_key).or(Err(JsValue::from(
+        "Failed parsing private key string to key",
+    )))?;
+    let signature = sign_hash_core(&hash, &key);
+    Ok(signature.to_hex().into())
+}
+
+#[wasm_bindgen]
+pub fn verify_signature(hash: Uint8Array, signature: JsString, public_key: JsString) -> bool {
+    let hash: [u8; 32] = match hash.to_vec().try_into() {
+        Ok(hash) => hash,
+        Err(_) => return false,
+    };
     let sig = string_to_hex(signature);
     if sig.is_err() {
         error!("signature is invalid");
@@ -817,9 +835,7 @@ pub fn verify_signature(buffer: Uint8Array, signature: JsString, public_key: JsS
         );
         return false;
     }
-    let buffer = buffer.to_vec();
-    let h = saito_core::core::util::crypto::hash(&buffer);
-    saito_core::core::util::crypto::verify_signature(&h, &sig, &key.unwrap())
+    saito_core::core::util::crypto::verify_signature(&hash, &sig, &key.unwrap())
 }
 
 #[wasm_bindgen]

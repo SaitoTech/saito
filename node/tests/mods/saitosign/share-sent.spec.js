@@ -88,7 +88,11 @@ test('the ready screen continues with one footer button', () => {
   assert.match(html, />Not signed</);
   assert.match(html, /data-publish-action="back"/);
   assert.match(html, /<div class="actions"><button type="button" class="saito-button-primary" data-publish-action="ready-yes">Continue<\/button><\/div>/);
+<<<<<<< HEAD
+  assert.match(html, /Continue sends an invitation to each email address above/);
+=======
   assert.match(html, /Clicking continue will send an email to each signing party with instructions on how to sign this document\. The links will be valid for two days\. If you are a signatory and wish to sign the document before sharing, you can <button type="button" class="share-text-link" data-publish-action="ready-sign">click here<\/button> to verify your identity in advance\./);
+>>>>>>> staging
   assert.match(html, /<button type="button" class="share-text-link" data-publish-action="ready-sign">click here<\/button>/);
   assert.doesNotMatch(html, /Ready to share document\?|Encrypt document with password|ready-no|status-choice|I'm ready to sign or share|I need to add more signatures|Is this document ready to sign/);
 });

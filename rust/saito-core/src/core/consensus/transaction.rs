@@ -70,6 +70,9 @@ pub struct Transaction {
     pub cumulative_fees: Currency,
     #[serde(skip)]
     pub routed_from_peer_id: u64,
+    /// amount for calculating payout odds
+    #[serde(skip)]
+    pub payout_fee_contribution: Currency,
 }
 
 impl Display for Transaction {
@@ -134,6 +137,7 @@ impl Default for Transaction {
             total_work_for_me: 0,
             cumulative_fees: 0,
             routed_from_peer_id: 0,
+            payout_fee_contribution: 0,
         }
     }
 }
@@ -524,7 +528,7 @@ impl Transaction {
 
     // calculate cumulative fee share in block
     pub fn generate_cumulative_fees(&mut self, cumulative_fees: Currency) -> Currency {
-        self.cumulative_fees = cumulative_fees + self.total_fees;
+	self.cumulative_fees = cumulative_fees + self.payout_fee_contribution;
         self.cumulative_fees
     }
 
@@ -577,6 +581,16 @@ impl Transaction {
         if nolan_in > nolan_out {
             self.total_fees = nolan_in - nolan_out;
         }
+
+        //
+        // ordinary transactions contribute their fees to the payout lottery
+        // it is ATR transactions where this value must be calculated separately
+        // in order to account for the potential payout.
+        // 
+        if self.transaction_type != TransactionType::ATR {
+            self.payout_fee_contribution = self.total_fees;
+        }
+
     }
     /// calculate cumulative routing work in block
     pub fn generate_total_work(&mut self, public_key: &SaitoPublicKey) {
@@ -604,8 +618,8 @@ impl Transaction {
             return;
         }
 
-        let total_fees = self.total_fees;
-        let mut routing_work_available_to_public_key = total_fees;
+	let payout_fee_contribution = self.payout_fee_contribution;
+	let mut routing_work_available_to_public_key = payout_fee_contribution;
 
         //
         // first hop gets ALL the routing work, so we start

@@ -340,11 +340,10 @@ class Admin extends ModTemplate {
       const signer = tx.from?.[0]?.publicKey;
       if (!signer || !/^[a-fA-F0-9]{128}$/.test(tx.signature || '')) return null;
       tx.generateHashForSignature();
-      // verifySignature hashes its input; the transaction already supplies a digest.
-      const valid = require('secp256k1').verify(
+      const valid = this.app.core.crypto.verifySignature(
         Buffer.from(tx.getHashForSignature()),
-        Buffer.from(tx.signature, 'hex'),
-        Buffer.from(this.app.crypto.fromBase58(signer), 'hex')
+        tx.signature,
+        signer
       );
       return valid ? signer : null;
     } catch (err) {

@@ -50,9 +50,10 @@ function transaction(identity, message) {
     async sign() {
       raw.data = Buffer.from(JSON.stringify(this.msg));
       raw.generate_hash_for_signature();
-      this.signature = secp256k1
-        .sign(Buffer.from(raw.get_hash_for_signature()), identity.privateKey)
-        .signature.toString('hex');
+      this.signature = wasm.sign_hash(
+        Buffer.from(raw.get_hash_for_signature()),
+        identity.privateKey.toString('hex')
+      );
     }
   };
   return tx;
@@ -72,6 +73,7 @@ function fixture(t, admins = [alice.publicKey, bob.publicKey, carol.publicKey]) 
     BROWSER: 0,
     options: JSON.parse(original),
     crypto,
+    core: { crypto: { verifySignature: wasm.verify_signature } },
     storage: {
       config_dir: dir,
       returnPath: () => path,

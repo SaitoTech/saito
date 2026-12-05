@@ -1,5 +1,4 @@
 const Base58 = require('base-58');
-const secp256k1 = require('secp256k1');
 
 /**
  * Verify the already-hashed Saito transaction signing payload.
@@ -9,7 +8,7 @@ const secp256k1 = require('secp256k1');
  * the transaction hash. Passing that value through the helper would verify a
  * double hash and reject valid transactions.
  */
-function verifyTransactionSignatureHash(tx, signer) {
+function verifyTransactionSignatureHash(app, tx, signer) {
   if (!tx?.signature || !signer || typeof tx.getHashForSignature !== 'function') return false;
 
   if (typeof tx.generateHashForSignature === 'function') tx.generateHashForSignature();
@@ -21,7 +20,7 @@ function verifyTransactionSignatureHash(tx, signer) {
   const publicKey = Buffer.from(Base58.decode(String(signer)));
   if (signature.length !== 64 || publicKey.length !== 33) return false;
 
-  return secp256k1.verify(signingHash, signature, publicKey);
+  return app.core.crypto.verifySignature(signingHash, signature.toString('hex'), String(signer));
 }
 
 module.exports = { verifyTransactionSignatureHash };
