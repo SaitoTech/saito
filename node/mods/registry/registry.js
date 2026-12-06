@@ -1145,6 +1145,9 @@ class Registry extends ModTemplate {
   }
 
   async onChainReorganization(bid, bsh, lc) {
+    if (this.app.BROWSER) {
+      return;
+    }
     const status = lc === true || lc === 1 ? 1 : lc === false || lc === 0 ? 0 : null;
     if (status === null) {
       throw new TypeError('Invalid Registry chain status');
