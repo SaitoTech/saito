@@ -48,7 +48,7 @@ function browseTemplate({
 
 /** Seller admin sidebar — Admin Home with indented children + View Store. */
 function dashboardTemplate({ dashboardView = 'store-admin', showWithdrawals = false } = {}) {
-  const view = ['store-admin', 'active', 'sold', 'withdrawals'].includes(dashboardView)
+  const view = ['store-admin', 'active', 'sold', 'withdrawals', 'settings'].includes(dashboardView)
     ? dashboardView
     : 'store-admin';
 
@@ -69,7 +69,7 @@ function dashboardTemplate({ dashboardView = 'store-admin', showWithdrawals = fa
       ${item('active', 'Listings', { child: true })}
       ${item('sold', 'Sales', { child: true })}
       ${showWithdrawals ? item('withdrawals', 'Withdrawals', { child: true }) : ''}
-      <li class="item child" role="button" tabindex="0" data-action="settings">
+      <li class="item child${view === 'settings' ? ' active' : ''}" role="button" tabindex="0" data-action="settings" aria-current="${view === 'settings' ? 'page' : 'false'}">
         <span class="caret" aria-hidden="true">&gt;</span>
         <span class="label">Settings</span>
       </li>

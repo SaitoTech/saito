@@ -514,8 +514,21 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding-top: var(--saito-space-xs);
+  padding-top: var(--saito-space-sm);
   min-width: 0;
+}
+
+.store .store-settings-host {
+  padding-top: var(--saito-space-sm);
+  min-width: 0;
+}
+
+.store .store-admin-page-title {
+  margin: 0 0 var(--saito-space-lg);
+  font-size: var(--font-size-large);
+  font-family: var(--saito-font-heavy);
+  line-height: 1.25;
+  color: var(--saito-foreground);
 }
 
 .store .admin-denied {
@@ -545,12 +558,8 @@
   border-bottom: 1px solid var(--saito-border);
 }
 
-.store .seller-home .title {
-  margin: 0;
-  font-size: var(--font-size-large);
-  font-family: var(--saito-font-heavy);
-  line-height: 1.25;
-  color: var(--saito-foreground);
+.store .seller-home .store-admin-page-title {
+  margin-bottom: 0;
 }
 
 .store .seller-home .body {
@@ -571,7 +580,10 @@
 
 .store .seller-home .actions .saito-button-primary {
   margin: 0;
+  min-height: 2.25rem;
   min-width: 0;
+  padding: var(--saito-space-xs) var(--saito-space-md);
+  font-size: var(--font-size-small);
 }
 
 /* Public storefront header */
@@ -1081,6 +1093,35 @@
   color: var(--saito-empty-state-text-foreground);
 }
 
+.store.admin-store .store-empty-state {
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.store.admin-store .store-empty-state h2,
+.store.admin-store .store-empty-state h3 {
+  display: none;
+}
+
+.store.admin-store .store-empty-state p {
+  max-width: none;
+  font-size: var(--font-size-medium);
+  line-height: 1.5;
+}
+
+.store.admin-store .store-empty-state .saito-button-primary {
+  min-height: 2.25rem;
+  margin-top: var(--saito-space-sm);
+  padding: var(--saito-space-xs) var(--saito-space-md);
+  font-size: var(--font-size-small);
+}
+
 .store.user-store:has(.storefront-visitor-empty) > .main-column,
 .store:not(.admin-store):has(.catalog-empty) > .main-column {
   display: flex;
@@ -1195,10 +1236,6 @@
 
   .store .hero .toolbar-row {
     flex-wrap: wrap;
-  }
-
-  .store .seller-home .actions .saito-button-primary {
-    flex: 1 1 auto;
   }
 
   .store .storefront-url {

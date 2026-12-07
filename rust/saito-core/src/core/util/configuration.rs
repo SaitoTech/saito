@@ -1,5 +1,6 @@
 use crate::core::defs::{BlockId, SaitoHash, Timestamp};
 use crate::core::defs::{Currency, RECOLLECT_EVERY_TX};
+use crate::core::process::version::Version;
 use log::error;
 use serde::Deserialize;
 use serde::Serialize;
@@ -166,6 +167,42 @@ pub struct Server {
     pub block_fetch_batch_size: u64,
     #[serde(default = "get_default_reconnection_wait_time")]
     pub reconnection_wait_time: Timestamp,
+    #[serde(default, with = "minimum_required_version")]
+    pub minimum_required_version: Version,
+}
+
+mod minimum_required_version {
+    use super::Version;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S>(version: &Version, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(&format!(
+            "{}.{}.{}",
+            version.major, version.minor, version.patch
+        ))
+    }
+
+    pub fn deserialize<'de, D>(deserializer: D) -> Result<Version, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = Option::<String>::deserialize(deserializer)?;
+        let Some(text) = value else {
+            return Ok(Version::default());
+        };
+
+        let text = text.trim();
+        if text.is_empty() {
+            return Ok(Version::default());
+        }
+
+        Version::parse(text).ok_or_else(|| {
+            serde::de::Error::custom(format!("invalid minimum_required_version: {text}"))
+        })
+    }
 }
 
 #[derive(Deserialize, Debug, Clone, Serialize, Default)]

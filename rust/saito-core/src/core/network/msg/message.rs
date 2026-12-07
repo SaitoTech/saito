@@ -11,6 +11,7 @@ use crate::core::network::msg::endpoint::RequestEndpoint;
 use crate::core::network::msg::handshake::{Handshake, RequestHandshake};
 use crate::core::network::msg::services::{RequestServices, Services};
 use crate::core::util::configuration::Endpoint;
+use crate::core::process::version::Version;
 use crate::core::util::serialize::Serialize;
 use log::{error, warn};
 
@@ -37,6 +38,7 @@ pub enum Message {
     RequestGenesisBlockReference(),
     GenesisBlockReference(BlockReference),
     Disconnect(String),
+    CoreVersion(Version),
 }
 
 impl Message {
@@ -66,6 +68,7 @@ impl Message {
             Message::Disconnect(message) => message.as_bytes().to_vec(),
             Message::RequestEndpoint(data) => data.serialize(),
             Message::Endpoint(data) => data.serialize(),
+	    Message::CoreVersion(version) => version.serialize(),
         });
 
         buffer
@@ -203,6 +206,7 @@ impl Message {
                 &buffer,
             )?)),
             25 => Ok(Message::Endpoint(Endpoint::deserialize(&buffer)?)),
+	    26 => Ok(Message::CoreVersion(Version::deserialize(&buffer)?)),
             _ => {
                 error!("message type : {:?} not valid", message_type);
                 Err(Error::from(ErrorKind::InvalidData))
@@ -233,6 +237,7 @@ impl Message {
             Message::RequestBlockReference(_) => 23,
             Message::RequestEndpoint(_) => 24,
             Message::Endpoint(_) => 25,
+	    Message::CoreVersion(_) => 26,
         }
     }
 }

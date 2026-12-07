@@ -1,13 +1,11 @@
-const SaitoOverlay = require('../../../../../lib/saito/ui/saito-overlay/saito-overlay');
 const SettingsTemplate = require('./settings.template');
 const NavigationEditor = require('../navigation-editor');
 const { isAutoSubmitListings, setAutoSubmitListings } = require('../listing-approval');
 
-class SettingsOverlay {
+class SettingsPage {
   constructor(app, mod) {
     this.app = app;
     this.mod = mod;
-    this.overlay = new SaitoOverlay(app, mod);
   }
 
   isProfileLinked() {
@@ -18,12 +16,13 @@ class SettingsOverlay {
     return this.mod.returnProfileStoreUrl?.() === url;
   }
 
-  render() {
-    this.overlay.show(
+  render(container = '.store > .main-column > .manager') {
+    this.app.browser.replaceElementContentBySelector(
       SettingsTemplate({
         profileLinkChecked: this.isProfileLinked(),
         autoSubmitListings: isAutoSubmitListings(this.app)
-      })
+      }),
+      container
     );
     this.attachEvents();
     this.navigation = new NavigationEditor(this.app, this.mod, {
@@ -63,4 +62,4 @@ class SettingsOverlay {
   }
 }
 
-module.exports = SettingsOverlay;
+module.exports = SettingsPage;

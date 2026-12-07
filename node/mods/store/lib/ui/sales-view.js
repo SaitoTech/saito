@@ -17,8 +17,8 @@ class SalesView {
     this.pagination = null;
     this.loadFailed = false;
     this.empty = new EmptyPanel(app, mod, {
-      title: 'No sales yet',
-      body: 'Completed sales will show up here.',
+      title: '',
+      body: "You don't have any completed sales yet.",
       actionLabel: '',
       onAction: null
     });
@@ -36,6 +36,7 @@ class SalesView {
     this.app.browser.replaceElementContentBySelector(
       `
     <div class="storefront-admin">
+      <h2 class="store-admin-page-title">Your Sales</h2>
       <section class="catalog storefront-catalog">
         <div class="storefront-status" data-sales-status ${this.loading ? '' : 'hidden'} role="status" aria-live="polite">
           ${

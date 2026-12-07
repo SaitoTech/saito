@@ -20,6 +20,7 @@ use crate::core::network::msg::services::Services;
 use crate::core::network::network::Network;
 use crate::core::network::sync::{FetchDispatcher, SyncManager};
 use crate::core::process::keep_time::Timer;
+use crate::core::process::version::Version;
 use crate::core::process::process_event::ProcessEvent;
 use crate::core::storage::storage::Storage;
 use crate::core::util::config_manager::ConfigManager;
@@ -131,6 +132,12 @@ impl RoutingThread {
                 info!("HANDSHAKE RESPONSE: received handshake response...");
                 self.process_handshake_message(peer_id, response).await;
             }
+	    Message::CoreVersion(version) => {
+		let mut peers = self.network.peer_lock.write().await;
+    		if let Some(peer) = peers.get_peer_by_id_mut(peer_id) {
+    		    peer.core_version = version;
+    		}
+	    }
             Message::Block(_) => {
                 // ...
             }
@@ -459,6 +466,45 @@ impl RoutingThread {
         true
     }
     async fn process_request_handshake_message(&mut self, peer_id: u64, request: RequestHandshake) {
+
+        //
+        // enforce versioning
+        //
+        let minimum_required_version = {
+            let config = self.config_lock.read().await;
+            config
+                .get_server_configs()
+                .map(|server| server.minimum_required_version.clone())
+                .unwrap_or_default()
+        };
+
+        let peer_version = {
+            let peers = self.network.peer_lock.read().await;
+            let Some(peer) = peers.get_peer_by_id(peer_id) else {
+                warn!(
+                    "process_request_handshake_message: unknown peer_id {}",
+                    peer_id
+                );
+                return;
+            };
+            peer.core_version.clone()
+        };
+
+        if minimum_required_version > Version::default()
+            && peer_version < minimum_required_version
+        {
+            warn!(
+                "Rejecting peer {}: version {:?} is below minimum required version {:?}",
+                peer_id, peer_version, minimum_required_version
+            );
+
+            if let Err(err) = self.network.io_interface.disconnect_from_peer(peer_id).await {
+                warn!("Failed to disconnect peer {}: {:?}", peer_id, err);
+            }
+
+            return;
+        }
+
         let (public_key, private_key) = {
             let wallet = self.wallet_lock.read().await;
             (wallet.public_key, wallet.private_key)
@@ -695,6 +741,18 @@ impl ProcessEvent<RoutingEvent> for RoutingThread {
                             should_request_sync = true;
                         }
                     }
+                }
+
+
+                if initiate_handshake {
+                    let core_version = self.wallet_lock.read().await.core_version.clone();
+
+                    self.network
+                        .send_message_by_peer_id(
+                            peer_id,
+                            Message::CoreVersion(core_version),
+                        )
+                        .await;
                 }
 
                 if let Some(msg) = send_handshake {

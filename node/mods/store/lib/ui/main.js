@@ -8,7 +8,7 @@ const ListingInspectOverlay = require('./overlays/listing-inspect');
 const RentalListingOverlay = require('./overlays/rental-listing');
 const PurchaseOverlay = require('./overlays/purchase');
 const Web3PaymentOverlay = require('./overlays/web3-payment');
-const SettingsOverlay = require('./overlays/settings');
+const SettingsPage = require('./overlays/settings');
 const SearchBox = require('./searchbox');
 const SearchView = require('./search');
 const PurchaseLifecycle = require('./purchase-lifecycle');
@@ -58,7 +58,7 @@ class Main {
     this.listing_detail = null;
     this.listing_inspect = null;
     this.purchase_overlay = null;
-    this.settings_overlay = null;
+    this.settings_page = null;
 
     // Compatibility aliases for existing callers (store.respondTo, teaser, detail buy).
     this.product_overlay = null;
@@ -157,7 +157,7 @@ class Main {
     this.rental_listing = new RentalListingOverlay(this.app, this.mod);
     this.purchase_overlay = new PurchaseOverlay(this.app, this.mod);
     this.web3_payment = new Web3PaymentOverlay(this.app, this.mod);
-    this.settings_overlay = new SettingsOverlay(this.app, this.mod);
+    this.settings_page = new SettingsPage(this.app, this.mod);
 
     this.prepare_store.onContinue = (defaults) => {
       this.nft_picker.render(defaults || {});
@@ -213,6 +213,8 @@ class Main {
   }
 
   onNavigate(view = '', opts = {}) {
+    this.closeSettings();
+
     if (view === 'my-store' || view === 'store-admin') {
       this.openStorefront(this.mod.publicKey, { admin: true });
       return;
@@ -589,7 +591,27 @@ class Main {
   }
 
   openSettings() {
-    this.settings_overlay?.render();
+    this.menu.setDashboardView('settings');
+    const manager = document.querySelector(`${this.container} .store > .main-column > .manager`);
+    if (!manager) {
+      return;
+    }
+    let host = manager.parentElement.querySelector(':scope > .store-settings-host');
+    if (!host) {
+      host = document.createElement('div');
+      host.className = 'store-settings-host';
+      manager.insertAdjacentElement('beforebegin', host);
+    }
+    manager.hidden = true;
+    this.settings_page?.render(`${this.container} .store > .main-column > .store-settings-host`);
+  }
+
+  closeSettings() {
+    const manager = document.querySelector(`${this.container} .store > .main-column > .manager`);
+    if (manager) {
+      manager.hidden = false;
+    }
+    document.querySelector(`${this.container} .store > .main-column > .store-settings-host`)?.remove();
   }
 }
 

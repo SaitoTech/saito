@@ -54,6 +54,7 @@ impl Default for NodeConfigurations {
                 thread_sleep_time_in_ms: 10,
                 block_fetch_batch_size: 10,
                 reconnection_wait_time: 10,
+		minimum_required_version: saito_core::core::process::version::Version::default(),
             },
             peers: vec![],
             lite: false,

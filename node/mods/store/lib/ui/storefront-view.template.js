@@ -40,7 +40,7 @@ function dashboard({ shareUrl = '', showSuccess = false } = {}) {
   return `
     ${success}
     <section class="seller-home">
-      <h2 class="title">Welcome to your Store</h2>
+      <h2 class="store-admin-page-title">Welcome to your Store</h2>
       <p class="body">This is the address of your Store on the Saito Network. Select an option below or use the menu to the left to manage listings and sales.</p>
       ${urlRow}
       <div class="actions">
@@ -103,6 +103,7 @@ module.exports = ({
   if (isDashboard && adminSection === 'active') {
     return `
     <div class="storefront-admin">
+      <h2 class="store-admin-page-title">Your Listings</h2>
       ${adminListingsCatalog({ loading })}
     </div>
   `;

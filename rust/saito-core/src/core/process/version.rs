@@ -46,6 +46,20 @@ impl Version {
         }
     }
 
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut parts = text.trim().split('.');
+
+        let major = parts.next()?.parse::<u8>().ok()?;
+        let minor = parts.next()?.parse::<u8>().ok()?;
+        let patch = parts.next()?.parse::<u16>().ok()?;
+
+        if parts.next().is_some() {
+            return None;
+        }
+
+        Some(Version::new(major, minor, patch))
+    }
+
     /// Same minor version nodes should be able to work without any issues
     ///
     /// # Arguments
