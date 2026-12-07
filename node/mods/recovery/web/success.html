@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Recovery complete</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page: #f4f1ea;
+        --ink: #1c1915;
+        --muted: #5c564c;
+        --accent: #8c3a2f;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page: #161411;
+          --ink: #f3efe6;
+          --muted: #b7ad9e;
+          --accent: #e07a5f;
+        }
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--page);
+        color: var(--ink);
+        font: 16px/1.45 Georgia, "Iowan Old Style", Palatino, serif;
+      }
+      main {
+        box-sizing: border-box;
+        max-width: 38rem;
+        margin: 0 auto;
+        padding: 2.5rem 1.25rem 4rem;
+      }
+      h1 {
+        font-size: 2rem;
+        font-weight: 600;
+        margin: 0 0 0.75rem;
+      }
+      a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Recovery complete</h1>
+      <p id="success-message">Your wallet has been successfully restored.</p>
+      <p><a href="/">Return to Saito</a></p>
+    </main>
+    <script>
+      if (new URLSearchParams(window.location.search).get('kind') === 'mixin') {
+        document.getElementById('success-message').textContent =
+          'Your Mixin credentials have been restored.';
+      }
+    </script>
+  </body>
+</html>

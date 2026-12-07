@@ -1647,7 +1647,9 @@ class Mixin extends ModTemplate {
       }
 
       try {
-        const keys = this.accounts.decryptCredentials(response.res, privateKey);
+        const keys = this.app.BROWSER
+          ? await this.accounts.restoreBrowserCredentials(response.res, privateKey)
+          : this.accounts.decryptCredentials(response.res, privateKey);
         if (response.restored) {
           console.log('Successfully Restored Mixin Account!');
         } else {

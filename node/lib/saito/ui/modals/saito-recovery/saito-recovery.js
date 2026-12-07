@@ -3,9 +3,6 @@ const PhraseTemplate = require('./phraseentry.template');
 const PasswordTemplate = require('./passwordentry.template');
 const SaitoOverlay = require('./../../saito-overlay/saito-overlay');
 
-// Set this to the Saito Wiki page for manual restoration when that page exists.
-const RECOVERY_MANUAL_WIKI_URL = '';
-
 class SaitoRecover {
   constructor(app, mod) {
     this.app = app;
@@ -72,31 +69,21 @@ class SaitoRecover {
   }
 
   legacyBackupMessage() {
-    let message =
-      'Deprecated encryption format\n\n' +
-      'This backup uses an older encryption format that is no longer supported for automatic restoration. ' +
-      'You can download the original encrypted backup and follow the manual restoration instructions in the Saito Wiki.';
-    if (RECOVERY_MANUAL_WIKI_URL) {
-      message += '\n\n' + RECOVERY_MANUAL_WIKI_URL;
-    }
-    message += '\n\nChoose OK to download the original encrypted backup.';
-    return message;
+    return (
+      'Legacy encryption format detected\n\n' +
+      'This backup uses an older encryption format that cannot be restored directly by this version of Saito. ' +
+      'To restore access, you need to use the Legacy Recovery application.\n\n' +
+      'Choose OK to continue.'
+    );
   }
 
-  async offerLegacyDownload(ciphertext, filename) {
+  async offerLegacyDownload(ciphertext) {
     let confirmed = await sconfirm(this.legacyBackupMessage());
     if (!confirmed) {
       return;
     }
-    let blob = new Blob([ciphertext], { type: 'application/octet-stream' });
-    let url = URL.createObjectURL(blob);
-    let link = document.createElement('a');
-    link.href = url;
-    link.download = filename || 'saito-wallet-backup.aes';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    sessionStorage.setItem('saito.legacyCiphertext', ciphertext);
+    window.location.assign('/recovery/recover.html');
   }
 
   loadFile() {

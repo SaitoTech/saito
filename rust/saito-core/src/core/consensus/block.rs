@@ -28,7 +28,7 @@ use crate::iterate;
 
 pub const BLOCK_HEADER_SIZE: usize = 389;
 pub const MAX_CONFIRMATIONS: BlockId = 6;
-pub const CONSENSUS_TRANSITION_V1V2_BLOCK_ID: BlockId = 5;
+pub const CONSENSUS_TRANSITION_V1V2_BLOCK_ID: BlockId = 99999999;
 //
 // ConsensusValues is an object that is generated that contains all of the
 // variables that a block SHOULD contain given its position in the chain

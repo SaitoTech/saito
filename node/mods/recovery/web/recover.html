@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Legacy Recovery</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page: #f4f1ea;
+        --ink: #1c1915;
+        --muted: #5c564c;
+        --card: #fffdf8;
+        --line: #d9d1c3;
+        --accent: #8c3a2f;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page: #161411;
+          --ink: #f3efe6;
+          --muted: #b7ad9e;
+          --card: #221e1a;
+          --line: #3c352c;
+          --accent: #e07a5f;
+        }
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--page);
+        color: var(--ink);
+        font: 16px/1.45 Georgia, "Iowan Old Style", Palatino, serif;
+      }
+      main {
+        box-sizing: border-box;
+        max-width: 38rem;
+        margin: 0 auto;
+        padding: 2.5rem 1.25rem 4rem;
+      }
+      h1 {
+        font-size: 2rem;
+        font-weight: 600;
+        margin: 0 0 0.5rem;
+      }
+      p {
+        margin: 0 0 1rem;
+        color: var(--muted);
+      }
+      form {
+        display: grid;
+        gap: 0.9rem;
+        margin-top: 1.25rem;
+        padding: 1.25rem;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      #drop-zone {
+        padding: 1.25rem;
+        border: 1px dashed var(--line);
+        border-radius: 10px;
+        text-align: center;
+      }
+      #drop-zone.dragover {
+        border-color: var(--accent);
+      }
+      label {
+        display: grid;
+        gap: 0.35rem;
+        font-size: 0.95rem;
+      }
+      input[type="email"],
+      input[type="password"],
+      input[type="text"],
+      input[type="file"] {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 0.65rem 0.75rem;
+      }
+      button {
+        font: inherit;
+        color: #fffdf8;
+        background: var(--accent);
+        border: 0;
+        border-radius: 8px;
+        padding: 0.75rem 1rem;
+        cursor: pointer;
+      }
+      #status {
+        min-height: 1.4em;
+        color: var(--ink);
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="legacy-recovery">
+      <h1>Legacy Recovery</h1>
+      <p>
+        This page restores a deprecated Saito wallet backup or Mixin backup. The original encrypted
+        file stays in this browser until it is decrypted.
+      </p>
+      <form id="legacy-recovery-form">
+        <div id="drop-zone">
+          Drop a backup file here, or choose one.
+          <input id="backup-file" type="file" accept=".aes,.json,.txt,text/plain,application/json" />
+        </div>
+        <p id="backup-name" hidden></p>
+        <label id="email-field" hidden>
+          Email
+          <input id="recovery-email" type="email" autocomplete="username" />
+        </label>
+        <label id="password-field" hidden>
+          Password
+          <input id="recovery-password" type="password" autocomplete="current-password" />
+        </label>
+        <label id="key-field" hidden>
+          Saito private key
+          <input id="recovery-key" type="password" autocomplete="off" spellcheck="false" />
+        </label>
+        <button id="restore-button" type="submit" hidden>Restore</button>
+        <p id="status" role="status"></p>
+      </form>
+    </main>
+    <script src="/saito/saito.js"></script>
+    <script src="/recovery/js/legacy-aes.js"></script>
+    <script src="/recovery/js/blake3.js"></script>
+    <script src="/recovery/js/secp256k1.js"></script>
+    <script src="/recovery/js/recover.js"></script>
+  </body>
+</html>
