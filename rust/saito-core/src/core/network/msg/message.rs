@@ -10,8 +10,8 @@ use crate::core::network::msg::blockchain::{Blockchain, RequestBlockchain};
 use crate::core::network::msg::endpoint::RequestEndpoint;
 use crate::core::network::msg::handshake::{Handshake, RequestHandshake};
 use crate::core::network::msg::services::{RequestServices, Services};
-use crate::core::util::configuration::Endpoint;
 use crate::core::process::version::Version;
+use crate::core::util::configuration::Endpoint;
 use crate::core::util::serialize::Serialize;
 use log::{error, warn};
 
@@ -68,7 +68,7 @@ impl Message {
             Message::Disconnect(message) => message.as_bytes().to_vec(),
             Message::RequestEndpoint(data) => data.serialize(),
             Message::Endpoint(data) => data.serialize(),
-	    Message::CoreVersion(version) => version.serialize(),
+            Message::CoreVersion(version) => version.serialize(),
         });
 
         buffer
@@ -206,7 +206,7 @@ impl Message {
                 &buffer,
             )?)),
             25 => Ok(Message::Endpoint(Endpoint::deserialize(&buffer)?)),
-	    26 => Ok(Message::CoreVersion(Version::deserialize(&buffer)?)),
+            26 => Ok(Message::CoreVersion(Version::deserialize(&buffer)?)),
             _ => {
                 error!("message type : {:?} not valid", message_type);
                 Err(Error::from(ErrorKind::InvalidData))
@@ -237,7 +237,45 @@ impl Message {
             Message::RequestBlockReference(_) => 23,
             Message::RequestEndpoint(_) => 24,
             Message::Endpoint(_) => 25,
-	    Message::CoreVersion(_) => 26,
+            Message::CoreVersion(_) => 26,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Message;
+    use crate::core::network::msg::handshake::{Handshake, RequestHandshake};
+    use crate::core::process::version::Version;
+    use crate::core::util::serialize::Serialize;
+
+    #[test]
+    fn core_version_message_round_trips_with_four_byte_payload() {
+        let version = Version::new(0, 3, 5);
+        let message = Message::CoreVersion(version);
+        let bytes = message.serialize();
+
+        assert_eq!(bytes[0], 26);
+        assert_eq!(message.get_type_value(), 26);
+        assert_eq!(&bytes[1..], version.serialize().as_slice());
+        assert_eq!(bytes.len(), 5);
+
+        match Message::deserialize(bytes).unwrap() {
+            Message::CoreVersion(decoded) => assert_eq!(decoded, version),
+            other => panic!("expected CoreVersion, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn handshake_messages_keep_their_wire_lengths() {
+        let request = Message::RequestHandshake(RequestHandshake { nonce: [7; 32] });
+        assert_eq!(request.serialize().len(), 33);
+
+        let response = Message::Handshake(Handshake {
+            public_key: [2; 33],
+            signature: [3; 64],
+            counter_nonce: [4; 32],
+        });
+        assert_eq!(response.serialize().len(), 130);
     }
 }

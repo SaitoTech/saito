@@ -338,4 +338,50 @@ mod tests {
         assert_eq!(endpoint.port, deserialized.port);
         assert_eq!(endpoint.protocol, deserialized.protocol);
     }
+
+    fn server_json(minimum: Option<&str>) -> String {
+        let minimum_field = match minimum {
+            Some(version) => format!(",\"minimum_required_version\":\"{version}\""),
+            None => String::new(),
+        };
+        format!(
+            "{{\"endpoint\":{{\"host\":\"127.0.0.1\",\"port\":12101,\"protocol\":\"http\"}}{minimum_field}}}"
+        )
+    }
+
+    #[test]
+    fn server_without_minimum_version_defaults_to_disabled() {
+        let server: Server = serde_json::from_str(&server_json(None)).unwrap();
+        assert_eq!(server.minimum_required_version, Version::default());
+        assert!(!(server.minimum_required_version > Version::default()));
+    }
+
+    #[test]
+    fn server_deserializes_minimum_version_string() {
+        let server: Server = serde_json::from_str(&server_json(Some("0.3.5"))).unwrap();
+        assert_eq!(server.minimum_required_version, Version::new(0, 3, 5));
+    }
+
+    #[test]
+    fn zero_minimum_version_leaves_enforcement_disabled() {
+        let server: Server = serde_json::from_str(&server_json(Some("0.0.0"))).unwrap();
+        assert_eq!(server.minimum_required_version, Version::default());
+        assert!(!(server.minimum_required_version > Version::default()));
+    }
+
+    #[test]
+    fn invalid_minimum_version_fails_deserialization() {
+        let result = serde_json::from_str::<Server>(&server_json(Some("nope")));
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn minimum_version_serializes_as_dotted_string_and_round_trips() {
+        let server: Server = serde_json::from_str(&server_json(Some("0.3.5"))).unwrap();
+        let value = serde_json::to_value(&server).unwrap();
+        assert_eq!(value["minimum_required_version"], "0.3.5");
+
+        let restored: Server = serde_json::from_value(value).unwrap();
+        assert_eq!(restored.minimum_required_version, Version::new(0, 3, 5));
+    }
 }

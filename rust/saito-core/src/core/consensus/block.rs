@@ -1241,7 +1241,6 @@ impl Block {
     // find winning router in block path
     //
     pub fn find_winning_router(&self, random_number: SaitoHash) -> SaitoPublicKey {
-
         let winner_pubkey: SaitoPublicKey;
 
         // find winning nolan
@@ -1249,12 +1248,10 @@ impl Block {
         // fee calculation should be the same used in block when
         // generating the fee transaction.
         //let y = self.total_fees;
-	//
-	// Dec 4th fix, eliminates payouts to 0000 if mining ticket picks > cumulative claims
-	//
-	let y = self.total_fees_cumulative;
-
-
+        //
+        // Dec 4th fix, eliminates payouts to 0000 if mining ticket picks > cumulative claims
+        //
+        let y = self.total_fees_cumulative;
 
         // if there are no fees, payout to burn address
         if y == 0 {
@@ -1370,7 +1367,7 @@ impl Block {
         let mut golden_ticket_index = 0;
         let mut fee_transaction_index = 0;
 
-	//
+        //
         // we have to do a single sweep through all of the transactions in
         // non-parallel to do things like generate the cumulative order of the
         // transactions in the block for things like work and fee calculations
@@ -1381,12 +1378,11 @@ impl Block {
         // commitment for all of our rebroadcasts.
         //
         for i in 0..self.transactions.len() {
-
             let transaction = &mut self.transactions[i];
             cumulative_fees = transaction.generate_cumulative_fees(cumulative_fees);
             total_work += transaction.total_work_for_me;
 
-	    //
+            //
             // update slips_spent_this_block so that we have a record of
             // how many times input slips are spent in this block. we will
             // use this later to ensure there are no duplicates.
@@ -1396,7 +1392,7 @@ impl Block {
             // someone else -- i.e. we will think the slip is spent in the
             // block when generating the FEE TX to check against the in-block
             // fee tx.
-	    //
+            //
             if !self.created_hashmap_of_slips_spent_this_block
                 && transaction.transaction_type != TransactionType::Fee
             {
@@ -1421,9 +1417,9 @@ impl Block {
                 self.created_hashmap_of_slips_spent_this_block = true;
             }
 
-	    //
+            //
             // also check the transactions for golden ticket and fees
-	    //
+            //
             match transaction.transaction_type {
                 TransactionType::Issuance => {
                     has_issuance_transaction = true;
@@ -1580,7 +1576,6 @@ impl Block {
             }
         }
 
-
         //
         // burn fee and difficulty
         //
@@ -1636,9 +1631,6 @@ impl Block {
         // subset of ATR transactions which rebroadcast, etc.
         cv.total_fees_cumulative = cv.total_fees_new;
 
-
-
-
         //
         // automatic transaction rebroadcasts / atr
         //
@@ -1648,10 +1640,9 @@ impl Block {
         // more than a genesis-period old is unspendable.
         //
         if self.id > (configs.get_consensus_config().unwrap().genesis_period + 1) {
-
-	    //
-	    // identify viable transactions
-	    //
+            //
+            // identify viable transactions
+            //
             if let Some(pruned_block_hash) = blockchain
                 .blockring
                 .get_longest_chain_block_hash_at_block_id(
@@ -1666,7 +1657,6 @@ impl Block {
                             )
                             .await
                         {
-
                             atr_block.generate().unwrap();
                             if atr_block.block_type != BlockType::Full {
                                 error!(
@@ -1799,9 +1789,9 @@ impl Block {
                                     i += 1;
                                 }
 
-				//
-				// find tuples with SAITO for rebroadcast
-				//
+                                //
+                                // find tuples with SAITO for rebroadcast
+                                //
                                 let candidate_nft_tuple_count = nft_tuples.len();
                                 let nft_tuples_with_saito_deposits: Vec<_> = nft_tuples
                                     .iter()
@@ -1818,9 +1808,9 @@ impl Block {
                                         )
                                 });
 
-				//
-				// merge them in preparation for assessing fees
-				//
+                                //
+                                // merge them in preparation for assessing fees
+                                //
                                 let mut used = vec![false; nft_tuples.len()];
                                 let mut merged_nft_tuples = Vec::new();
                                 for i in 0..nft_tuples.len() {
@@ -1844,29 +1834,26 @@ impl Block {
                                     merged_nft_tuples.push(merged);
                                 }
 
-
-				//
-				// create ATR transaction
-				//
-				// - original inputs
-				// - merged outputs (assessed fees)
-				//
+                                //
+                                // create ATR transaction
+                                //
+                                // - original inputs
+                                // - merged outputs (assessed fees)
+                                //
                                 if !merged_nft_tuples.is_empty() {
-
                                     let mut from_nft_tuples: Vec<(Slip, Slip, Slip)> = Vec::new();
                                     let mut to_nft_tuples: Vec<(Slip, Slip, Slip)> = Vec::new();
                                     let tx_size = transaction.get_serialized_size() as u64;
                                     let atr_fee = tx_size * previous_block_avg_fee_per_byte;
-				    let mut payout_fee_contribution: Currency = 0;
+                                    let mut payout_fee_contribution: Currency = 0;
 
-
-				    //
-				    // adjust fees and track payouts
-				    //
+                                    //
+                                    // adjust fees and track payouts
+                                    //
                                     for (slip1, slip2, slip3) in &merged_nft_tuples {
-
                                         let deposit = slip2.amount;
-                                        let atr_payout_for_tuple = deposit.saturating_mul(expected_atr_multiplier);
+                                        let atr_payout_for_tuple =
+                                            deposit.saturating_mul(expected_atr_multiplier);
                                         cv.total_rebroadcast_nolan += deposit;
 
                                         if atr_payout_for_tuple > atr_fee {
@@ -1896,17 +1883,16 @@ impl Block {
                                             cv.total_rebroadcast_slips += 1;
                                             cv.total_payout_atr += atr_payout_for_tuple - deposit;
                                             cv.total_fees_atr += atr_fee;
-					    payout_fee_contribution += atr_fee;
-
+                                            payout_fee_contribution += atr_fee;
                                         } else {
                                             cv.total_fees_atr += deposit;
                                             cv.total_fees_paid_by_nonrebroadcast_atr_transactions += deposit;
                                         }
                                     }
 
-				    //
-				    // if any tuples survived fee-assessment
-				    //
+                                    //
+                                    // if any tuples survived fee-assessment
+                                    //
                                     if !to_nft_tuples.is_empty() {
                                         let mut rebroadcast_tx =
                                             Transaction::create_rebroadcast_bound_transaction(
@@ -1915,7 +1901,8 @@ impl Block {
                                                 to_nft_tuples,
                                             );
 
-					rebroadcast_tx.payout_fee_contribution = payout_fee_contribution;
+                                        rebroadcast_tx.payout_fee_contribution =
+                                            payout_fee_contribution;
                                         let mut vbytes = Vec::new();
                                         vbytes.extend(&cv.rebroadcast_hash);
                                         vbytes.extend(&rebroadcast_tx.serialize_for_signature());
@@ -1928,17 +1915,17 @@ impl Block {
                                 // now handle regular UTXO
                                 //
                                 if !regular_slips.is_empty() {
-
                                     let tx_size = transaction.get_serialized_size() as u64;
                                     let atr_fee = tx_size * previous_block_avg_fee_per_byte;
 
                                     for output in regular_slips {
-
-					//
-					// calculate fees
-					//
-                                        let atr_payout_for_slip = output.amount * expected_atr_multiplier;
-                                        let surplus_payout_to_subtract_from_treasury = atr_payout_for_slip - output.amount;
+                                        //
+                                        // calculate fees
+                                        //
+                                        let atr_payout_for_slip =
+                                            output.amount * expected_atr_multiplier;
+                                        let surplus_payout_to_subtract_from_treasury =
+                                            atr_payout_for_slip - output.amount;
                                         let atr_fee_for_slip = atr_fee;
 
                                         //
@@ -1958,7 +1945,8 @@ impl Block {
                                             //
                                             // track payouts and fees
                                             //
-                                            cv.total_payout_atr += surplus_payout_to_subtract_from_treasury;
+                                            cv.total_payout_atr +=
+                                                surplus_payout_to_subtract_from_treasury;
                                             cv.total_fees_atr += atr_fee_for_slip;
 
                                             //
@@ -1968,20 +1956,21 @@ impl Block {
                                                 Transaction::create_rebroadcast_transaction(
                                                     transaction,
                                                     slip,
-						    output.clone(),
+                                                    output.clone(),
                                                 );
-					    rebroadcast_tx.payout_fee_contribution = atr_fee_for_slip;
+                                            rebroadcast_tx.payout_fee_contribution =
+                                                atr_fee_for_slip;
 
                                             //
                                             // update rebroadcast_hash (all ATRs)
                                             //
                                             let mut vbytes: Vec<u8> = vec![];
                                             vbytes.extend(&cv.rebroadcast_hash);
-                                            vbytes.extend(&rebroadcast_tx.serialize_for_signature());
+                                            vbytes
+                                                .extend(&rebroadcast_tx.serialize_for_signature());
                                             cv.rebroadcast_hash = hash(&vbytes);
                                             cv.rebroadcasts.push(rebroadcast_tx);
                                         } else {
-
                                             //
                                             // this UTXO will be worth less than zero if the atr_payout is
                                             // added and then the atr_fee is deducted. so we do not rebroadcast
@@ -2009,23 +1998,21 @@ impl Block {
                             //
                             // if ATR payouts are too large, adjust payout downwards
                             //
-                            // this chunk of code is needed because we can't be sure how many unspent UTXO are 
-			    // in any loop, and thus a sudden spike can result in a calculated payout that will
-			    // drain the entire treasury. this is not likely to be an issue in equilibrium, but
-			    // it can make manipulating fees a target of attack early on.
-			    //
+                            // this chunk of code is needed because we can't be sure how many unspent UTXO are
+                            // in any loop, and thus a sudden spike can result in a calculated payout that will
+                            // drain the entire treasury. this is not likely to be an issue in equilibrium, but
+                            // it can make manipulating fees a target of attack early on.
+                            //
                             // we handle this by limiting the amount of the treasury that we will issue each
                             // block to no more than 5% of the amount in the treasury. this prevents attackers
                             // from flushing the treasury out to their own wallet by massively increasing the
                             // amount of SAITO being rebroadcast in a single block.
                             //
-			    if cv.total_payout_atr > previous_block_treasury / 20 {
+                            if cv.total_payout_atr > previous_block_treasury / 20 {
+                                cv.total_payout_atr = 0;
+                                cv.total_fees_atr = 0;
 
-			        cv.total_payout_atr = 0;
-			        cv.total_fees_atr = 0;
-
-    				for rebroadcast_tx in &mut cv.rebroadcasts {
-
+                                for rebroadcast_tx in &mut cv.rebroadcasts {
                                     let is_bound_atr = !rebroadcast_tx.from.is_empty()
                                         && !rebroadcast_tx.to.is_empty()
                                         && rebroadcast_tx.from.len() % 3 == 0
@@ -2042,32 +2029,33 @@ impl Block {
                                                 && tuple[2].slip_type == SlipType::Bound
                                         });
 
+                                    rebroadcast_tx.payout_fee_contribution = 0;
 
-				    rebroadcast_tx.payout_fee_contribution = 0;
+                                    if is_bound_atr {
+                                        for output_index in (0..rebroadcast_tx.to.len()).step_by(3)
+                                        {
+                                            let output_slip2 = &rebroadcast_tx.to[output_index + 1];
+                                            let output_slip3 = &rebroadcast_tx.to[output_index + 2];
 
-    				    if is_bound_atr {
-            				for output_index in (0..rebroadcast_tx.to.len()).step_by(3) {
-            				    let output_slip2 = &rebroadcast_tx.to[output_index + 1];
-            				    let output_slip3 = &rebroadcast_tx.to[output_index + 2];
+                                            let original_amount: Currency = rebroadcast_tx
+                                                .from
+                                                .chunks_exact(3)
+                                                .filter(|input| {
+                                                    input[1].public_key == output_slip2.public_key
+                                                        && input[2].public_key
+                                                            == output_slip3.public_key
+                                                })
+                                                .map(|input| input[1].amount)
+                                                .sum();
 
-            				    let original_amount: Currency = rebroadcast_tx
-                				.from
-                    				.chunks_exact(3)
-                    				.filter(|input| {
-                    				    input[1].public_key == output_slip2.public_key
-                    				    && input[2].public_key == output_slip3.public_key
-                    				})
-                    				.map(|input| input[1].amount)
-                    				.sum();
-
-                			    rebroadcast_tx.to[output_index + 1].amount = original_amount;
-            				}
-        			    } else {
-            				rebroadcast_tx.to[0].amount = rebroadcast_tx.from[0].amount;
-        			    }
-    				}
-			    }
-
+                                            rebroadcast_tx.to[output_index + 1].amount =
+                                                original_amount;
+                                        }
+                                    } else {
+                                        rebroadcast_tx.to[0].amount = rebroadcast_tx.from[0].amount;
+                                    }
+                                }
+                            }
                         } else {
                             error!(
                                 "couldn't load block for ATR from disk. block hash : {:?}",
@@ -2739,7 +2727,7 @@ impl Block {
                         total_work_for_me: 0,
                         cumulative_fees: 0,
                         routed_from_peer_id: tx.routed_from_peer_id,
-			payout_fee_contribution: 0,
+                        payout_fee_contribution: 0,
                     }
                 }
             })
@@ -4413,7 +4401,6 @@ mod tests {
         assert!(Block::deserialize_from_net(&vec![0u8; BLOCK_HEADER_SIZE - 1]).is_err());
     }
 }
-
 
 impl Block {
     pub async fn generate_consensus_values_v1(

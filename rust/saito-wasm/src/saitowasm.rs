@@ -43,7 +43,11 @@ use saito_core::core::routing_thread::{RoutingEvent, RoutingThread};
 use saito_core::core::storage::storage::Storage;
 use saito_core::core::util::configuration::Configuration;
 use saito_core::core::util::crypto::{
-    generate_keypair_from_private_key, generate_shared_secret as generate_shared_secret_core, sign,
+    decrypt as decrypt_core,
+    encrypt as encrypt_core,
+    generate_keypair_from_private_key, 
+    generate_shared_secret as generate_shared_secret_core, 
+    sign,
     sign_hash as sign_hash_core,
 };
 use saito_core::core::verification_thread::{VerificationThread, VerifyRequest};
@@ -1372,6 +1376,39 @@ pub async fn produce_block_without_gt(extra_txs: Option<Vec<Uint8Array>>) -> boo
     warn!("couldn't produce block");
     false
 }
+
+#[wasm_bindgen]
+pub fn encrypt(
+    key: Uint8Array,
+    plaintext: Uint8Array,
+) -> Result<Uint8Array, JsValue> {
+    let key: [u8; 32] = key
+        .to_vec()
+        .try_into()
+        .map_err(|_| JsValue::from("Encryption key must be exactly 32 bytes"))?;
+
+    let encrypted = encrypt_core(&key, &plaintext.to_vec())
+        .map_err(|err| JsValue::from(err.to_string()))?;
+
+    Ok(Uint8Array::from(encrypted.as_slice()))
+}
+
+#[wasm_bindgen]
+pub fn decrypt(
+    key: Uint8Array,
+    ciphertext: Uint8Array,
+) -> Result<Uint8Array, JsValue> {
+    let key: [u8; 32] = key
+        .to_vec()
+        .try_into()
+        .map_err(|_| JsValue::from("Decryption key must be exactly 32 bytes"))?;
+
+    let plaintext = decrypt_core(&key, &ciphertext.to_vec())
+        .map_err(|err| JsValue::from(err.to_string()))?;
+
+    Ok(Uint8Array::from(plaintext.as_slice()))
+}
+
 
 pub fn generate_keys_wasm() -> (SaitoPublicKey, SaitoPrivateKey) {
     let (mut secret_key, mut public_key) =

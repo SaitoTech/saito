@@ -9,7 +9,23 @@ use rayon::prelude::*;
 use secp256k1::{ecdsa, Secp256k1};
 pub use secp256k1::{Message, PublicKey, SecretKey, SECP256K1};
 
-// type Aes128Cbc = Cbc<Aes128, Pkcs7>;
+// AES
+use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::{Aes256Gcm, Nonce};
+use rand::rngs::OsRng;
+use rand::RngCore;
+
+//
+// Crypto
+//
+// This file contains implementations of the standard cryptographic
+// algorithms behind Saito Consensus. They are provided in this single
+// file in order to simplify upgrading algorithms in the future and
+// to provide clarity on which encryption algorithms are used.
+//
+// public / private - secp256k1 (elliptical curve)
+// symmetric - AES-256-GCM
+//
 
 pub const PARALLEL_HASH_BYTE_THRESHOLD: usize = 128_000;
 
@@ -18,32 +34,6 @@ lazy_static! {
     pub static ref SECP256K1_VERIFY: Secp256k1<secp256k1::VerifyOnly> =
         Secp256k1::verification_only();
 }
-
-// pub fn encrypt_with_password(msg: &[u8], password: &[u8]) -> Vec<u8> {
-//     let hash = hash(password);
-//     let mut key: [u8; 16] = [0; 16];
-//     let mut iv: [u8; 16] = [0; 16];
-//     key.clone_from_slice(&hash[0..16]);
-//     iv.clone_from_slice(&hash[16..32]);
-//
-//     let cipher = Aes128Cbc::new_from_slices(&key, &iv).unwrap();
-//     let encrypt_msg = cipher.encrypt_vec(msg);
-//
-//     return encrypt_msg;
-// }
-
-// pub fn decrypt_with_password(msg: &[u8], password: &str) -> Vec<u8> {
-//     let hash = hash(password.as_bytes());
-//     let mut key: [u8; 16] = [0; 16];
-//     let mut iv: [u8; 16] = [0; 16];
-//     key.clone_from_slice(&hash[0..16]);
-//     iv.clone_from_slice(&hash[16..32]);
-//
-//     let cipher = Aes128Cbc::new_from_slices(&key, &iv).unwrap();
-//     let decrypt_msg = cipher.decrypt_vec(msg).unwrap();
-//
-//     return decrypt_msg;
-// }
 
 pub fn generate_keys() -> (SaitoPublicKey, SaitoPrivateKey) {
     let (mut secret_key, mut public_key) =
@@ -177,8 +167,12 @@ pub fn is_public_key(key: &SaitoPublicKey) -> bool {
 }
 
 ///
-/// ECDH shared secret from a Saito private key and a peer's compressed public key.
-/// Returns the 32-byte X coordinate of the shared point (compatible with existing AES secret usage).
+/// ECDH
+///
+/// Generate a shared secret for handling encryption given a private key
+/// (typically the user's) and the public key of another user on the network.
+/// The remote user will be able to generate a shared secret in return using
+/// their own privatekey and your publickey.
 ///
 pub fn generate_shared_secret(
     private_key: &SaitoPrivateKey,
@@ -190,6 +184,85 @@ pub fn generate_shared_secret(
     let mut secret = [0u8; 32];
     secret.copy_from_slice(&xy[..32]);
     Ok(secret)
+}
+
+///
+/// AES - Symmetrical Encryption
+///
+/// Saito uses AES-256-GCM as its default symmetrical encryption algorith
+/// these functions should be used whenever symmetrical encryption is needed
+/// i.e. the same password is used for both encryption and decryption.
+///
+const NONCE_LEN: usize = 12;
+const TAG_LEN: usize = 16;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CryptoError {
+    RandomnessUnavailable,
+    EncryptionFailed,
+    InvalidCiphertext,
+    AuthenticationFailed,
+}
+
+impl std::fmt::Display for CryptoError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let message = match self {
+            CryptoError::RandomnessUnavailable => "randomness source is unavailable",
+            CryptoError::EncryptionFailed => "encryption failed",
+            CryptoError::InvalidCiphertext => "ciphertext is malformed",
+            CryptoError::AuthenticationFailed => "authentication failed",
+        };
+
+        f.write_str(message)
+    }
+}
+
+impl std::error::Error for CryptoError {}
+
+///
+/// Encrypts plaintext using AES-256-GCM.
+/// Returns nonce || ciphertext || authentication tag.
+///
+pub fn encrypt(key: &[u8; 32], plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
+    let mut nonce_bytes = [0u8; NONCE_LEN];
+
+    let mut rng = OsRng;
+    rng.try_fill_bytes(&mut nonce_bytes)
+        .map_err(|_| CryptoError::RandomnessUnavailable)?;
+
+    let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| CryptoError::EncryptionFailed)?;
+
+    let nonce = Nonce::from_slice(&nonce_bytes);
+
+    let encrypted = cipher
+        .encrypt(nonce, plaintext)
+        .map_err(|_| CryptoError::EncryptionFailed)?;
+
+    let mut output = Vec::with_capacity(NONCE_LEN + encrypted.len());
+
+    output.extend_from_slice(&nonce_bytes);
+    output.extend_from_slice(&encrypted);
+
+    Ok(output)
+}
+
+///
+/// Decrypts an AES-256-GCM ciphertext produced by encrypt().
+///
+pub fn decrypt(key: &[u8; 32], ciphertext: &[u8]) -> Result<Vec<u8>, CryptoError> {
+    if ciphertext.len() < NONCE_LEN + TAG_LEN {
+        return Err(CryptoError::InvalidCiphertext);
+    }
+
+    let (nonce_bytes, encrypted) = ciphertext.split_at(NONCE_LEN);
+
+    let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| CryptoError::EncryptionFailed)?;
+
+    let nonce = Nonce::from_slice(nonce_bytes);
+
+    cipher
+        .decrypt(nonce, encrypted)
+        .map_err(|_| CryptoError::AuthenticationFailed)
 }
 
 #[cfg(test)]
@@ -299,5 +372,130 @@ mod tests {
 
         let different_secret = generate_shared_secret(&alice_private, &carol_public).unwrap();
         assert_ne!(alice_secret, different_secret);
+    }
+
+    #[test]
+    fn encrypt_decrypt_round_trip() {
+        let key = [1u8; 32];
+        let plaintext = b"this is our unencrypted text";
+
+        let ciphertext = encrypt(&key, plaintext).unwrap();
+        let decrypted = decrypt(&key, &ciphertext).unwrap();
+
+        assert_eq!(decrypted.as_slice(), plaintext);
+    }
+
+    #[test]
+    fn encrypt_decrypt_empty_plaintext() {
+        let key = [2u8; 32];
+
+        let ciphertext = encrypt(&key, b"").unwrap();
+
+        assert_eq!(ciphertext.len(), NONCE_LEN + TAG_LEN);
+
+        let decrypted = decrypt(&key, &ciphertext).unwrap();
+        assert!(decrypted.is_empty());
+    }
+
+    #[test]
+    fn encrypt_decrypt_longer_plaintext() {
+        let key = [3u8; 32];
+        let plaintext: Vec<u8> = (0..4096).map(|i| (i % 251) as u8).collect();
+
+        let ciphertext = encrypt(&key, &plaintext).unwrap();
+
+        assert_eq!(ciphertext.len(), NONCE_LEN + plaintext.len() + TAG_LEN);
+
+        assert_eq!(decrypt(&key, &ciphertext).unwrap(), plaintext);
+    }
+
+    #[test]
+    fn decrypt_rejects_incorrect_key() {
+        let ciphertext = encrypt(&[4u8; 32], b"secret").unwrap();
+
+        assert_eq!(
+            decrypt(&[5u8; 32], &ciphertext).unwrap_err(),
+            CryptoError::AuthenticationFailed
+        );
+    }
+
+    #[test]
+    fn decrypt_rejects_modified_ciphertext() {
+        let key = [6u8; 32];
+        let mut ciphertext = encrypt(&key, b"secret").unwrap();
+
+        ciphertext[NONCE_LEN] ^= 0xff;
+
+        assert_eq!(
+            decrypt(&key, &ciphertext).unwrap_err(),
+            CryptoError::AuthenticationFailed
+        );
+    }
+
+    #[test]
+    fn decrypt_rejects_modified_authentication_tag() {
+        let key = [7u8; 32];
+        let mut ciphertext = encrypt(&key, b"secret").unwrap();
+
+        let last = ciphertext.len() - 1;
+        ciphertext[last] ^= 0xff;
+
+        assert_eq!(
+            decrypt(&key, &ciphertext).unwrap_err(),
+            CryptoError::AuthenticationFailed
+        );
+    }
+
+    #[test]
+    fn decrypt_rejects_truncated_ciphertext() {
+        let key = [8u8; 32];
+        let ciphertext = encrypt(&key, &[9u8; 64]).unwrap();
+
+        let truncated = &ciphertext[..ciphertext.len() - 1];
+
+        assert_eq!(
+            decrypt(&key, truncated).unwrap_err(),
+            CryptoError::AuthenticationFailed
+        );
+
+        assert_eq!(
+            decrypt(&key, &ciphertext[..NONCE_LEN + TAG_LEN - 1]).unwrap_err(),
+            CryptoError::InvalidCiphertext
+        );
+    }
+
+    #[test]
+    fn decrypt_rejects_malformed_ciphertext() {
+        let key = [9u8; 32];
+
+        assert_eq!(
+            decrypt(&key, b"").unwrap_err(),
+            CryptoError::InvalidCiphertext
+        );
+
+        assert_eq!(
+            decrypt(&key, &[0u8; NONCE_LEN]).unwrap_err(),
+            CryptoError::InvalidCiphertext
+        );
+
+        assert_eq!(
+            decrypt(&key, &[0u8; NONCE_LEN + TAG_LEN - 1]).unwrap_err(),
+            CryptoError::InvalidCiphertext
+        );
+    }
+
+    #[test]
+    fn repeated_encryption_uses_a_fresh_nonce() {
+        let key = [10u8; 32];
+        let plaintext = b"same plaintext encrypted twice";
+
+        let first = encrypt(&key, plaintext).unwrap();
+        let second = encrypt(&key, plaintext).unwrap();
+
+        assert_ne!(first, second);
+        assert_ne!(&first[..NONCE_LEN], &second[..NONCE_LEN]);
+
+        assert_eq!(decrypt(&key, &first).unwrap(), plaintext);
+        assert_eq!(decrypt(&key, &second).unwrap(), plaintext);
     }
 }

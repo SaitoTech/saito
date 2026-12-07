@@ -6,13 +6,9 @@ use serde::{Deserialize, Serialize};
 use std::io::{Error, ErrorKind};
 use std::path::Path;
 
-// crypto for optional config encryption
-use aes_gcm::{aead::Aead, aead::KeyInit, Aes256Gcm, Nonce};
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use pbkdf2::pbkdf2_hmac_array;
-use rand::rngs::OsRng;
-use rand::RngCore;
 use sha2::Sha256;
 
 fn get_default_consensus() -> Option<ConsensusConfig> {
@@ -54,7 +50,7 @@ impl Default for NodeConfigurations {
                 thread_sleep_time_in_ms: 10,
                 block_fetch_batch_size: 10,
                 reconnection_wait_time: 10,
-		minimum_required_version: saito_core::core::process::version::Version::default(),
+                minimum_required_version: saito_core::core::process::version::Version::default(),
             },
             peers: vec![],
             lite: false,
@@ -70,28 +66,18 @@ impl Default for NodeConfigurations {
 // Simple header to mark encrypted configs
 const ENC_HEADER: &str = "ENC1:";
 
-fn derive_key_from_pass(pass: &str) -> aes_gcm::Key<Aes256Gcm> {
+fn derive_key_from_pass(pass: &str) -> [u8; 32] {
     // PBKDF2 with SHA-256, fixed application salt, 100k iterations, 32-byte key
     const SALT: &[u8] = b"saito-config";
     const ITERATIONS: u32 = 100_000;
-    let dk: [u8; 32] = pbkdf2_hmac_array::<Sha256, 32>(pass.as_bytes(), SALT, ITERATIONS);
-    aes_gcm::Key::<Aes256Gcm>::from_slice(&dk).to_owned()
+    pbkdf2_hmac_array::<Sha256, 32>(pass.as_bytes(), SALT, ITERATIONS)
 }
 
 fn encrypt_bytes(pass: &str, plaintext: &[u8]) -> Result<String, Error> {
     let key = derive_key_from_pass(pass);
-    let cipher = Aes256Gcm::new(&key);
-    let mut nonce_bytes = [0u8; 12];
-    OsRng.fill_bytes(&mut nonce_bytes);
-    let nonce = Nonce::from_slice(&nonce_bytes);
-    let ciphertext = cipher
-        .encrypt(nonce, plaintext)
+    let sealed = saito_core::core::util::crypto::encrypt(&key, plaintext)
         .map_err(|_| std::io::Error::from(ErrorKind::Other))?;
-    // store nonce + ciphertext base64 with header
-    let mut out = Vec::with_capacity(12 + ciphertext.len());
-    out.extend_from_slice(&nonce_bytes);
-    out.extend_from_slice(&ciphertext);
-    let b64 = BASE64.encode(&out);
+    let b64 = BASE64.encode(&sealed);
     Ok(format!("{}{}", ENC_HEADER, b64))
 }
 
@@ -104,17 +90,9 @@ fn decrypt_bytes(pass: &str, data: &str) -> Result<Vec<u8>, Error> {
     let raw = BASE64
         .decode(b64)
         .map_err(|_| std::io::Error::from(ErrorKind::InvalidInput))?;
-    if raw.len() < 12 {
-        return Err(std::io::Error::from(ErrorKind::InvalidInput));
-    }
-    let (nonce_bytes, ct) = raw.split_at(12);
     let key = derive_key_from_pass(pass);
-    let cipher = Aes256Gcm::new(&key);
-    let nonce = Nonce::from_slice(nonce_bytes);
-    match cipher.decrypt(nonce, ct) {
-        Ok(plaintext) => Ok(plaintext),
-        Err(_) => Err(std::io::Error::from(ErrorKind::InvalidInput)),
-    }
+    saito_core::core::util::crypto::decrypt(&key, &raw)
+        .map_err(|_| std::io::Error::from(ErrorKind::InvalidInput))
 }
 
 fn looks_like_json(s: &str) -> bool {
@@ -270,6 +248,7 @@ impl ConfigHandler {
 mod test {
     use std::io::ErrorKind;
 
+    use base64::Engine;
     use saito_core::core::util::configuration::Configuration;
 
     use crate::config_handler::ConfigHandler;
@@ -308,6 +287,94 @@ mod test {
         let result = ConfigHandler::load_configs(path);
         assert!(result.is_err());
         assert_eq!(result.err().unwrap().kind(), ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn encrypted_config_keeps_enc1_format_and_round_trips() {
+        let plaintext = br#"{"server":"localhost"}"#;
+        let encoded = super::encrypt_bytes("test-password", plaintext).unwrap();
+
+        assert!(encoded.starts_with("ENC1:"));
+        let raw = super::BASE64
+            .decode(encoded.strip_prefix("ENC1:").unwrap())
+            .unwrap();
+        assert_eq!(raw.len(), 12 + plaintext.len() + 16);
+        assert_eq!(
+            super::decrypt_bytes("test-password", &encoded).unwrap(),
+            plaintext
+        );
+        assert_eq!(
+            super::decrypt_bytes("test-password", encoded.strip_prefix("ENC1:").unwrap()).unwrap(),
+            plaintext
+        );
+    }
+
+    #[test]
+    fn encrypted_config_uses_existing_pbkdf2_parameters() {
+        let plaintext = b"config-bytes";
+        let password = "test-password";
+        let key: [u8; 32] = pbkdf2::pbkdf2_hmac_array::<sha2::Sha256, 32>(
+            password.as_bytes(),
+            b"saito-config",
+            100_000,
+        );
+
+        let sealed = saito_core::core::util::crypto::encrypt(&key, plaintext).unwrap();
+        let wrapped = format!("ENC1:{}", super::BASE64.encode(&sealed));
+        assert_eq!(
+            super::decrypt_bytes(password, &wrapped).unwrap(),
+            plaintext
+        );
+
+        let encoded = super::encrypt_bytes(password, plaintext).unwrap();
+        let raw = super::BASE64
+            .decode(encoded.strip_prefix("ENC1:").unwrap())
+            .unwrap();
+        assert_eq!(
+            saito_core::core::util::crypto::decrypt(&key, &raw).unwrap(),
+            plaintext
+        );
+    }
+
+    #[test]
+    fn encrypted_config_rejects_wrong_password_and_modified_bytes() {
+        let plaintext = b"config-bytes";
+        let encoded = super::encrypt_bytes("test-password", plaintext).unwrap();
+        assert_eq!(
+            super::decrypt_bytes("wrong-password", &encoded)
+                .unwrap_err()
+                .kind(),
+            ErrorKind::InvalidInput
+        );
+
+        let mut raw = super::BASE64
+            .decode(encoded.strip_prefix("ENC1:").unwrap())
+            .unwrap();
+        raw[12] ^= 0xff;
+        let modified_body = format!("ENC1:{}", super::BASE64.encode(&raw));
+        raw[12] ^= 0xff;
+        let last = raw.len() - 1;
+        raw[last] ^= 0xff;
+        let modified_tag = format!("ENC1:{}", super::BASE64.encode(&raw));
+
+        assert_eq!(
+            super::decrypt_bytes("test-password", &modified_body)
+                .unwrap_err()
+                .kind(),
+            ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            super::decrypt_bytes("test-password", &modified_tag)
+                .unwrap_err()
+                .kind(),
+            ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            super::decrypt_bytes("test-password", "ENC1:AAAA")
+                .unwrap_err()
+                .kind(),
+            ErrorKind::InvalidInput
+        );
     }
 
     // FIX : this test is creating a new config file. so it should be deleted after the test since this test will fail if run again

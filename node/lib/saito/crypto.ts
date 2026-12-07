@@ -135,6 +135,21 @@ class Crypto {
     return CryptoJS.enc.Utf8.stringify(de);
   }
 
+  /**
+   * Encrypts with the central AES-256-GCM implementation.
+   * Returns nonce || ciphertext || authentication tag.
+   */
+  public encrypt(key: Buffer, plaintext: Buffer): Buffer {
+    return Buffer.from(this.app.core.crypto.encrypt(key, plaintext));
+  }
+
+  /**
+   * Decrypts bytes produced by encrypt().
+   */
+  public decrypt(key: Buffer, ciphertext: Buffer): Buffer {
+    return Buffer.from(this.app.core.crypto.decrypt(key, ciphertext));
+  }
+
   ////////////////////
   // DIFFIE HELLMAN //
   ////////////////////

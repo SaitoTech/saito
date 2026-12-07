@@ -20,8 +20,8 @@ use crate::core::network::msg::services::Services;
 use crate::core::network::network::Network;
 use crate::core::network::sync::{FetchDispatcher, SyncManager};
 use crate::core::process::keep_time::Timer;
-use crate::core::process::version::Version;
 use crate::core::process::process_event::ProcessEvent;
+use crate::core::process::version::Version;
 use crate::core::storage::storage::Storage;
 use crate::core::util::config_manager::ConfigManager;
 use crate::core::util::configuration::Configuration;
@@ -132,12 +132,12 @@ impl RoutingThread {
                 info!("HANDSHAKE RESPONSE: received handshake response...");
                 self.process_handshake_message(peer_id, response).await;
             }
-	    Message::CoreVersion(version) => {
-		let mut peers = self.network.peer_lock.write().await;
-    		if let Some(peer) = peers.get_peer_by_id_mut(peer_id) {
-    		    peer.core_version = version;
-    		}
-	    }
+            Message::CoreVersion(version) => {
+                let mut peers = self.network.peer_lock.write().await;
+                if let Some(peer) = peers.get_peer_by_id_mut(peer_id) {
+                    peer.core_version = version;
+                }
+            }
             Message::Block(_) => {
                 // ...
             }
@@ -466,7 +466,6 @@ impl RoutingThread {
         true
     }
     async fn process_request_handshake_message(&mut self, peer_id: u64, request: RequestHandshake) {
-
         //
         // enforce versioning
         //
@@ -490,15 +489,19 @@ impl RoutingThread {
             peer.core_version.clone()
         };
 
-        if minimum_required_version > Version::default()
-            && peer_version < minimum_required_version
+        if minimum_required_version > Version::default() && peer_version < minimum_required_version
         {
             warn!(
                 "Rejecting peer {}: version {:?} is below minimum required version {:?}",
                 peer_id, peer_version, minimum_required_version
             );
 
-            if let Err(err) = self.network.io_interface.disconnect_from_peer(peer_id).await {
+            if let Err(err) = self
+                .network
+                .io_interface
+                .disconnect_from_peer(peer_id)
+                .await
+            {
                 warn!("Failed to disconnect peer {}: {:?}", peer_id, err);
             }
 
@@ -743,15 +746,11 @@ impl ProcessEvent<RoutingEvent> for RoutingThread {
                     }
                 }
 
-
                 if initiate_handshake {
                     let core_version = self.wallet_lock.read().await.core_version.clone();
 
                     self.network
-                        .send_message_by_peer_id(
-                            peer_id,
-                            Message::CoreVersion(core_version),
-                        )
+                        .send_message_by_peer_id(peer_id, Message::CoreVersion(core_version))
                         .await;
                 }
 
@@ -1027,6 +1026,8 @@ mod tests {
         connect_attempts: Vec<String>,
         stored_values: HashMap<String, Vec<u8>>,
         fail_connect: bool,
+        sent_by_peer: Vec<(u64, Vec<u8>)>,
+        disconnected: Vec<u64>,
     }
 
     #[derive(Debug, Clone)]
@@ -1042,11 +1043,12 @@ mod tests {
 
     #[async_trait]
     impl InterfaceIO for TestHarnessIo {
-        async fn send_message_by_peer_id(
-            &self,
-            _peer_id: u64,
-            _buffer: &[u8],
-        ) -> Result<(), Error> {
+        async fn send_message_by_peer_id(&self, peer_id: u64, buffer: &[u8]) -> Result<(), Error> {
+            self.state
+                .lock()
+                .unwrap()
+                .sent_by_peer
+                .push((peer_id, buffer.to_vec()));
             Ok(())
         }
 
@@ -1054,7 +1056,8 @@ mod tests {
             Ok(())
         }
 
-        async fn disconnect_from_peer(&self, _peer_id: u64) -> Result<(), Error> {
+        async fn disconnect_from_peer(&self, peer_id: u64) -> Result<(), Error> {
+            self.state.lock().unwrap().disconnected.push(peer_id);
             Ok(())
         }
 
@@ -1416,5 +1419,121 @@ mod tests {
             .routing_thread
             .send_to_verification_thread(VerifyRequest::Transaction(Transaction::default()))
             .await;
+    }
+
+    struct IncomingHandshakeCase {
+        minimum: crate::core::process::version::Version,
+        advertised: Option<crate::core::process::version::Version>,
+        accept: bool,
+    }
+
+    async fn exercise_incoming_handshake(case: IncomingHandshakeCase) {
+        use crate::core::network::msg::handshake::RequestHandshake;
+        use crate::core::network::msg::message::Message;
+        use crate::core::network::peer::Peer;
+
+        const PEER_ID: u64 = 42;
+
+        let mut tester = NodeTester::default();
+        let state = Arc::new(Mutex::new(TestHarnessIoState::default()));
+        install_test_io(&mut tester, state.clone());
+
+        let mut config = TestHarnessConfig::default();
+        config.server.as_mut().unwrap().minimum_required_version = case.minimum;
+        install_test_config(&mut tester, config);
+
+        {
+            let mut peers = tester.routing_thread.network.peer_lock.write().await;
+            peers.peers.insert(PEER_ID, Peer::new(PEER_ID, 0));
+        }
+
+        if let Some(version) = case.advertised {
+            tester
+                .routing_thread
+                .process_peer_buffer(PEER_ID, Message::CoreVersion(version).serialize())
+                .await;
+        }
+
+        tester
+            .routing_thread
+            .process_peer_buffer(
+                PEER_ID,
+                Message::RequestHandshake(RequestHandshake { nonce: [9; 32] }).serialize(),
+            )
+            .await;
+
+        let peer = {
+            let peers = tester.routing_thread.network.peer_lock.read().await;
+            peers.get_peer_by_id(PEER_ID).unwrap().clone()
+        };
+        let io = state.lock().unwrap();
+        let handshake_sent = io.sent_by_peer.iter().any(|(peer_id, buffer)| {
+            *peer_id == PEER_ID
+                && matches!(
+                    Message::deserialize(buffer.clone()),
+                    Ok(Message::Handshake(_))
+                )
+        });
+
+        assert_eq!(peer.core_version, case.advertised.unwrap_or_default());
+        assert!(!peer.is_verified);
+
+        if case.accept {
+            assert!(handshake_sent);
+            assert!(peer.handshake_nonce.is_some());
+            assert!(io.disconnected.is_empty());
+        } else {
+            assert!(!handshake_sent);
+            assert!(peer.handshake_nonce.is_none());
+            assert_eq!(io.disconnected, vec![PEER_ID]);
+        }
+    }
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn incoming_handshake_enforces_minimum_core_version() {
+        use crate::core::process::version::Version;
+
+        let cases = [
+            IncomingHandshakeCase {
+                minimum: Version::default(),
+                advertised: None,
+                accept: true,
+            },
+            IncomingHandshakeCase {
+                minimum: Version::default(),
+                advertised: Some(Version::new(0, 3, 5)),
+                accept: true,
+            },
+            IncomingHandshakeCase {
+                minimum: Version::new(0, 3, 5),
+                advertised: None,
+                accept: false,
+            },
+            IncomingHandshakeCase {
+                minimum: Version::new(0, 3, 5),
+                advertised: Some(Version::new(0, 3, 4)),
+                accept: false,
+            },
+            IncomingHandshakeCase {
+                minimum: Version::new(0, 3, 5),
+                advertised: Some(Version::new(0, 3, 5)),
+                accept: true,
+            },
+            IncomingHandshakeCase {
+                minimum: Version::new(0, 3, 5),
+                advertised: Some(Version::new(0, 3, 6)),
+                accept: true,
+            },
+            IncomingHandshakeCase {
+                minimum: Version::new(0, 3, 5),
+                advertised: Some(Version::new(10, 0, 0)),
+                accept: true,
+            },
+        ];
+
+        for case in cases {
+            exercise_incoming_handshake(case).await;
+        }
     }
 }

@@ -528,7 +528,7 @@ impl Transaction {
 
     // calculate cumulative fee share in block
     pub fn generate_cumulative_fees(&mut self, cumulative_fees: Currency) -> Currency {
-	self.cumulative_fees = cumulative_fees + self.payout_fee_contribution;
+        self.cumulative_fees = cumulative_fees + self.payout_fee_contribution;
         self.cumulative_fees
     }
 
@@ -586,11 +586,10 @@ impl Transaction {
         // ordinary transactions contribute their fees to the payout lottery
         // it is ATR transactions where this value must be calculated separately
         // in order to account for the potential payout.
-        // 
+        //
         if self.transaction_type != TransactionType::ATR {
             self.payout_fee_contribution = self.total_fees;
         }
-
     }
     /// calculate cumulative routing work in block
     pub fn generate_total_work(&mut self, public_key: &SaitoPublicKey) {
@@ -618,8 +617,8 @@ impl Transaction {
             return;
         }
 
-	let payout_fee_contribution = self.payout_fee_contribution;
-	let mut routing_work_available_to_public_key = payout_fee_contribution;
+        let payout_fee_contribution = self.payout_fee_contribution;
+        let mut routing_work_available_to_public_key = payout_fee_contribution;
 
         //
         // first hop gets ALL the routing work, so we start
