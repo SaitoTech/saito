@@ -107,6 +107,78 @@ class Recovery extends ModTemplate {
     return this.app.crypto.hash(this.app.crypto.hash(hash2 + email) + pass);
   }
 
+  // The existing secret is a hex hash. AES-256-GCM needs those same 32 bytes.
+  recoveryKey(decryption_secret) {
+    let key = Buffer.from(String(decryption_secret || ''), 'hex');
+    if (key.length !== 32) {
+      return null;
+    }
+    return key;
+  }
+
+  // Identify a backup before decrypting it. A failed GCM authentication is not legacy.
+  backupKind(stored) {
+    if (typeof stored !== 'string' || stored.length === 0) {
+      return 'damaged';
+    }
+    if (stored.startsWith('RC1:')) {
+      let raw = Buffer.from(stored.slice(4), 'base64');
+      if (raw.length < 12 + 16) {
+        return 'damaged';
+      }
+      return 'rc1';
+    }
+    if (this.app.crypto.isAesEncrypted(stored)) {
+      return 'legacy';
+    }
+    try {
+      let parsed = JSON.parse(stored);
+      if (parsed && typeof parsed === 'object' && parsed.wallet) {
+        return 'plain';
+      }
+    } catch (err) {}
+    return 'unsupported';
+  }
+
+  encryptBackup(plaintext, decryption_secret) {
+    let key = this.recoveryKey(decryption_secret);
+    if (!key) {
+      throw new Error('Recovery key is not 32 bytes');
+    }
+    let encrypted = this.app.crypto.encrypt(key, Buffer.from(plaintext, 'utf8'));
+    return 'RC1:' + Buffer.from(encrypted).toString('base64');
+  }
+
+  decryptBackup(stored, decryption_secret) {
+    if (typeof stored !== 'string' || !stored.startsWith('RC1:')) {
+      return { error: 'unsupported' };
+    }
+    if (this.backupKind(stored) === 'damaged') {
+      return { error: 'damaged' };
+    }
+    let key = this.recoveryKey(decryption_secret);
+    if (!key) {
+      return { error: 'password' };
+    }
+    let plain = '';
+    try {
+      plain = Buffer.from(this.app.crypto.decrypt(key, Buffer.from(stored.slice(4), 'base64'))).toString(
+        'utf8'
+      );
+    } catch (err) {
+      return { error: 'password' };
+    }
+    try {
+      let parsed = JSON.parse(plain);
+      if (!parsed || typeof parsed !== 'object' || !parsed.wallet) {
+        return { error: 'damaged' };
+      }
+    } catch (err) {
+      return { error: 'damaged' };
+    }
+    return { wallet: plain };
+  }
+
   returnServices() {
     let services = [];
     if (this.app.BROWSER == 0) {
@@ -194,7 +266,7 @@ class Recovery extends ModTemplate {
       module: 'Recovery',
       request: 'recovery backup',
       hash: retrieval_hash,
-      wallet: this.app.crypto.aesEncrypt(this.app.wallet.exportWallet(), decryption_secret)
+      wallet: this.encryptBackup(this.app.wallet.exportWallet(), decryption_secret)
     };
 
     newtx.addTo(this.publicKey);
@@ -384,25 +456,53 @@ class Recovery extends ModTemplate {
               return;
             }
 
-            // Decrypt wallet(s) here
+            let restored = [];
+            let legacy = [];
             for (let r of rows) {
               let newtx = new Transaction();
               newtx.deserialize_from_web(this.app, r.tx);
 
               let txmsg = newtx.returnMessage();
-
-              console.log('decrypting recovered wallet...');
-
               let encrypted_wallet = txmsg.wallet;
-              let decrypted_wallet = this.app.crypto.aesDecrypt(
-                encrypted_wallet,
-                decryption_secret
-              );
+              let kind = this.backupKind(encrypted_wallet);
 
-              r.decrypted_wallet = decrypted_wallet;
+              if (kind === 'legacy') {
+                legacy.push({
+                  wallet: encrypted_wallet,
+                  filename: `saito-wallet-${r.publickey || 'backup'}.aes`
+                });
+                continue;
+              }
+              if (kind !== 'rc1') {
+                salert(
+                  kind === 'damaged'
+                    ? 'This backup is invalid or damaged.'
+                    : 'This backup format is unsupported.'
+                );
+                return;
+              }
+
+              let decrypted = this.decryptBackup(encrypted_wallet, decryption_secret);
+              if (decrypted.error === 'password') {
+                this.login_overlay.failure();
+                return;
+              }
+              if (decrypted.error) {
+                salert('This backup is invalid or damaged.');
+                return;
+              }
+              r.decrypted_wallet = decrypted.wallet;
+              restored.push(r);
             }
 
-            this.login_overlay.selection(rows);
+            for (let item of legacy) {
+              await this.key_entry.offerLegacyDownload(item.wallet, item.filename);
+            }
+            if (restored.length) {
+              this.login_overlay.selection(restored);
+            } else if (legacy.length) {
+              this.login_overlay.remove();
+            }
           },
           peer.publicKey
         );

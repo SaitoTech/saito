@@ -10,6 +10,8 @@
   - --reset / -r: after successful decryption, prompts twice for a new password
     * If they match, backs up the existing encrypted options to options.enc.<timestamp>
       and writes a newly encrypted options using the new password
+  - JSON options files with a WK1 or legacy encrypted wallet key are refused.
+    Use options-manager.js for those files. --reset does not override that refusal.
   - -h / --help: prints usage
 */
 
@@ -73,6 +75,33 @@ function isAesEncrypted(msg) {
   } catch (_e) {
     return false;
   }
+}
+
+// JSON options with a WK1 or legacy CryptoJS wallet key are not whole-file ciphertext.
+// This tool must not decrypt or rewrite them, including via --reset.
+function jsonWalletKeyField(content) {
+  let parsed;
+  try {
+    parsed = JSON.parse(content);
+  } catch (_e) {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return null;
+  }
+  if (Object.prototype.hasOwnProperty.call(parsed, 'ct')) {
+    return null;
+  }
+  if (!parsed.wallet || typeof parsed.wallet !== 'object') {
+    return null;
+  }
+  for (const field of ['privateKey', 'privatekey']) {
+    const stored = parsed.wallet[field];
+    if (typeof stored === 'string' && stored.length > 0 && !/^[0-9a-fA-F]{64}$/.test(stored)) {
+      return field;
+    }
+  }
+  return null;
 }
 
 function deriveSecretFromPassword(password) {
@@ -172,10 +201,21 @@ async function main() {
 
   const encrypted = fs.readFileSync(optionsPath, 'utf8').toString();
 
+  if (jsonWalletKeyField(encrypted)) {
+    console.error(
+      'Error: this is a JSON options file with an encrypted wallet private key (WK1 or legacy CryptoJS).'
+    );
+    console.error('options-tool.js will not read or overwrite it. Use options-manager.js instead.');
+    process.exit(1);
+  }
+
   if (!isAesEncrypted(encrypted)) {
     console.error('Error: options file does not appear to be AES-encrypted.');
     process.exit(1);
   }
+
+  // Deprecated 2026-12-07: this tool only loads whole-file CryptoJS options.
+  // Read-only support for that format. Remove once those files are gone.
 
   let password = null;
   if (args.passfile) {

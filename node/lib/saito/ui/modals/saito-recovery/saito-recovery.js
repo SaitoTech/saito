@@ -3,6 +3,9 @@ const PhraseTemplate = require('./phraseentry.template');
 const PasswordTemplate = require('./passwordentry.template');
 const SaitoOverlay = require('./../../saito-overlay/saito-overlay');
 
+// Set this to the Saito Wiki page for manual restoration when that page exists.
+const RECOVERY_MANUAL_WIKI_URL = '';
+
 class SaitoRecover {
   constructor(app, mod) {
     this.app = app;
@@ -68,6 +71,34 @@ class SaitoRecover {
     }
   }
 
+  legacyBackupMessage() {
+    let message =
+      'Deprecated encryption format\n\n' +
+      'This backup uses an older encryption format that is no longer supported for automatic restoration. ' +
+      'You can download the original encrypted backup and follow the manual restoration instructions in the Saito Wiki.';
+    if (RECOVERY_MANUAL_WIKI_URL) {
+      message += '\n\n' + RECOVERY_MANUAL_WIKI_URL;
+    }
+    message += '\n\nChoose OK to download the original encrypted backup.';
+    return message;
+  }
+
+  async offerLegacyDownload(ciphertext, filename) {
+    let confirmed = await sconfirm(this.legacyBackupMessage());
+    if (!confirmed) {
+      return;
+    }
+    let blob = new Blob([ciphertext], { type: 'application/octet-stream' });
+    let url = URL.createObjectURL(blob);
+    let link = document.createElement('a');
+    link.href = url;
+    link.download = filename || 'saito-wallet-backup.aes';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
   loadFile() {
     if (!document.getElementById('file-input')) {
       this.app.browser.addElementToDom(
@@ -86,29 +117,46 @@ class SaitoRecover {
         wallet_reader.readAsBinaryString(file);
         wallet_reader.onloadend = async () => {
           let wallet = wallet_reader.result.toString();
+          let recovery = this_self.app.modules?.returnModule?.('Recovery');
+          if (!recovery) {
+            salert('Recovery is not available.');
+            return;
+          }
 
-          if (this_self.app.crypto.isAesEncrypted(wallet)) {
+          let kind = recovery.backupKind(wallet);
+          if (kind === 'legacy') {
+            await this_self.offerLegacyDownload(wallet, file?.name || 'saito-wallet-backup.aes');
+            return;
+          }
+          if (kind === 'plain') {
+            await this_self.installWallet(wallet);
+            return;
+          }
+          if (kind === 'rc1') {
             this_self.modal_overlay.show(PasswordTemplate());
             document.querySelector('#wallet-decryption-submit').onclick = (e) => {
+              e.preventDefault();
               let email = document.querySelector('.saito-overlay-form-email').value;
               let password = document.querySelector('.saito-overlay-form-password').value;
-
-              let hash1 = 'WHENINDISGRACEWITHFORTUNEANDMENSEYESIALLALONEBEWEEPMYOUTCASTSTATE';
-              let hash2 = 'ANDTROUBLEDEAFHEAVENWITHMYBOOTLESSCRIESANDLOOKUPONMYSELFANDCURSEMYFATE';
-
-              let decryption_secret = this_self.app.crypto.hash(
-                this_self.app.crypto.hash(email + password) + hash1
-              );
-              try {
-                let decrypted_wallet = this_self.app.crypto.aesDecrypt(wallet, decryption_secret);
-                this_self.installWallet(decrypted_wallet);
-              } catch (err) {
+              let decryption_secret = recovery.returnDecryptionSecret(email, password);
+              let decrypted = recovery.decryptBackup(wallet, decryption_secret);
+              if (decrypted.error === 'password') {
                 salert('Invalid email and/or password');
+                return;
               }
+              if (decrypted.error) {
+                salert('This backup is invalid or damaged.');
+                return;
+              }
+              this_self.installWallet(decrypted.wallet);
             };
-          } else {
-            await this_self.installWallet(wallet);
+            return;
           }
+          salert(
+            kind === 'damaged'
+              ? 'This backup is invalid or damaged.'
+              : 'This backup format is unsupported.'
+          );
         };
       },
       { once: true }
