@@ -306,10 +306,13 @@ class Crypto {
   }
 
   /**
-   * returns true if this is an AES encrypted message as opposed to
+   * returns true if this is an encrypted message as opposed to
    * a plaintext-containing javascript object.
    **/
-  isAesEncrypted(msg) {
+  isEncrypted(msg) {
+    if (typeof msg === 'string' && msg.startsWith('EM1:')) {
+      return true;
+    }
     try {
       let msg2 = JSON.parse(msg);
       if (msg2.ct) {

@@ -128,7 +128,7 @@ class Recovery extends ModTemplate {
       }
       return 'rc1';
     }
-    if (this.app.crypto.isAesEncrypted(stored)) {
+    if (this.app.crypto.isEncrypted(stored)) {
       return 'legacy';
     }
     try {

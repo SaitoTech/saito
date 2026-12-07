@@ -13,6 +13,10 @@ import Block from '../block';
 import Slip from '../slip';
 import { SlipType } from 'saito-js/lib/slip';
 import { pbkdf2Sync } from 'crypto';
+import node_cryptojs from 'node-cryptojs-aes';
+
+const CryptoJS = node_cryptojs.CryptoJS;
+const JsonFormatter = node_cryptojs.JsonFormatter;
 
 // SQLITE_OPEN_NOFOLLOW is supported by the bundled SQLite version but is not
 // currently exported by the sqlite3 JavaScript binding.
@@ -406,7 +410,9 @@ class StorageCore extends Storage {
         } else {
           // Deprecated 2026-12-07: CryptoJS wallet-key ciphertext. Read-only so
           // existing files still unlock. Remove once those keys have been saved as WK1.
-          decrypted = this.app.crypto.aesDecrypt(stored, secret);
+          const rp = secret.toString('hex');
+          const de = CryptoJS.AES.decrypt(stored, rp, { format: JsonFormatter });
+          decrypted = CryptoJS.enc.Utf8.stringify(de);
         }
       } catch (err) {
         decrypted = '';
@@ -443,7 +449,14 @@ class StorageCore extends Storage {
         // Read-only so an old install still starts. The next save rewrites plaintext
         // JSON with a WK1 wallet key. Remove this load once those files are gone.
         //
-        if (this.app.crypto.isAesEncrypted(optionsfile)) {
+        let legacyWholeFile = false;
+        try {
+          const parsedOptions = JSON.parse(optionsfile);
+          legacyWholeFile = !!(parsedOptions && parsedOptions.ct);
+        } catch (err) {
+          legacyWholeFile = false;
+        }
+        if (legacyWholeFile) {
           const secret = this.returnOptionsSecret();
           if (!secret) {
             throw new Error(
@@ -452,7 +465,9 @@ class StorageCore extends Storage {
             );
           }
           try {
-            optionsfile = this.app.crypto.aesDecrypt(optionsfile, secret);
+            const rp = secret.toString('hex');
+            const de = CryptoJS.AES.decrypt(optionsfile, rp, { format: JsonFormatter });
+            optionsfile = CryptoJS.enc.Utf8.stringify(de);
           } catch (err) {
             optionsfile = '';
           }

@@ -104,7 +104,15 @@ class SalesView {
       }
       try {
         const shared_secret = this.app.crypto.generateSharedSecret(private_key, buyer);
-        const plain = this.app.crypto.aesDecrypt(ciphertext, shared_secret);
+        if (!ciphertext.startsWith('ST1:')) {
+          throw new Error('missing ST1 prefix');
+        }
+        const plain = Buffer.from(
+          this.app.crypto.decrypt(
+            Buffer.from(shared_secret, 'hex'),
+            Buffer.from(ciphertext.slice(4), 'base64')
+          )
+        ).toString('utf8');
         if (plain) {
           summary.seller_note = plain;
         }

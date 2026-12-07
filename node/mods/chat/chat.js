@@ -962,7 +962,7 @@ class Chat extends ModTemplate {
       }
 
       // Should be chat message if encrypted...
-      if (app.crypto.isAesEncrypted(inner_message) || inner_message.request == 'chat message') {
+      if (app.crypto.isEncrypted(inner_message) || inner_message.request == 'chat message') {
         if (app.BROWSER) {
           await this.receiveChatTransaction(inner_tx);
         } else {
@@ -1569,7 +1569,7 @@ class Chat extends ModTemplate {
     try {
       let pre_msg = tx.returnMessage ? tx.returnMessage() : tx.msg;
       if (typeof pre_msg === 'string') {
-        was_encrypted = this.app.crypto.isAesEncrypted(pre_msg);
+        was_encrypted = this.app.crypto.isEncrypted(pre_msg);
       } else if (pre_msg && typeof pre_msg === 'object' && pre_msg.ct) {
         was_encrypted = true;
       }

@@ -190,7 +190,19 @@ class Keychain {
     //
     for (let x = 0; x < this.keys.length; x++) {
       if (this.keys[x].publicKey === publicKey && this.keys[x].aes_secret) {
-        const tmpmsg = this.app.crypto.aesDecrypt(encrypted_msg, this.keys[x].aes_secret);
+        let tmpmsg = null;
+        try {
+          if (typeof encrypted_msg === 'string' && encrypted_msg.startsWith('EM1:')) {
+            tmpmsg = Buffer.from(
+              this.app.crypto.decrypt(
+                Buffer.from(this.keys[x].aes_secret, 'hex'),
+                Buffer.from(encrypted_msg.slice(4), 'base64')
+              )
+            ).toString('utf8');
+          }
+        } catch (err) {
+          tmpmsg = null;
+        }
         if (tmpmsg != null) {
           try {
             return JSON.parse(tmpmsg);
@@ -211,10 +223,15 @@ class Keychain {
         return null;
       }
       const sharedSecret = this.app.crypto.generateSharedSecret(privateKey, publicKey);
-      const tmpmsg = this.app.crypto.aesDecrypt(encrypted_msg, sharedSecret);
-      if (tmpmsg == null) {
-        return null;
+      if (typeof encrypted_msg !== 'string' || !encrypted_msg.startsWith('EM1:')) {
+        throw new Error('missing EM1 prefix');
       }
+      const tmpmsg = Buffer.from(
+        this.app.crypto.decrypt(
+          Buffer.from(sharedSecret, 'hex'),
+          Buffer.from(encrypted_msg.slice(4), 'base64')
+        )
+      ).toString('utf8');
       return JSON.parse(tmpmsg);
     } catch (err) {}
 
@@ -274,13 +291,18 @@ class Keychain {
   }
 
   async encryptMessage(publicKey: string, msg) {
+
     //
     // prefer DH shared secret if exists
     //
     for (let x = 0; x < this.keys.length; x++) {
       if (this.keys[x].publicKey === publicKey) {
         if (this.keys[x].aes_secret) {
-          return this.app.crypto.aesEncrypt(JSON.stringify(msg), this.keys[x].aes_secret);
+          const encrypted = this.app.crypto.encrypt(
+            Buffer.from(this.keys[x].aes_secret, 'hex'),
+            Buffer.from(JSON.stringify(msg), 'utf8')
+          );
+          return 'EM1:' + Buffer.from(encrypted).toString('base64');
         }
       }
     }
@@ -294,7 +316,11 @@ class Keychain {
         throw new Error('missing wallet private key');
       }
       const sharedSecret = this.app.crypto.generateSharedSecret(privateKey, publicKey);
-      return this.app.crypto.aesEncrypt(JSON.stringify(msg), sharedSecret);
+      const encrypted = this.app.crypto.encrypt(
+        Buffer.from(sharedSecret, 'hex'),
+        Buffer.from(JSON.stringify(msg), 'utf8')
+      );
+      return 'EM1:' + Buffer.from(encrypted).toString('base64');
     } catch (err) {
       console.warn('Message not encrypted, missing key', err);
       return msg;

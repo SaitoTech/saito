@@ -1022,7 +1022,11 @@ module.exports = {
         buyer_privatekey,
         seller_publickey
       );
-      const ciphertext = this.app.crypto.aesEncrypt(note, shared_secret);
+      const encrypted = this.app.crypto.encrypt(
+        Buffer.from(shared_secret, 'hex'),
+        Buffer.from(note, 'utf8')
+      );
+      const ciphertext = 'ST1:' + Buffer.from(encrypted).toString('base64');
       if (!ciphertext || typeof ciphertext !== 'string' || ciphertext === note) {
         throw new Error('Failed to encrypt note to seller');
       }
