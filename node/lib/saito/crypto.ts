@@ -1,11 +1,7 @@
-import node_cryptojs from 'node-cryptojs-aes';
 import crypto from 'crypto-browserify';
 import * as Base58 from 'base-58';
 import secp256k1 from 'secp256k1';
 const bip39 = require('bip39');
-
-const CryptoJS = node_cryptojs.CryptoJS;
-const JsonFormatter = node_cryptojs.JsonFormatter;
 
 class Crypto {
   public app: any;
@@ -118,6 +114,9 @@ class Crypto {
    * @returns {string} json object
    */
   aesEncrypt(msg, secret) {
+    const node_cryptojs = require(/* webpackIgnore: true */ 'node-cryptojs-aes');
+    const CryptoJS = node_cryptojs.CryptoJS;
+    const JsonFormatter = node_cryptojs.JsonFormatter;
     const rp = secret.toString('hex');
     const en = CryptoJS.AES.encrypt(msg, rp, { format: JsonFormatter });
     return en.toString();
@@ -130,6 +129,9 @@ class Crypto {
    * @returns {string} unencrypted string
    */
   aesDecrypt(msg, secret) {
+    const node_cryptojs = require(/* webpackIgnore: true */ 'node-cryptojs-aes');
+    const CryptoJS = node_cryptojs.CryptoJS;
+    const JsonFormatter = node_cryptojs.JsonFormatter;
     const rp = secret.toString('hex');
     const de = CryptoJS.AES.decrypt(msg, rp, { format: JsonFormatter });
     return CryptoJS.enc.Utf8.stringify(de);
@@ -427,6 +429,7 @@ class Crypto {
     Hint --  data = Buffer.from(str, 'utf8');
    */
   encryptWithPublicKey(data: Buffer, recipientPublicKey: string): Buffer {
+    const node_cryptojs = require(/* webpackIgnore: true */ 'node-cryptojs-aes');
     try {
       // Convert base58 public key to hex format for secp256k1
       const publicKeyHex = this.fromBase58(recipientPublicKey);
@@ -480,6 +483,7 @@ class Crypto {
    * HINT -- returnValue.toString('utf8') --> readable text
    */
   decryptWithPrivateKey(encryptedData: Buffer, privateKeyHex: string): Buffer {
+    const node_cryptojs = require(/* webpackIgnore: true */ 'node-cryptojs-aes');
     try {
       if (encryptedData.length < 33) {
         throw new Error('Invalid encrypted data format: too short');

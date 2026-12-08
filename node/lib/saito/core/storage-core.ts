@@ -410,8 +410,7 @@ class StorageCore extends Storage {
         } else {
           // Deprecated 2026-12-07: CryptoJS wallet-key ciphertext. Read-only so
           // existing files still unlock. Remove once those keys have been saved as WK1.
-          const rp = secret.toString('hex');
-          const de = CryptoJS.AES.decrypt(stored, rp, { format: JsonFormatter });
+          const de = CryptoJS.AES.decrypt(stored, secret, { format: JsonFormatter });
           decrypted = CryptoJS.enc.Utf8.stringify(de);
         }
       } catch (err) {
@@ -465,8 +464,7 @@ class StorageCore extends Storage {
             );
           }
           try {
-            const rp = secret.toString('hex');
-            const de = CryptoJS.AES.decrypt(optionsfile, rp, { format: JsonFormatter });
+            const de = CryptoJS.AES.decrypt(optionsfile, secret, { format: JsonFormatter });
             optionsfile = CryptoJS.enc.Utf8.stringify(de);
           } catch (err) {
             optionsfile = '';
