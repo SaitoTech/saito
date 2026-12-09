@@ -3,7 +3,6 @@ const OnePlayerGameTemplate = require('../../lib/templates/oneplayer-gametemplat
 const SaitoHeader = require('../../lib/saito/ui/saito-header/saito-header');
 const NwasmGameOptionsTemplate = require('./lib/nwasm-game-options.template');
 const NwasmUI = require('./lib/ui/main');
-const xorInplace = require('buffer-xor/inplace');
 const Transaction = require('../../lib/saito/transaction').default;
 
 //
@@ -1178,7 +1177,11 @@ class Nwasm extends OnePlayerGameTemplate {
   xorBase64(data, secret_key) {
     let b = Buffer.from(data, 'base64');
     let r = Buffer.from(secret_key, 'utf8');
-    return xorInplace(b, r).toString('base64');
+    let length = Math.min(b.length, r.length);
+    for (let i = 0; i < length; ++i) {
+      b[i] = b[i] ^ r[i];
+    }
+    return b.toString('base64');
   }
 
   ////////////////////////

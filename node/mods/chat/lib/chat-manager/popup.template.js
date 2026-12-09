@@ -12,22 +12,17 @@ module.exports = (app, mod, group, isStatic = false) => {
     class_name = 'chat-static';
   }
 
-  let is_encrypted = ``;
   let dm = group.members.length == 2 && !group?.member_ids;
+  if (group.name === mod.communityGroupName || group.id === mod.communityGroup?.id) {
+    dm = false;
+  }
   let dm_counterparty = '';
+  let encrypted = dm ? `<i class="fa-solid fa-lock chat-encrypted-icon" title="Encrypted" aria-label="Encrypted"></i>` : '';
 
   if (dm) {
     for (let i = 0; i < group.members.length; i++) {
       if (group.members[i] !== mod.publicKey) {
         dm_counterparty = group.members[i];
-        if (app.keychain.hasSharedSecret(dm_counterparty)) {
-          is_encrypted = `<i class="fa-solid fa-lock"></i>`;
-
-          let key = app.keychain.returnKey(dm_counterparty);
-          if (key.encryption_failure) {
-            is_encrypted = `<i class="fa-solid fa-unlock fix-me" data-id="${dm_counterparty}"></i>`;
-          }
-        }
       }
     }
   }
@@ -44,7 +39,7 @@ module.exports = (app, mod, group, isStatic = false) => {
           			<div class="chat-header" id="chat-header-${group.id}">
 			            	<div class="chat-mobile-back"><i class="fa-solid fa-arrow-left"></i></div>
               			<div class="chat-details">
-              				${is_encrypted}
+              				${encrypted}
               				<div id="chat-group-${group.id}" class="chat-group${dm ? ' saito-address' : ''}" data-id="${app.browser.escapeHTML(dm ? dm_counterparty : group.name)}">${app.browser.escapeHTML(group.name)}</div>
               			</div>
 			              <div class="chat-action-icons">

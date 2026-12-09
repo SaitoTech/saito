@@ -1,4 +1,3 @@
-const createHash = require('crypto').createHash;
 const path = require('path');
 
 const MAX_BOARD_CELLS = 800 * 600;
@@ -286,8 +285,7 @@ class Graffiti extends ModTemplate {
   // Orders transactions in case they have tiles in common and timestamps are equal.
   transactionOrdinal(tx) {
     const sigHash =
-      parseInt(createHash('md5').update(tx.signature).digest('hex'), 16) %
-      10 ** this.txOrderPrecision;
+      parseInt(this.app.crypto.hash(tx.signature), 16) % 10 ** this.txOrderPrecision;
     return tx.timestamp * 10 ** this.txOrderPrecision + sigHash;
   }
 

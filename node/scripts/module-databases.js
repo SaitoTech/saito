@@ -2,13 +2,13 @@
 
 'use strict';
 
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
 const vm = require('node:vm');
 const sqlite3 = require('sqlite3');
 const { open } = require('sqlite');
+const { hash } = require('saito-wasm/pkg/node');
 
 const projectRoot = path.resolve(__dirname, '..');
 
@@ -314,7 +314,7 @@ async function describeDatabase(db) {
 }
 
 function fingerprint(schema) {
-  return crypto.createHash('sha256').update(JSON.stringify(schema)).digest('hex').slice(0, 12);
+  return String(hash(Buffer.from(JSON.stringify(schema)))).slice(0, 12);
 }
 
 async function applyDefinitions(db, definition) {

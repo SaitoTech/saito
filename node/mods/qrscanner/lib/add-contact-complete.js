@@ -8,12 +8,5 @@ module.exports = AddContact = {
     data.header.attachEvents(app, data);
   },
 
-  attachEvents(app, data) {
-    // document.getElementById('add-contact-add-button')
-    //         .onclick = () => {
-    //           let publickey = document.getElementById('add-contact-input').value;
-    //           let encrypt_mod = app.modules.returnModule('Encrypt');
-    //           encrypt_mod.initiate_key_exchange(publickey);
-    //         }
-  }
+  attachEvents(app, data) {}
 };

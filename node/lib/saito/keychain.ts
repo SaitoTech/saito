@@ -237,7 +237,6 @@ class Keychain {
 
     if (this.app.BROWSER) {
       console.warn("I don't share a decryption key with encrypter, cannot decrypt");
-      this.app.connection.emit('encrypt-decryption-failed', publicKey);
     }
 
     return null;
@@ -694,68 +693,6 @@ class Keychain {
     } else {
       console.warn(`PublicKey ${publicKey} not found.`);
     }
-  }
-
-  updateEncryptionByPublicKey(
-    publicKey: string,
-    aes_publicKey = '',
-    aes_privatekey = '',
-    shared_secret = ''
-  ) {
-    if (!publicKey) {
-      return;
-    }
-
-    let data: any = {
-      aes_publicKey: aes_publicKey,
-      aes_privatekey: aes_privatekey,
-      aes_secret: shared_secret
-    };
-    if (shared_secret) {
-      data.aes_secret_ts = Date.now();
-    }
-
-    this.addKey(publicKey, data);
-
-    //
-    // remove the flag from broken encryption
-    //
-    let key = this.returnKey(publicKey, true);
-    delete key.encryption_failure;
-    if (!shared_secret) {
-      delete key.aes_secret_ts;
-    }
-
-    this.saveKeys();
-
-    console.log('SAVED CRYPTO AES: ' + publicKey);
-    // console.log(JSON.stringify(this.returnKey(publicKey)));
-
-    return true;
-  }
-
-  clearEncryptionByPublicKey(publicKey: string) {
-    if (!publicKey) {
-      return false;
-    }
-
-    let key = this.returnKey(publicKey, true);
-    if (!key) {
-      this.addKey(publicKey);
-      key = this.returnKey(publicKey, true);
-    }
-    if (!key) {
-      return false;
-    }
-
-    delete key.aes_publicKey;
-    delete key.aes_privatekey;
-    delete key.aes_secret;
-    delete key.aes_secret_ts;
-    delete key.encryption_failure;
-
-    this.saveKeys();
-    return true;
   }
 }
 

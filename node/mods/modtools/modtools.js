@@ -817,7 +817,7 @@ class ModTools extends ModTemplate {
     }
 
     if (this.permissions?.mode == 'friends') {
-      if (this.app.keychain.hasSharedSecret(moderator)) {
+      if (this.app.keychain.returnKey(moderator, true)?.added) {
         return 1;
       }
       return 0;

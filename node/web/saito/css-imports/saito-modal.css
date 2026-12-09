@@ -49,15 +49,6 @@
   pointer-events: none;
 }
 
-.secure-contact-notice {
-  position: absolute;
-  left: 3rem;
-  top: 0;
-  z-index: 2;
-  color: var(--saito-muted-foreground);
-  text-shadow: 2px 2px 2px var(--saito-black);
-}
-
 .saito-modal-title + .saito-modal-content {
   border-top: 3px solid var(--saito-border);
 }

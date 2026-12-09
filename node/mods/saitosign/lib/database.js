@@ -1,4 +1,4 @@
-const { createHash, randomBytes } = require('crypto');
+const { randomBytes } = require('crypto');
 const { copy } = require('./document');
 const { versionsConflict, retentionExpiry } = require('./share-protocol');
 
@@ -79,7 +79,7 @@ class SaitoSignDatabase {
     const documentData = encrypted ? String(document) : serializeDocument(document);
     const record = {
       document_id: '',
-      document_hash: sha256(documentData),
+      document_hash: this.app.crypto.hash(documentData),
       document_data: documentData,
       created_at: now,
       updated_at: now,
@@ -116,7 +116,7 @@ class SaitoSignDatabase {
     if (!stored || stored.document_hash !== record.document_hash) {
       throw new DocumentStoreError('SaitoSign could not confirm the document was stored.', 'storage');
     }
-    return present(stored, now);
+    return present(this.app, stored, now);
   }
 
   async getDocument(documentId) {
@@ -128,7 +128,7 @@ class SaitoSignDatabase {
     if (!row) {
       return null;
     }
-    assertIntact(row);
+    assertIntact(this.app, row);
     const accessedAt = Date.now();
     await this.run(
       `UPDATE satosign_documents
@@ -140,7 +140,7 @@ class SaitoSignDatabase {
     if (!updated || Number(updated.accessed_at) !== accessedAt) {
       throw new DocumentStoreError('SaitoSign document access time was not recorded.', 'storage');
     }
-    return present(updated, accessedAt);
+    return present(this.app, updated, accessedAt);
   }
 
   async updateDocument(documentId, document) {
@@ -151,7 +151,7 @@ class SaitoSignDatabase {
     }
     const documentData = serializeDocument(document);
     const updatedAt = Date.now();
-    const documentHash = sha256(documentData);
+    const documentHash = this.app.crypto.hash(documentData);
     await this.run(
       `UPDATE satosign_documents
           SET document_data = $document_data,
@@ -176,7 +176,7 @@ class SaitoSignDatabase {
     ) {
       throw new DocumentStoreError('SaitoSign document was not updated.', 'storage');
     }
-    return present(stored, Date.now());
+    return present(this.app, stored, Date.now());
   }
 
   async deleteDocument(documentId) {
@@ -243,7 +243,7 @@ class SaitoSignDatabase {
     if (!documentData) {
       throw new DocumentStoreError('SaitoSign document data is missing.', 'invalid');
     }
-    const documentHash = sha256(documentData);
+    const documentHash = this.app.crypto.hash(documentData);
     const updatedAt = Date.now();
     const expiresAt = assignedExpiry(current, options, updatedAt);
     const expirySql = expiresAt === undefined ? '' : ',\n              expires_at = $expires_at';
@@ -272,7 +272,7 @@ class SaitoSignDatabase {
     if (!stored || stored.document_data !== documentData || stored.document_hash !== documentHash) {
       throw new DocumentStoreError('A newer version of this document is already stored.', 'conflict');
     }
-    return present(stored, Date.now());
+    return present(this.app, stored, Date.now());
   }
 
   async saveMergedPayload(documentId, document, options = {}) {
@@ -293,7 +293,7 @@ class SaitoSignDatabase {
       throw new DocumentStoreError('A newer version of this document is already stored.', 'conflict');
     }
     const documentData = serializeDocument(document);
-    const documentHash = sha256(documentData);
+    const documentHash = this.app.crypto.hash(documentData);
     const updatedAt = Date.now();
     const assigned = assignedExpiry(current, options, updatedAt);
     const retention = options.retentionMs == null ? DEFAULT_RETENTION_MS : options.retentionMs;
@@ -319,7 +319,7 @@ class SaitoSignDatabase {
     if (!stored || stored.document_data !== documentData || stored.document_hash !== documentHash) {
       throw new DocumentStoreError('A newer version of this document is already stored.', 'conflict');
     }
-    return present(stored, updatedAt);
+    return present(this.app, stored, updatedAt);
   }
 
   async saveShare(share) {
@@ -560,9 +560,6 @@ function requireId(documentId) {
   return id;
 }
 
-function sha256(value) {
-  return createHash('sha256').update(value, 'utf8').digest('hex');
-}
 
 function bind(record) {
   return {
@@ -579,14 +576,14 @@ function bind(record) {
   };
 }
 
-function assertIntact(row) {
-  if (sha256(String(row.document_data)) !== String(row.document_hash)) {
+function assertIntact(app, row) {
+  if (app.crypto.hash(String(row.document_data)) !== String(row.document_hash)) {
     throw new DocumentStoreError('SaitoSign document hash does not match its payload.', 'integrity');
   }
 }
 
-function present(row, now) {
-  assertIntact(row);
+function present(app, row, now) {
+  assertIntact(app, row);
   const result = metadata(row, now);
   result.document_data = String(row.document_data);
   if (result.is_encrypted) {

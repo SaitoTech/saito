@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const secp256k1 = require('secp256k1');
-const Crypto = require('../../../lib/saito/crypto').default;
+const Crypto = require('../../../lib/saito/core/crypto');
 const SaitoRecover = require('../../../lib/saito/ui/modals/saito-recovery/saito-recovery');
 const page = require('../../../mods/recovery/web/js/recover.js');
 

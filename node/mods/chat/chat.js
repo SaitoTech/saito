@@ -73,13 +73,6 @@ class Chat extends ModTemplate {
     this.online = false;
     this.black_list = [];
 
-    this.app.connection.on('encrypt-key-exchange-confirm', (data) => {
-      let group = this.returnOrCreateChatGroupFromMembers(data?.members);
-      this.app.connection.emit('chat-manager-render-request');
-      //Refresh the chat app if you are in it
-      this.app.connection.emit('chat-manager-opens-group', group);
-    });
-
     this.app.connection.on('remove-user-from-chat-group', async (group_id, member_id) => {
       let group = this.returnGroup(group_id);
       if (group) {
@@ -1587,8 +1580,7 @@ class Chat extends ModTemplate {
     }
 
     //
-    // Auto-recovery: encrypted DM could not be decrypted and we have no
-    // custom AES secret with the sender (typical after private-key reimport).
+    // An encrypted message that did not decrypt is not a chat message.
     //
     if (
       this.app.BROWSER &&
@@ -1597,24 +1589,6 @@ class Chat extends ModTemplate {
       tx.isTo(this.publicKey) &&
       !tx.isFrom(this.publicKey)
     ) {
-      let sender = tx.from[0]?.publicKey;
-      if (sender && !this.app.keychain.hasSharedSecret(sender)) {
-        let key = this.app.keychain.returnKey(sender, true);
-        let cooldown = 90000;
-        let recovering =
-          key?.aes_recovery_ts && Date.now() - key.aes_recovery_ts < cooldown;
-        let mid_exchange =
-          (key?.aes_privatekey || key?.aes_publicKey) && !key?.aes_secret;
-
-        if (!recovering && !mid_exchange) {
-          siteMessage(
-            `Requesting updated encryption key with ${this.app.keychain.returnUsername(sender)}....`,
-            5000
-          );
-          this.app.connection.emit('encrypt-regenerate-key-exchange', sender);
-        }
-      }
-
       return;
     }
 

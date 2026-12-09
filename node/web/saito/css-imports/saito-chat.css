@@ -352,6 +352,12 @@
   margin-left: var(--saito-space-md);
 }
 
+.chat-encrypted-icon {
+  flex: 0 0 auto;
+  color: var(--saito-muted-foreground);
+  font-size: 0.85em;
+}
+
 .chat-header-nav {
   display: flex;
   flex: 0 0 auto;
@@ -376,10 +382,6 @@
 .chat-header-nav > i:hover {
   background-color: var(--saito-primary);
   color: var(--saito-primary-foreground);
-}
-
-.fix-me {
-  cursor: pointer;
 }
 
 .chat-actions {
@@ -1311,11 +1313,6 @@
   white-space: nowrap;
 }
 
-.chat-settings-contact-secure {
-  color: var(--saito-primary);
-  font-size: 0.85em;
-}
-
 .chat-settings-contact-chevron {
   color: var(--saito-muted-foreground);
 }
@@ -1329,8 +1326,7 @@
   padding-top: var(--saito-space-sm);
 }
 
-.chat-settings-prefs-heading,
-.chat-settings-section-heading {
+.chat-settings-prefs-heading {
   margin: 0;
   font-family: var(--saito-font-medium);
   font-size: 1.67rem;
@@ -1460,8 +1456,7 @@
   border-top: 1px solid var(--saito-border);
 }
 
-.chat-settings-options-block,
-.chat-settings-encryption-block {
+.chat-settings-options-block {
   display: flex;
   flex-direction: column;
   gap: var(--saito-space-sm);
@@ -1507,17 +1502,6 @@
 
 .chat-settings-option-danger:hover .saito-modal-menu-option-icon {
   background: var(--saito-primary-foreground, #fff);
-}
-
-.chat-settings-encryption-note {
-  color: var(--saito-muted-foreground);
-  font-size: 0.92em;
-  line-height: 1.4;
-}
-
-.chat-settings-encryption-block .saito-button-secondary {
-  margin: var(--saito-space-xs) 0 0;
-  align-self: start;
 }
 
 @media (max-width: 600px) {
