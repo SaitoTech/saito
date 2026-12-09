@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { spawnSync } = require('child_process');
 const secp256k1 = require('secp256k1');
 const Crypto = require('../../../lib/saito/core/crypto');
 const SaitoRecover = require('../../../lib/saito/ui/modals/saito-recovery/saito-recovery');
@@ -140,11 +141,44 @@ describe('legacy recovery page', () => {
     do {
       privateKey = require('crypto').randomBytes(32);
     } while (!secp256k1.privateKeyVerify(privateKey));
-    const crypto = new Crypto({});
+    const generated = [];
+    const crypto = new Crypto({
+      core: {
+        crypto: {
+          // Jest cannot parse the WASM package's ESM snippet. Node can, and this
+          // is the same generate_private_key the server binds onto app.core.crypto.
+          generatePrivateKey() {
+            const result = spawnSync(
+              process.execPath,
+              ['-e', "process.stdout.write(require('saito-wasm/pkg/node').generate_private_key())"],
+              { cwd: path.join(__dirname, '../../..'), encoding: 'utf8' }
+            );
+            if (result.status !== 0) {
+              throw new Error(result.stderr || 'WASM generate_private_key failed');
+            }
+            generated.push(result.stdout);
+            return result.stdout;
+          }
+        }
+      }
+    });
     const publicKey = crypto.toBase58(secp256k1.publicKeyCreate(privateKey, true).toString('hex'));
-    const stored = crypto
-      .encryptWithPublicKey(Buffer.from(JSON.stringify(credentials), 'utf8'), publicKey)
-      .toString('base64');
+    const plaintext = Buffer.from(JSON.stringify(credentials), 'utf8');
+    const first = crypto.encryptWithPublicKey(plaintext, publicKey);
+    const second = crypto.encryptWithPublicKey(plaintext, publicKey);
+    const stored = first.toString('base64');
+
+    expect(generated.length).toBe(2);
+    for (const key of generated) {
+      expect(key).toMatch(/^[0-9a-f]{64}$/);
+      expect(secp256k1.privateKeyVerify(Buffer.from(key, 'hex'))).toBe(true);
+    }
+    expect(first.equals(second)).toBe(false);
+    for (const packet of [first, second]) {
+      expect(secp256k1.publicKeyVerify(packet.subarray(0, 33))).toBe(true);
+    }
+    expect(JSON.parse(crypto.decryptWithPrivateKey(first, privateKey.toString('hex')).toString('utf8'))).toEqual(credentials);
+    expect(JSON.parse(crypto.decryptWithPrivateKey(second, privateKey.toString('hex')).toString('utf8'))).toEqual(credentials);
 
     expect(page.identifyLegacyBackup(stored)).toBe('mixin');
     expect(page.decryptMixinBackup(stored, privateKey.toString('hex'))).toEqual(credentials);
@@ -152,6 +186,17 @@ describe('legacy recovery page', () => {
     require('../../../mods/recovery/web/js/secp256k1.js');
     expect(page.decryptMixinBackup(stored, privateKey.toString('hex'))).toEqual(credentials);
     expect(page.decryptMixinBackup(stored, '00'.repeat(32))).toBeNull();
+
+    // Ciphertext produced by the previous crypto-browserify ephemeral key.
+    const previousPrivateKey = 'da94a2b2264ab054c766855371b3add32767b2e9f18137401c391c405043f98a';
+    const previousCiphertext = 'AkuKuQJ7Mez1ni0ac9FmnLY81d7ezibn+w13keePFnMleyJjdCI6InRTc1hFMmtLZzd6VzlFcFgrT2F3QThFRytLSFZWRmx4NnJ6bXJLcHRyRXlyV3BvczcwSVRlSTQ3OUloQnhNVXhiRkhaQ01ndnRYTlh6cUxoaU1LazQyZGdza3ZWbVBNL3Vtd1hnamN6L1FyY3k5YnlKTWFRWTdCdVZ2UUhJMVJhNE9NT1V5MWgyWnh4YkloWmRUZVJBZz09IiwiaXYiOiJkN2M1Mzc5MjAxMjIzNGY1YjgxMzJkM2RiYjVmZjAzZiIsInMiOiJhOWIwODlkZDE0MGRmZDRiIn0=';
+    const previousCredentials = {
+      user_id: 'legacy-user',
+      full_name: 'Legacy User',
+      session_id: 'legacy-session'
+    };
+    expect(JSON.parse(crypto.decryptWithPrivateKey(Buffer.from(previousCiphertext, 'base64'), previousPrivateKey).toString('utf8'))).toEqual(previousCredentials);
+    expect(page.decryptMixinBackup(previousCiphertext, previousPrivateKey)).toEqual(previousCredentials);
   });
 
   test('restores a wallet only after onUpgrade succeeds', async () => {

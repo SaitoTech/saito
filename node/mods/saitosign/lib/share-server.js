@@ -1,4 +1,3 @@
-const { randomBytes } = require('crypto');
 const { configuredPublicOrigin } = require('./recovery');
 const { SHARE_RETENTION_MS, recipientList, invalidRecipients, normalizeEmail, shareLink, recipientLink, sameToken } = require('./share-protocol');
 const { allActionsSigned, signEmailVerification, createServerFinalization } = require('./auth');
@@ -17,7 +16,7 @@ function assignRecipientSecrets(app, recipients) {
     if (recipient?.verify_secret && recipient?.verify_hash) {
       return recipient;
     }
-    const verify_secret = randomBytes(32).toString('hex');
+    const verify_secret = app.crypto.generateSecureRandomBytes(32).toString('hex');
     return {
       ...recipient,
       verify_secret,
@@ -114,7 +113,7 @@ async function createShare(mod, data) {
   }
   const share = {
     document_id: stored.document_id,
-    token: randomBytes(32).toString('hex'),
+    token: mod.app.crypto.generateSecureRandomBytes(32).toString('hex'),
     purpose,
     originator_name: String(data.originator_name || '').trim() || 'A SaitoSign user',
     originator_email: String(data.originator_email || '').trim(),

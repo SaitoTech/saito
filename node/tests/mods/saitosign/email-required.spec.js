@@ -126,7 +126,13 @@ test('the server rejects a new configuration that removes email and keeps an exi
 
   let stored = false;
   const mod = {
-    app: {},
+    app: {
+      crypto: {
+        generateSecureRandomBytes(length = 32) {
+          return Buffer.alloc(length, 3);
+        }
+      }
+    },
     database: {
       saveDocument: async () => {
         stored = true;

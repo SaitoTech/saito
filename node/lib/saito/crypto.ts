@@ -1,4 +1,3 @@
-import crypto from 'crypto-browserify';
 import * as Base58 from 'base-58';
 import secp256k1 from 'secp256k1';
 const bip39 = require('bip39');
@@ -112,6 +111,17 @@ class Crypto {
     return Buffer.from(this.app.core.crypto.decrypt(key, ciphertext));
   }
 
+
+  public async generateRandomBytes(length: number = 32): Promise<Buffer> {
+    const bytes = await this.app.core.crypto.generateRandomBytes(length);
+    return Buffer.from(bytes);
+  }
+
+  public generateSecureRandomBytes(length: number = 32): Buffer {
+    const bytes = this.app.core.crypto.generateSecureRandomBytes(length);
+    return Buffer.from(bytes);
+  }
+
   generateKeys(): string {
     return this.app.core.crypto.generatePrivateKey();
   }
@@ -122,16 +132,6 @@ class Crypto {
 
   generateSharedSecret(privateKeyHex: string, publicKeyBase58: string): string {
     return this.app.core.crypto.generateSharedSecret(privateKeyHex, publicKeyBase58);
-  }
-
-  /**
-   * Creates a random number, but not a privatekey. used for
-   * XOR encryption in the game engine among other uses. public/private keypair. returns the string
-   * @returns {string} private key
-   */
-  generateRandomNumber() {
-    const randomNumber = crypto.randomBytes(32);
-    return randomNumber.toString('hex');
   }
 
   ///////////////////////////////////

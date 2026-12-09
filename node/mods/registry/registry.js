@@ -730,20 +730,8 @@ class Registry extends ModTemplate {
     if (!this.isValidPublicKey(peer?.publicKey) || sender !== peer.publicKey) {
       return 0;
     }
-    if (newtx.signature) {
-      const verify = this.app.crypto?.verifySignature;
-      if (
-        typeof verify !== 'function' ||
-        typeof newtx.getHashForSignature !== 'function' ||
-        !verify.call(
-          this.app.crypto,
-          newtx.getHashForSignature(),
-          newtx.signature,
-          sender
-        )
-      ) {
-        return 0;
-      }
+    if (!this.acceptsPeerSignature(newtx, sender)) {
+      return 0;
     }
 
     const data = txmsg.data;
@@ -1085,27 +1073,62 @@ class Registry extends ModTemplate {
       return 0;
     }
 
-    if (!this.app.BROWSER && this.publicKey == this.registry_publickey) {
+    if (!this.app.BROWSER) {
       try {
-        const rows = await this.database.findByIdentifier(identifier);
-        mycallback(this.validateIdentifierRows(rows, identifier));
+        const rows = this.validateIdentifierRows(
+          await this.database.findByIdentifier(identifier),
+          identifier
+        );
+        if (this.publicKey == this.registry_publickey || rows.length > 0) {
+          mycallback(rows);
+          return 1;
+        }
       } catch (err) {
-        mycallback([]);
+        if (this.publicKey == this.registry_publickey) {
+          mycallback([]);
+          return 1;
+        }
       }
-      return 1;
-    } else {
-      const peer = this.peers.find((candidate) => candidate.publicKey === this.registry_publickey);
-      if (!this.isValidPublicKey(peer?.publicKey)) {
-        mycallback([]);
-        return 0;
+    }
+
+    const peer = this.peers.find((candidate) => candidate.publicKey === this.registry_publickey);
+    if (!this.isValidPublicKey(peer?.publicKey)) {
+      mycallback([]);
+      return 0;
+    }
+    this.app.network.sendRequestAsTransaction(
+      'registry query',
+      { request: 'registry namecheck', identifier },
+      (rows) => mycallback(this.validateIdentifierRows(rows, identifier)),
+      peer.publicKey
+    );
+    return 1;
+  }
+
+  // Unsigned peer requests carry a 128-zero placeholder, which is truthy.
+  // getHashForSignature() is empty until generated, and app.crypto.verifySignature
+  // hashes that digest again, so a real signature is checked directly.
+  acceptsPeerSignature(newtx, sender) {
+    const signature = newtx?.signature;
+    if (!signature || (typeof signature === 'string' && /^0+$/.test(signature))) {
+      return true;
+    }
+    if (typeof signature !== 'string') {
+      return false;
+    }
+    try {
+      if (typeof newtx.generateHashForSignature === 'function') {
+        newtx.generateHashForSignature();
       }
-      this.app.network.sendRequestAsTransaction(
-        'registry query',
-        { request: 'registry namecheck', identifier },
-        (rows) => mycallback(this.validateIdentifierRows(rows, identifier)),
-        peer.publicKey
-      );
-      return 1;
+      const hash = typeof newtx.getHashForSignature === 'function' ? newtx.getHashForSignature() : null;
+      const digest = hash ? Buffer.from(hash) : null;
+      const verify = this.app.core?.crypto?.verifySignature;
+      if (typeof verify !== 'function' || !digest || digest.length !== 32) {
+        return false;
+      }
+      return verify(digest, signature, sender) === true;
+    } catch (err) {
+      return false;
     }
   }
 

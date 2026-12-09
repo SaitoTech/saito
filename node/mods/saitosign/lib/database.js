@@ -1,4 +1,3 @@
-const { randomBytes } = require('crypto');
 const { copy } = require('./document');
 const { versionsConflict, retentionExpiry } = require('./share-protocol');
 
@@ -91,7 +90,7 @@ class SaitoSignDatabase {
     };
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      record.document_id = randomBytes(16).toString('hex');
+      record.document_id = this.app.crypto.generateSecureRandomBytes(16).toString('hex');
       try {
         await this.run(
           `INSERT INTO satosign_documents (

@@ -1,7 +1,6 @@
 'use strict';
 
 const Crypto = require('../crypto').default;
-const crypto = require('crypto-browserify');
 const secp256k1 = require('secp256k1');
 
 class CryptoCore extends Crypto {
@@ -53,15 +52,11 @@ class CryptoCore extends Crypto {
       const publicKeyHex = this.fromBase58(recipientPublicKey);
       const publicKeyBuffer = Buffer.from(publicKeyHex, 'hex');
 
-      // Generate ephemeral key pair
-      let ephemeralPrivateKey;
-      let ephemeralPublicKey;
-
-      do {
-        ephemeralPrivateKey = crypto.randomBytes(32);
-      } while (!secp256k1.privateKeyVerify(ephemeralPrivateKey));
-
-      ephemeralPublicKey = Buffer.from(secp256k1.publicKeyCreate(ephemeralPrivateKey, false));
+      // generateKeys() returns the Rust/WASM secp256k1 private key as 64 hex characters.
+      const ephemeralPrivateKey = Buffer.from(this.generateKeys(), 'hex');
+      const ephemeralPublicKey = Buffer.from(
+        secp256k1.publicKeyCreate(ephemeralPrivateKey, false)
+      );
 
       // Compute shared secret using ECDH
       const sharedPoint = Buffer.from(

@@ -513,6 +513,8 @@ export default class Saito {
         verifySignature: wasm.verify_signature?.bind(wasm),
         encrypt: wasm.encrypt?.bind(wasm),
         decrypt: wasm.decrypt?.bind(wasm),
+        generateRandomBytes: wasm.generate_random_bytes?.bind(wasm),
+        generateSecureRandomBytes: wasm.generate_secure_random_bytes?.bind(wasm),
       },
 
       //

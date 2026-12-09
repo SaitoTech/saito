@@ -164,7 +164,7 @@ class Fileshare extends ModTemplate {
             text: 'Send File',
             icon,
             callback: function (app, id = '') {
-              const fileId = fss.app.crypto.generateRandomNumber().substring(0, 12);
+              const fileId = fss.app.crypto.hash(Math.random().toString(32)).substring(0, 12);
 
               fss.outgoing_files[fileId] = {
                 recipient,
@@ -229,7 +229,7 @@ class Fileshare extends ModTemplate {
   }
 
   sendFile() {
-    let fileId = this.app.crypto.generateRandomNumber().substring(0, 12);
+    let fileId = this.app.crypto.hash(Math.random().toString(32)).substring(0, 12);
 
     this.outgoing_files[fileId] = {
       overlay: new FileShareOverlay(this.app, this, fileId),
@@ -373,7 +373,7 @@ class Fileshare extends ModTemplate {
             this.outgoing_files[fileId].overlay.remove();
 
             //create a new item
-            let newfileid = this.app.crypto.generateRandomNumber().substring(0, 12);
+            let newfileid = this.app.crypto.hash(Math.random().toString(32)).substring(0, 12);
 
             this.app.connection.emit('relay-send-message', {
               recipient,
