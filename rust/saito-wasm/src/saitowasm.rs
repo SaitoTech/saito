@@ -45,9 +45,10 @@ use saito_core::core::util::configuration::Configuration;
 use saito_core::core::util::crypto::{
     decrypt as decrypt_core,
     encrypt as encrypt_core,
-    generate_keypair_from_private_key, 
+    generate_keypair_from_private_key,
     generate_random_bytes as generate_random_bytes_core,
-    generate_shared_secret as generate_shared_secret_core, 
+    generate_secure_random_bytes as generate_secure_random_bytes_core,
+    generate_shared_secret as generate_shared_secret_core,
     sign,
     sign_hash as sign_hash_core,
 };
@@ -1414,6 +1415,13 @@ pub fn decrypt(
 pub async fn generate_random_bytes(len: u32) -> Uint8Array {
     let bytes = generate_random_bytes_core(u64::from(len)).await;
     Uint8Array::from(bytes.as_slice())
+}
+
+#[wasm_bindgen]
+pub fn generate_secure_random_bytes(len: u32) -> Result<Uint8Array, JsValue> {
+    let bytes = generate_secure_random_bytes_core(u64::from(len))
+        .map_err(|err| JsValue::from(err.to_string()))?;
+    Ok(Uint8Array::from(bytes.as_slice()))
 }
 
 pub fn generate_keys_wasm() -> (SaitoPublicKey, SaitoPrivateKey) {

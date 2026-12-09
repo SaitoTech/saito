@@ -93,6 +93,20 @@ pub async fn generate_random_bytes(len: u64) -> Vec<u8> {
     }
 }
 
+/// Reads `len` bytes from the operating system CSPRNG.
+/// Returns [`CryptoError::RandomnessUnavailable`] if that source cannot provide them.
+pub fn generate_secure_random_bytes(len: u64) -> Result<Vec<u8>, CryptoError> {
+    if len == 0 {
+        return Ok(Vec::new());
+    }
+
+    let mut bytes = vec![0u8; len as usize];
+    let mut rng = OsRng;
+    rng.try_fill_bytes(&mut bytes)
+        .map_err(|_| CryptoError::RandomnessUnavailable)?;
+    Ok(bytes)
+}
+
 pub fn hash(data: &[u8]) -> SaitoHash {
     let mut hasher = Hasher::new();
     // Hashing in parallel can be faster if large enough
@@ -497,5 +511,29 @@ mod tests {
 
         assert_eq!(decrypt(&key, &first).unwrap(), plaintext);
         assert_eq!(decrypt(&key, &second).unwrap(), plaintext);
+    }
+
+    #[test]
+    fn generate_secure_random_bytes_returns_requested_length() {
+        for len in [0u64, 1, 15, 32, 33, 256] {
+            let bytes = generate_secure_random_bytes(len).unwrap();
+            assert_eq!(bytes.len() as u64, len);
+        }
+    }
+
+    #[test]
+    fn generate_secure_random_bytes_uses_os_csprng() {
+        fn assert_csprng<R: rand::CryptoRng + RngCore>() {}
+        assert_csprng::<OsRng>();
+
+        // Same seed as the ordinary test generator behind generate_random_bytes.
+        let mut ordinary = rand::rngs::StdRng::from_seed([0; 32]);
+        let ordinary_bytes: Vec<u8> = (0..32).map(|_| ordinary.gen()).collect();
+
+        let first = generate_secure_random_bytes(32).unwrap();
+        let second = generate_secure_random_bytes(32).unwrap();
+
+        assert_ne!(first, ordinary_bytes);
+        assert_ne!(first, second);
     }
 }
