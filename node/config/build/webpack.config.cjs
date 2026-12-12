@@ -147,9 +147,7 @@ webpack(
         http: false,
         https: false,
         stream: require.resolve('stream-browserify'),
-        buffer: require.resolve('buffer'),
-        crypto: require.resolve('crypto-browserify'),
-        'crypto-browserify': require.resolve('crypto-browserify')
+        buffer: require.resolve('buffer')
       }
     },
     experiments: {

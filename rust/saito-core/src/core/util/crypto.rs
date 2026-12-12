@@ -62,6 +62,33 @@ pub fn generate_keypair_from_private_key(slice: &[u8]) -> (SaitoPublicKey, Saito
     (public_key.serialize(), secret_bytes)
 }
 
+/// Returns the compressed 33-byte form of a compressed or uncompressed secp256k1 public key.
+pub fn compress_public_key(bytes: &[u8]) -> Result<SaitoPublicKey, secp256k1::Error> {
+    let public_key = PublicKey::from_slice(bytes)?;
+    Ok(public_key.serialize())
+}
+
+/// Returns whether `bytes` is a secp256k1 private scalar. Invalid input returns false.
+pub fn verify_private_key(bytes: &[u8]) -> bool {
+    SecretKey::from_slice(bytes).is_ok()
+}
+
+/// Encodes a 32-byte private key as its BIP39 English mnemonic.
+pub fn convert_private_key_to_bip39_mnemonic(private_key: &SaitoPrivateKey) -> String {
+    super::bip39::private_key_to_mnemonic(private_key)
+}
+
+/// Decodes a BIP39 mnemonic into a 32-byte secp256k1 private key.
+pub fn convert_bip39_mnemonic_to_private_key(
+    mnemonic: &str,
+) -> Result<SaitoPrivateKey, super::bip39::Bip39Error> {
+    let entropy = super::bip39::mnemonic_to_entropy(mnemonic)?;
+    if !verify_private_key(&entropy) {
+        return Err(super::bip39::Bip39Error::InvalidPrivateKey);
+    }
+    Ok(entropy)
+}
+
 pub fn sign_blob<'a>(vbytes: &'a mut Vec<u8>, private_key: &SaitoPrivateKey) -> &'a mut Vec<u8> {
     let sig = sign(&hash(vbytes.as_ref()), private_key);
     vbytes.extend(&sig);
@@ -535,5 +562,143 @@ mod tests {
 
         assert_ne!(first, ordinary_bytes);
         assert_ne!(first, second);
+    }
+
+    #[test]
+    fn compress_public_key_accepts_compressed_and_uncompressed_keys() {
+        let (_, private_key) = generate_keys();
+        let secret = SecretKey::from_slice(&private_key).unwrap();
+        let public_key = PublicKey::from_secret_key(&SECP256K1_SIGN, &secret);
+        let compressed = public_key.serialize();
+        let uncompressed = public_key.serialize_uncompressed();
+
+        assert_eq!(compressed.len(), 33);
+        assert_eq!(uncompressed.len(), 65);
+        assert_eq!(compress_public_key(&compressed).unwrap(), compressed);
+        assert_eq!(compress_public_key(&uncompressed).unwrap(), compressed);
+    }
+
+    #[test]
+    fn compress_public_key_matches_the_generator_point() {
+        // secp256k1 generator, private scalar 1. Same bytes as publicKeyConvert(uncompressed, true).
+        let uncompressed = hex::decode("0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8").unwrap();
+        let compressed = hex::decode("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798").unwrap();
+        assert_eq!(compress_public_key(&uncompressed).unwrap().to_vec(), compressed);
+        assert_eq!(compress_public_key(&compressed).unwrap().to_vec(), compressed);
+    }
+
+    #[test]
+    fn compress_public_key_rejects_invalid_input() {
+        assert!(compress_public_key(&[]).is_err());
+        assert!(compress_public_key(&[0u8; 33]).is_err());
+        assert!(compress_public_key(&[4u8; 65]).is_err());
+        assert!(compress_public_key(&[1u8; 32]).is_err());
+    }
+
+    #[test]
+    fn verify_private_key_accepts_only_scalars_below_the_curve_order() {
+        let curve_order: [u8; 32] = [
+            0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+            0xFF, 0xFE, 0xBA, 0xAE, 0xDC, 0xE6, 0xAF, 0x48, 0xA0, 0x3B, 0xBF, 0xD2, 0x5E, 0x8C,
+            0xD0, 0x36, 0x41, 0x41,
+        ];
+        let mut below_order = curve_order;
+        below_order[31] -= 1;
+
+        let (_, private_key) = generate_keys();
+        assert!(verify_private_key(&private_key));
+        assert!(verify_private_key(&below_order));
+        assert!(verify_private_key(&[1u8; 32]));
+
+        assert!(!verify_private_key(&[0u8; 32]));
+        assert!(!verify_private_key(&curve_order));
+        assert!(!verify_private_key(&[0xFFu8; 32]));
+        assert!(!verify_private_key(&[1u8; 31]));
+        assert!(!verify_private_key(&[1u8; 33]));
+        assert!(!verify_private_key(&[]));
+    }
+
+    #[test]
+    fn bip39_mnemonics_match_the_npm_phrases() {
+        let zero = [0u8; 32];
+        let mut one = [0u8; 32];
+        one[31] = 1;
+        let repeated = [0x11u8; 32];
+
+        assert_eq!(
+            convert_private_key_to_bip39_mnemonic(&zero),
+            ["abandon"; 23].join(" ") + " art"
+        );
+        assert_eq!(
+            convert_private_key_to_bip39_mnemonic(&one),
+            ["abandon"; 23].join(" ") + " diesel"
+        );
+        assert_eq!(
+            convert_private_key_to_bip39_mnemonic(&repeated),
+            "baby mass dust captain ".repeat(5) + "baby mass dust cake"
+        );
+        assert_eq!(
+            convert_bip39_mnemonic_to_private_key(&convert_private_key_to_bip39_mnemonic(&repeated))
+                .unwrap(),
+            repeated
+        );
+        assert_eq!(
+            convert_bip39_mnemonic_to_private_key(&convert_private_key_to_bip39_mnemonic(&one))
+                .unwrap(),
+            one
+        );
+    }
+
+    #[test]
+    fn bip39_decoder_rejects_invalid_phrases_and_scalars() {
+        let phrase = convert_private_key_to_bip39_mnemonic(&[0x11u8; 32]);
+        let mut words: Vec<&str> = phrase.split(' ').collect();
+        words[23] = "abandon";
+        assert_eq!(
+            convert_bip39_mnemonic_to_private_key(&words.join(" ")),
+            Err(super::super::bip39::Bip39Error::InvalidChecksum)
+        );
+        words = phrase.split(' ').collect();
+        words[23] = "notaword";
+        assert_eq!(
+            convert_bip39_mnemonic_to_private_key(&words.join(" ")),
+            Err(super::super::bip39::Bip39Error::UnknownWord)
+        );
+        assert_eq!(
+            convert_bip39_mnemonic_to_private_key(&words[..23].join(" ")),
+            Err(super::super::bip39::Bip39Error::InvalidWordCount)
+        );
+        assert_eq!(
+            convert_bip39_mnemonic_to_private_key(
+                "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+            ),
+            Err(super::super::bip39::Bip39Error::InvalidEntropyLength)
+        );
+        assert_eq!(
+            convert_bip39_mnemonic_to_private_key(&convert_private_key_to_bip39_mnemonic(&[0u8; 32])),
+            Err(super::super::bip39::Bip39Error::InvalidPrivateKey)
+        );
+
+        let fullwidth = phrase.replacen('b', "\u{FF42}", 1);
+        assert_eq!(
+            convert_bip39_mnemonic_to_private_key(&fullwidth).unwrap(),
+            [0x11u8; 32]
+        );
+        assert_eq!(
+            convert_bip39_mnemonic_to_private_key(&format!(" {phrase}")),
+            Err(super::super::bip39::Bip39Error::InvalidWordCount)
+        );
+        assert_eq!(
+            convert_bip39_mnemonic_to_private_key(&phrase.replacen(' ', "  ", 1)),
+            Err(super::super::bip39::Bip39Error::InvalidWordCount)
+        );
+        assert_eq!(
+            convert_bip39_mnemonic_to_private_key(&phrase.replacen('b', "B", 1)),
+            Err(super::super::bip39::Bip39Error::UnknownWord)
+        );
+        assert_eq!(
+            convert_bip39_mnemonic_to_private_key(&format!("{phrase}\n")),
+            Err(super::super::bip39::Bip39Error::UnknownWord)
+        );
     }
 }

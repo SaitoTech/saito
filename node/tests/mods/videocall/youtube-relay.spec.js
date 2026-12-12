@@ -15,7 +15,15 @@ const RELAY_UNAVAILABLE = 'YouTube streaming is unavailable because no connected
 
 function browserYouTube() {
   const storage = { queryDatabase: jest.fn(), saveOptions: jest.fn() };
-  const mod = { app: { BROWSER: 1, options: {}, storage, network: { sendRequest: jest.fn() } } };
+  const mod = {
+    app: {
+      BROWSER: 1,
+      options: {},
+      storage,
+      network: { sendRequest: jest.fn() },
+      crypto: { hash: (value) => require('crypto').createHash('sha256').update(String(value)).digest('hex') }
+    }
+  };
   const youtube = new YouTube(mod);
   youtube.onstatus = () => {};
   return youtube;
@@ -23,7 +31,14 @@ function browserYouTube() {
 
 function serverYouTube() {
   const storage = { queryDatabase: jest.fn(), saveOptions: jest.fn() };
-  const mod = { app: { BROWSER: 0, options: {}, storage } };
+  const mod = {
+    app: {
+      BROWSER: 0,
+      options: {},
+      storage,
+      crypto: { hash: (value) => require('crypto').createHash('sha256').update(String(value)).digest('hex') }
+    }
+  };
   return new YouTube(mod);
 }
 

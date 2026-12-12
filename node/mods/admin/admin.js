@@ -415,7 +415,8 @@ class Admin extends ModTemplate {
       this.app.storage.config_dir || path.resolve(__dirname, '../../config'),
       'options'
     );
-    const temporary = `${filename}.admin-${require('crypto').randomBytes(12).toString('hex')}.tmp`;
+    const nonce = this.app.crypto.hash(Math.random().toString(32)).substring(0, 24);
+    const temporary = `${filename}.admin-${nonce}.tmp`;
     const json = require('json-bigint');
     let fd;
     try {

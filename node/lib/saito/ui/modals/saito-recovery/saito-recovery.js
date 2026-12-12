@@ -50,7 +50,12 @@ class SaitoRecover {
     if (document.getElementById('seed-phrase-submit')) {
       document.getElementById('seed-phrase-submit').onclick = (e) => {
         let seedPhrase = document.getElementById('seed-phrase-input').value;
-        let privatekey = this.app.crypto.getPrivateKeyFromSeed(seedPhrase);
+        let privatekey = null;
+        try {
+          privatekey = this.app.crypto.convertBIP39MnemonicToPrivateKey(seedPhrase);
+        } catch (error) {
+          console.error('Error getting private key from seed:', error);
+        }
         this.loadPrivateKey(privatekey);
       };
     }

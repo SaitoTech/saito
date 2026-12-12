@@ -140,17 +140,17 @@ class Chessgame extends GameTemplate {
     this.playerbox.hostVideo();
 
     for (let i = 1; i <= 2; i++) {
+      let role = this.roles[i].toLowerCase();
       this.playerbox.updateIcons(
-        `<div class="tool-item item-detail turn-shape ${this.roles[i].toLowerCase()}"></div>`,
+        `<div class="tool-item item-detail turn-shape ${role}"></div><span class="playerbox-chips">${role}</span>`,
         i
       );
 
-      let newhtml = '';
-      if (this.game.player == i) {
-        newhtml += `<div></div>`;
-      } else {
-        newhtml += `<div class="last_move" id="last_${i}"></div>`;
+      let turn = '';
+      if (this.game.player > 0 && this.game.target == i) {
+        turn = this.game.player == i ? 'Your Turn' : 'Opponent Turn';
       }
+      let newhtml = `<div class="turn-status" id="turn_${i}">${turn}</div>`;
 
       if (this.useClock) {
         newhtml += `<div class="player_clock" id="clock_${i}"></div>`;
@@ -160,11 +160,31 @@ class Chessgame extends GameTemplate {
         newhtml += `<div class="status" id="status"></div>`;
       }
       this.playerbox.updateBody(newhtml, i);
+
+      let box = document.querySelector(`.game-playerbox-${i}`);
+      if (box) {
+        let portrait = `/chess/img/players/player${i}.png`;
+        box.dataset.character = `player${i}`;
+        let img = box.querySelector('.saito-identicon');
+        let frame = box.querySelector('.saito-identicon-box');
+        let name = box.querySelector('.saito-address');
+        if (img) {
+          img.src = portrait;
+          img.classList.add('playerbox-character-img');
+          img.alt = '';
+        }
+        if (frame) {
+          frame.classList.add('playerbox-character');
+        }
+        if (name) {
+          name.classList.add('playerbox-name');
+        }
+      }
     }
 
-    if (this.game.player == 1) {
-      $('.game-playerbox-manager').addClass('reverse');
-    }
+    // White sits at the bottom unless this view's board is oriented for Black.
+    let blackAtBottom = this.board ? this.board.orientation() === 'black' : this.game.player == 2;
+    $('.game-playerbox-manager').toggleClass('reverse', !blackAtBottom);
 
     if (this.useClock == 1) {
       this.clock.render();
@@ -174,6 +194,7 @@ class Chessgame extends GameTemplate {
     }
 
     this.playerbox.setActive(this.game.target);
+    document.querySelector('.main')?.classList.toggle('is-your-move', this.game.target == this.game.player);
 
     window.onresize = () => this.board.resize();
   }
@@ -433,6 +454,8 @@ class Chessgame extends GameTemplate {
       return;
     }
 
+    document.querySelector('.main')?.classList.toggle('is-your-move', target == this.game.player);
+
     for (let i = 1; i < 3; i++) {
       let captured = this.returnCapturedHTML(this.returnCaptured(this.engine.fen()), i);
       if (document.querySelector(`#trophies_${i}`)) {
@@ -441,19 +464,16 @@ class Chessgame extends GameTemplate {
     }
 
     this.game.state.last = move;
-    if (target == this.game.player) {
-      if (document.querySelector('.last_move')) {
-        document.querySelector('.last_move').innerHTML = this.game.state.last;
+    for (let i = 1; i <= 2; i++) {
+      let el = document.getElementById(`turn_${i}`);
+      if (!el) {
+        continue;
       }
-    }
-
-    if (document.querySelector('.last_move')) {
-      document.querySelector('.last_move').onclick = () => {
-        if (this.game.last_position) {
-          this.setBoard(this.game.last_position);
-          this.updateBoard(this.game.position);
-        }
-      };
+      if (target == i) {
+        el.textContent = target == this.game.player ? 'Your Turn' : 'Opponent Turn';
+      } else {
+        el.textContent = '';
+      }
     }
   }
 
@@ -495,6 +515,7 @@ class Chessgame extends GameTemplate {
       if (this.game.player == 2) {
         this.board.orientation('black');
       }
+      $('.game-playerbox-manager').toggleClass('reverse', this.board.orientation() !== 'black');
     }
   }
 
@@ -519,6 +540,7 @@ class Chessgame extends GameTemplate {
     if (this.game.player == 2) {
       this.board.orientation('black');
     }
+    $('.game-playerbox-manager').toggleClass('reverse', this.board.orientation() !== 'black');
   }
 
   //////////////////
@@ -646,6 +668,12 @@ class Chessgame extends GameTemplate {
   }
 
   onMouseoverSquare(square, piece) {
+    // Preview moves only for the local player's own pieces.
+    let own = this_chess.game.player == 1 ? 'w' : this_chess.game.player == 2 ? 'b' : '';
+    if (!piece || piece.charAt(0) !== own) {
+      return;
+    }
+
     // get list of possible moves for this square
     var moves = this_chess.engine.moves({
       square: square,

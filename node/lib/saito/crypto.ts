@@ -1,6 +1,4 @@
 import * as Base58 from 'base-58';
-import secp256k1 from 'secp256k1';
-const bip39 = require('bip39');
 
 class Crypto {
   public app: any;
@@ -143,11 +141,12 @@ class Crypto {
    * @param {string} pubkey
    * @returns {string} compressed publickey
    */
-  compressPublicKey(pubkey) {
-    // prettier-ignore
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore
-    return this.toBase58(secp256k1.publicKeyConvert(Buffer.from(pubkey, "hex"), true).toString("hex"));
+  compressPublicKey(pubkey: string): string {
+    return this.toBase58(this.app.core.crypto.compressPublicKey(pubkey));
+  }
+
+  verifyPrivateKey(privateKey: string): boolean {
+    return this.app.core.crypto.verifyPrivateKey(privateKey);
   }
 
   /**
@@ -306,36 +305,12 @@ class Crypto {
     return /^[A-HJ-NP-Za-km-z1-9]*$/.test(t);
   }
 
-  generateSeedFromPrivateKey(existingPrivateKey: String) {
-    // Create a seed that will deterministically generate your key first
-    let seed = Buffer.from(existingPrivateKey, 'hex');
-
-    // Generate mnemonic from this seed
-    const mnemonic = bip39.entropyToMnemonic(seed);
-
-    return mnemonic;
+  convertPrivateKeyToBIP39Mnemonic(privateKey: string): string {
+    return this.app.core.crypto.convertPrivateKeyToBIP39Mnemonic(privateKey);
   }
 
-  getPrivateKeyFromSeed(mnemonic: string) {
-    try {
-      // Validate the mnemonic
-      if (!bip39.validateMnemonic(mnemonic)) {
-        throw new Error('Invalid mnemonic');
-      }
-
-      // Convert mnemonic back to entropy
-      const privateKey = bip39.mnemonicToEntropy(mnemonic);
-
-      // Verify if this is a valid secp256k1 private key
-      if (!secp256k1.privateKeyVerify(Buffer.from(privateKey, 'hex'))) {
-        throw new Error('Generated private key is not valid for secp256k1');
-      }
-
-      return privateKey;
-    } catch (error) {
-      console.error('Error getting private key from seed:', error);
-      return null;
-    }
+  convertBIP39MnemonicToPrivateKey(mnemonic: string): string {
+    return this.app.core.crypto.convertBIP39MnemonicToPrivateKey(mnemonic);
   }
 
   ////////////////////////

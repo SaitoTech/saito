@@ -43,6 +43,7 @@ use saito_core::core::routing_thread::{RoutingEvent, RoutingThread};
 use saito_core::core::storage::storage::Storage;
 use saito_core::core::util::configuration::Configuration;
 use saito_core::core::util::crypto::{
+    compress_public_key as compress_public_key_core,
     decrypt as decrypt_core,
     encrypt as encrypt_core,
     generate_keypair_from_private_key,
@@ -51,6 +52,9 @@ use saito_core::core::util::crypto::{
     generate_shared_secret as generate_shared_secret_core,
     sign,
     sign_hash as sign_hash_core,
+    convert_bip39_mnemonic_to_private_key as convert_bip39_mnemonic_to_private_key_core,
+    convert_private_key_to_bip39_mnemonic as convert_private_key_to_bip39_mnemonic_core,
+    verify_private_key as verify_private_key_core,
 };
 use saito_core::core::verification_thread::{VerificationThread, VerifyRequest};
 use secp256k1::SECP256K1;
@@ -1063,6 +1067,46 @@ pub fn generate_shared_secret(
     let secret = generate_shared_secret_core(&private_key, &public_key)
         .map_err(|e| JsValue::from(format!("Failed generating shared secret: {:?}", e)))?;
     Ok(secret.to_hex().into())
+}
+
+#[wasm_bindgen]
+pub fn compress_public_key(public_key: JsString) -> Result<JsString, JsValue> {
+    let text = public_key
+        .as_string()
+        .ok_or_else(|| JsValue::from("Failed parsing public key string"))?;
+    let bytes = hex::decode(text).map_err(|_| JsValue::from("Failed parsing public key hex"))?;
+    let compressed = compress_public_key_core(&bytes)
+        .map_err(|err| JsValue::from(format!("Failed compressing public key: {:?}", err)))?;
+    Ok(compressed.to_hex().into())
+}
+
+#[wasm_bindgen]
+pub fn convert_private_key_to_bip39_mnemonic(private_key: JsString) -> Result<JsString, JsValue> {
+    let private_key: SaitoPrivateKey = string_to_hex(private_key).or(Err(JsValue::from(
+        "Failed parsing private key string to key",
+    )))?;
+    Ok(convert_private_key_to_bip39_mnemonic_core(&private_key).into())
+}
+
+#[wasm_bindgen]
+pub fn convert_bip39_mnemonic_to_private_key(mnemonic: JsString) -> Result<JsString, JsValue> {
+    let text = mnemonic
+        .as_string()
+        .ok_or_else(|| JsValue::from("Failed parsing mnemonic string"))?;
+    let private_key = convert_bip39_mnemonic_to_private_key_core(&text)
+        .map_err(|err| JsValue::from(format!("Failed decoding BIP39 mnemonic: {:?}", err)))?;
+    Ok(private_key.to_hex().into())
+}
+
+#[wasm_bindgen]
+pub fn verify_private_key(private_key: JsString) -> bool {
+    let Some(text) = private_key.as_string() else {
+        return false;
+    };
+    let Ok(bytes) = hex::decode(text) else {
+        return false;
+    };
+    verify_private_key_core(&bytes)
 }
 
 #[wasm_bindgen]

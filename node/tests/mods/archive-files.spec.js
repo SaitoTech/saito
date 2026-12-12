@@ -12,6 +12,7 @@ const Archive = require('../../mods/archive/archive');
 const StorageCore = require('../../lib/saito/core/storage-core').default;
 
 const validSignature = 'a'.repeat(128);
+const archiveNonce = '0123456789abcdef01234567';
 
 function withArchiveDirectory(callback) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'saito-archive-test-'));
@@ -39,7 +40,7 @@ test('archive file paths accept canonical signatures and reject path-like identi
 test('archive writes, reads, and deletes preserve large transaction files', () => {
   withArchiveDirectory(({ root, archiveDir }) => {
     const body = 'serialized transaction'.repeat(3000);
-    writeArchiveFile(fs, archiveDir, validSignature, body);
+    writeArchiveFile(fs, archiveDir, validSignature, body, archiveNonce);
     assert.equal(readArchiveFile(fs, archiveDir, validSignature), body);
     assert.equal(deleteArchiveFile(fs, archiveDir, validSignature), true);
     assert.equal(fs.existsSync(path.join(root, validSignature)), false);
@@ -49,7 +50,12 @@ test('archive writes, reads, and deletes preserve large transaction files', () =
 test('Archive stores and retrieves large transactions beside the configured SQLite file', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'saito-archive-location-'));
   const databaseDir = path.join(root, 'databases');
-  const app = { BROWSER: 0, wallet: { getPublicKey: () => 'server' }, options: { archive: { last_prune: Date.now() } } };
+  const app = {
+    BROWSER: 0,
+    wallet: { getPublicKey: () => 'server' },
+    options: { archive: { last_prune: Date.now() } },
+    crypto: { generateRandomBytes: async (length) => Buffer.alloc(length, 7) }
+  };
   const storage = new StorageCore(app, root);
   app.storage = storage;
   storage.database_dir = databaseDir;
@@ -63,15 +69,32 @@ test('Archive stores and retrieves large transactions beside the configured SQLi
     let body = 'a'.repeat(50001);
     const tx = { signature: validSignature, from: [{ publicKey: 'sender' }], timestamp: 1, serialize_to_web: () => body };
     const filename = path.join(databaseDir, 'archive', validSignature);
-    await archive.saveTransaction(tx);
-    assert.equal(fs.readFileSync(filename, 'utf8'), body);
-    assert.equal((await db.get('SELECT tx FROM archives')).tx, '');
-    body = 'b'.repeat(50001);
-    await archive.updateTransaction(tx);
-    assert.equal((await archive.loadTransactions({ sig: validSignature }))[0].tx, body);
-    assert.equal(await archive.deleteTransaction(tx), true);
-    assert.equal(fs.existsSync(filename), false);
-    assert.equal(fs.existsSync(path.join(root, 'archive')), false);
+    const expectedNonce = Buffer.alloc(12, 7).toString('hex');
+    const opened = [];
+    const storageFs = storage.returnFileSystem();
+    const openSync = storageFs.openSync;
+    storageFs.openSync = (file, ...rest) => {
+      opened.push(String(file));
+      return openSync.call(storageFs, file, ...rest);
+    };
+    try {
+      await archive.saveTransaction(tx);
+      assert.equal(fs.readFileSync(filename, 'utf8'), body);
+      assert.equal((await db.get('SELECT tx FROM archives')).tx, '');
+      body = 'b'.repeat(50001);
+      await archive.updateTransaction(tx);
+      assert.equal((await archive.loadTransactions({ sig: validSignature }))[0].tx, body);
+      assert.equal(await archive.deleteTransaction(tx), true);
+      assert.equal(fs.existsSync(filename), false);
+      assert.equal(fs.existsSync(path.join(root, 'archive')), false);
+      const temporaryNames = opened.filter((file) => file.endsWith('.tmp'));
+      assert.equal(temporaryNames.length, 2);
+      for (const file of temporaryNames) {
+        assert.match(path.basename(file), new RegExp(`^\\.${validSignature}\\.\\d+\\.${expectedNonce}\\.tmp$`));
+      }
+    } finally {
+      storageFs.openSync = openSync;
+    }
   } finally {
     timer.mockRestore();
     await Promise.all(storage.db.map((db) => db.close()));
@@ -91,7 +114,7 @@ test('archive writes and reads refuse symlinks', () => {
       }
       throw err;
     }
-    assert.throws(() => writeArchiveFile(fs, archiveDir, validSignature, 'overwrite'));
+    assert.throws(() => writeArchiveFile(fs, archiveDir, validSignature, 'overwrite', archiveNonce));
     assert.throws(() => readArchiveFile(fs, archiveDir, validSignature));
     assert.throws(() => deleteArchiveFile(fs, archiveDir, validSignature));
     assert.equal(fs.readFileSync(outside, 'utf8'), 'keep');
@@ -235,4 +258,38 @@ test('database rows with invalid signatures cannot trigger archive file reads', 
   const rows = await archive.loadTransactions({ field1: 'moves' });
   assert.equal(rows[0].tx, '');
   assert.deepEqual(filesystemPaths, []);
+});
+
+test('archive temporary names keep the signature, pid, and nonce', () => {
+  withArchiveDirectory(({ archiveDir }) => {
+    const opened = [];
+    const wrapped = {
+      ...fs,
+      openSync(file, ...args) {
+        opened.push(file);
+        return fs.openSync(file, ...args);
+      }
+    };
+    writeArchiveFile(wrapped, archiveDir, validSignature, 'body', archiveNonce);
+    assert.match(
+      path.basename(opened[0]),
+      new RegExp(`^\\.${validSignature}\\.\\d+\\.${archiveNonce}\\.tmp$`)
+    );
+    assert.equal(fs.statSync(path.join(archiveDir, validSignature)).mode & 0o777, 0o600);
+    assert.equal(fs.readdirSync(archiveDir).some((name) => name.endsWith('.tmp')), false);
+  });
+});
+
+test('a pre-created archive temporary path does not replace the destination', () => {
+  withArchiveDirectory(({ archiveDir }) => {
+    const destination = path.join(archiveDir, validSignature);
+    const temporary = path.join(
+      archiveDir,
+      `.${validSignature}.${process.pid}.${archiveNonce}.tmp`
+    );
+    fs.writeFileSync(destination, 'original');
+    fs.writeFileSync(temporary, 'occupied');
+    assert.throws(() => writeArchiveFile(fs, archiveDir, validSignature, 'replacement', archiveNonce));
+    assert.equal(fs.readFileSync(destination, 'utf8'), 'original');
+  });
 });

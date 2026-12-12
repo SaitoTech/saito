@@ -24,6 +24,9 @@
 #saito-header .game-menu {
   position: relative;
   margin: unset;
+  /* Match #saito-header.game .hamburger-container and the header's right inset */
+  margin-top: 0.833rem;
+  margin-left: 1.667rem;
 }
 
 .game-menu ul,
@@ -347,7 +350,7 @@
 
   .game-menu .game-menu-mobile-toggle {
     position: absolute;
-    top: 0;
+    top: 0.833rem;
     left: 100%;
     display: flex;
     align-items: center;

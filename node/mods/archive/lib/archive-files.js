@@ -1,5 +1,4 @@
 const path = require('path');
-const crypto = require('crypto');
 
 // Saito transaction signatures are 64-byte secp256k1 signatures serialized as
 // 128 hexadecimal characters. Keep archive identifiers narrower than paths.
@@ -54,7 +53,7 @@ function assertRegularArchiveFile(fs, filename) {
   }
 }
 
-function writeArchiveFile(fs, directory, signature, contents) {
+function writeArchiveFile(fs, directory, signature, contents, nonce) {
   const filename = resolveArchiveFilePath(directory, signature, fs);
   assertRegularArchiveFile(fs, filename);
 
@@ -65,7 +64,7 @@ function writeArchiveFile(fs, directory, signature, contents) {
 
   const temporary = path.join(
     path.dirname(filename),
-    `.${signature}.${process.pid}.${crypto.randomBytes(12).toString('hex')}.tmp`
+    `.${signature}.${process.pid}.${nonce}.tmp`
   );
   let fd;
   try {

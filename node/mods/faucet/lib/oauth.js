@@ -412,7 +412,7 @@ class FaucetOAuth {
       }
 
       try {
-        const pkce = TwitterOAuth.createPkce();
+        const pkce = await TwitterOAuth.createPkce(oauth_self.app);
         const state = Buffer.from(JSON.stringify({ pk: publickey }), 'utf8').toString(
           'base64url'
         );

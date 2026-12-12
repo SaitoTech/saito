@@ -563,7 +563,8 @@ class Archive extends ModTemplate {
         const fs = this.app?.storage?.returnFileSystem();
         if (fs) {
           try {
-            writeArchiveFile(fs, this.archiveDirectory, newObj.sig, newObj.tx);
+            const nonce = (await this.app.crypto.generateRandomBytes(12)).toString('hex');
+            writeArchiveFile(fs, this.archiveDirectory, newObj.sig, newObj.tx, nonce);
             await this.app.storage.runDatabase(
               'UPDATE archives SET tx = $tx WHERE sig = $sig',
               { $tx: '', $sig: newObj.sig },
@@ -741,7 +742,8 @@ class Archive extends ModTemplate {
         const fs = this.app?.storage?.returnFileSystem();
         if (fs) {
           try {
-            writeArchiveFile(fs, this.archiveDirectory, tx_to_update, newObj.tx);
+            const nonce = (await this.app.crypto.generateRandomBytes(12)).toString('hex');
+            writeArchiveFile(fs, this.archiveDirectory, tx_to_update, newObj.tx, nonce);
           } catch (err) {
             console.warn('Archive transaction file write rejected', err.code || err.message);
             throw err;

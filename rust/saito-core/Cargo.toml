@@ -24,6 +24,8 @@ rand = { version = "=0.8.5", features = ["getrandom"] }
 pretty_env_logger = "=0.5.0"
 byteorder = "=1.5.0"
 blake3 = { version = "=1.5.0", features = ["rayon"] }
+sha2 = "=0.10.8"
+unicode-normalization = "=0.1.24"
 aes = "=0.7.5"
 block-modes = "=0.8.1"
 merkle = "=1.11.0"
