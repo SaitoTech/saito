@@ -9,10 +9,6 @@
      ------------------------------------------------------------ */
   --saito-white: #fff;
   --saito-black: #000;
-  --saito-gray-200: #c9c9c9;
-  --saito-gray-600: #5d5d5d;
-  --saito-gray-850: #1a1a1a;
-  --saito-gray-900: #0c0c0c;
   --saito-red: #f71f3d;
   --saito-red-dark: #e8001e;
   --saito-green: #3df71f;
@@ -134,7 +130,4 @@
 
   /* NFT artwork stage — 1:1, ~240px at desktop rem. Image size, not card chrome. */
   --saito-nft-image-size: 20rem;
-
-  --border-padding-normal: 1rem;
-  --border-padding-wide: 2rem;
 }

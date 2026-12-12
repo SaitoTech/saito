@@ -77,7 +77,7 @@
 }
 
 .editable-content {
-  border: 1px solid var(--saito-gray-600);
+  border: 1px solid #5d5d5d;
   background-color: whitesmoke;
   color: black;
   padding: 0.25em;

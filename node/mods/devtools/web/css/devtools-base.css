@@ -70,7 +70,7 @@ textarea {
 #cancel-file {
   position: absolute;
   background: var(--saito-primary);
-  color: var(--saito-gray-850);
+  color: #1a1a1a;
   padding: 0.2rem 0.5rem;
   border-radius: 50%;
   cursor: pointer;
@@ -135,7 +135,7 @@ textarea {
 }
 
 #saito-app-generate-btn.active:hover {
-  color: var(--saito-gray-850);
+  color: #1a1a1a;
 }
 
 .saito-overlay-backdrop {
