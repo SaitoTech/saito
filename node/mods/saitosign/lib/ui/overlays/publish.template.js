@@ -114,9 +114,11 @@ function publishTemplate(state) {
   const back = canGoBack(state)
     ? `<button type="button" class="saito-button-square" data-publish-action="back" aria-label="Back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button>`
     : '';
+  const footerBack = state.step === 'ready' ? back : '';
+  const headerBack = footerBack ? '' : back;
   const progress = centeredProgress(state);
   const heading = !progress && slide.title
-    ? `<div class="step-head">${back}<h3 class="title">${escapeHTML(slide.title)}</h3></div>`
+    ? `<div class="step-head">${headerBack}<h3 class="title">${escapeHTML(slide.title)}</h3></div>`
     : '';
   const subtitle = !progress && slide.subtitle
     ? `<p class="subtitle">${escapeHTML(slide.subtitle)}</p>`
@@ -127,6 +129,9 @@ function publishTemplate(state) {
   const choiceScreen = state.step === 'share' || state.step === 'signer' || state.step === 'decide-sign' || state.step === 'signature-complete' || state.step === 'signature-export' || state.step === 'signature-upload' || state.step === 'signature-uploaded' || state.step === 'share-method' || state.step === 'share-privacy' || state.step === 'share-exported' || state.step === 'share-progress' || state.step === 'share-sent';
   const forward = !choiceScreen && action
     ? `<button type="button" class="${action.disabled ? 'saito-button-secondary' : 'saito-button-primary'}" data-publish-action="${action.action}"${action.disabled ? ' disabled' : ''}>${escapeHTML(action.label)}</button>`
+    : '';
+  const footer = footerBack || forward
+    ? `<div class="actions">${footerBack ? `<div class="actions-left">${footerBack}</div>` : ''}${forward}</div>`
     : '';
 
   return `
@@ -140,10 +145,33 @@ function publishTemplate(state) {
             <div class="stage">${slide.body}</div>
           </div>
         </div>
-        ${forward ? `<div class="actions">${forward}</div>` : ''}
+        ${footer}
       </div>
     </div>
   `;
 }
 
+function refreshPublishDom(doc, state) {
+  const panel = doc.querySelector('#saitosign-publish-step');
+  const actionBar = doc.querySelector('.saitosign-publish .actions');
+  const content = panel?.closest('.content');
+  const temp = doc.createElement('div');
+  temp.innerHTML = publishTemplate(state).trim();
+  const next = temp.querySelector('#saitosign-publish-step');
+  const nextActions = temp.querySelector('.saitosign-publish .actions');
+  if (next && panel) {
+    panel.replaceWith(next);
+  }
+  if (nextActions) {
+    if (actionBar) {
+      actionBar.replaceWith(nextActions);
+    } else if (content) {
+      content.appendChild(nextActions);
+    }
+  } else if (actionBar) {
+    actionBar.remove();
+  }
+}
+
 module.exports = publishTemplate;
+module.exports.refreshPublishDom = refreshPublishDom;

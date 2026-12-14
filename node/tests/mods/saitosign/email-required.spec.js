@@ -63,6 +63,9 @@ test('email stays checked and the other verification methods stay optional', () 
   state.options.photo = false;
   state.options.passport = false;
   const slide = selectSlide(state);
+  assert.equal(slide.title, 'Verification Requirements');
+  assert.match(slide.body, /What forms of verification do signers need to provide\?/);
+  assert.match(slide.body, /data-plan="premium"/);
   assert.match(slide.body, /data-share-option="email"[^>]*checked disabled/);
   assert.match(slide.body, /data-share-option="photo"/);
   assert.match(slide.body, /data-share-option="passport"/);

@@ -1,6 +1,8 @@
 const ManagerTemplate = require('./manager.template');
 const ManagerHeaderTemplate = require('./manager-header.template');
 const ManagerScrollFooterTemplate = require('./manager-scroll-footer.template');
+const FeedNavTemplate = require('./feed-nav.template');
+const FeedComposerTemplate = require('./composer.template');
 const ManagerLoadMore = require('./manager-load-more');
 const TweetTemplate = require('./tweet.template');
 const SaitoImageOverlay = require('../../../lib/saito/ui/saito-image-overlay/saito-image-overlay');
@@ -14,6 +16,7 @@ class Manager {
     this.container = container;
 
     this.mode = 'timeline';
+    this.feed = 'foryou';
     this.active_signature = '';
     this.active_thread_id = '';
     this.active_profile_key = '';
@@ -262,6 +265,7 @@ class Manager {
     }
 
     this.ensureShell();
+    this.ensureFeedChrome();
     this.updateModeVisibility();
 
     switch (this.mode) {
@@ -352,6 +356,7 @@ class Manager {
     }
 
     this.syncFeedHeader();
+    this.syncFeedChrome();
   }
 
   /**
@@ -414,6 +419,248 @@ class Manager {
     }
 
     root.classList.toggle('has-header', showHeader);
+  }
+
+  ensureFeedChrome() {
+    const root = document.querySelector(this.container);
+    const body = root?.querySelector(':scope > .body');
+
+    if (!root || !body) {
+      return;
+    }
+
+    if (!root.querySelector(':scope > .feed-nav')) {
+      body.insertAdjacentHTML('beforebegin', FeedNavTemplate(this.feed));
+      this.bindFeedNav();
+    }
+
+    if (!body.querySelector(':scope > .feed-composer')) {
+      const profile = this.mod.profile || {};
+      body.insertAdjacentHTML(
+        'afterbegin',
+        FeedComposerTemplate({
+          avatar: profile.avatar,
+          name: profile.name
+        })
+      );
+      this.bindFeedComposer();
+    }
+  }
+
+  bindFeedNav() {
+    const nav = document.querySelector(`${this.container} > .feed-nav`);
+
+    if (!nav || nav.dataset.feedNavBound === '1') {
+      return;
+    }
+
+    nav.dataset.feedNavBound = '1';
+
+    nav.addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-feed]');
+
+      if (!tab || !nav.contains(tab)) {
+        return;
+      }
+
+      e.preventDefault();
+      this.setFeed(tab.getAttribute('data-feed'));
+    });
+
+    nav.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') {
+        return;
+      }
+
+      const tabs = [...nav.querySelectorAll('[data-feed]')];
+      const current = tabs.findIndex((tab) => tab.getAttribute('data-feed') === this.feed);
+      if (current < 0) {
+        return;
+      }
+
+      e.preventDefault();
+      const next =
+        e.key === 'ArrowRight'
+          ? tabs[(current + 1) % tabs.length]
+          : tabs[(current - 1 + tabs.length) % tabs.length];
+      next.focus();
+      this.setFeed(next.getAttribute('data-feed'));
+    });
+  }
+
+  bindFeedComposer() {
+    const composer = document.querySelector(`${this.container} .feed-composer`);
+    const draft = composer?.querySelector('.draft');
+    const post = composer?.querySelector('.post');
+
+    if (!composer || !draft || !post || composer.dataset.feedComposerBound === '1') {
+      return;
+    }
+
+    composer.dataset.feedComposerBound = '1';
+
+    const maxDraftHeight = () => {
+      const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 12;
+      return root * 16;
+    };
+
+    const resizeDraft = () => {
+      const max = maxDraftHeight();
+      draft.style.height = 'auto';
+      const next = Math.min(draft.scrollHeight, max);
+      draft.style.height = `${next}px`;
+      draft.style.overflowY = draft.scrollHeight > max ? 'auto' : 'hidden';
+    };
+
+    const syncPost = () => {
+      post.disabled = draft.disabled || draft.value.trim().length === 0;
+    };
+
+    const overlay = () => this.mod.compose_overlay;
+
+    const publish = async () => {
+      const compose = overlay();
+      const text = draft.value;
+
+      if (!compose || post.disabled || text.trim().length === 0) {
+        return;
+      }
+
+      draft.disabled = true;
+      post.disabled = true;
+
+      try {
+        const tx = await compose.submitExternal(text);
+
+        if (tx) {
+          draft.value = '';
+          resizeDraft();
+        }
+      } finally {
+        draft.disabled = false;
+        syncPost();
+      }
+    };
+
+    const openTool = (tool) => {
+      const compose = overlay();
+
+      if (!compose || draft.disabled) {
+        return;
+      }
+
+      compose.open({
+        text: draft.value,
+        onComplete: (result) => {
+          if (result) {
+            draft.value = '';
+          } else {
+            draft.value = compose.getText();
+          }
+
+          resizeDraft();
+          syncPost();
+        }
+      });
+
+      if (tool === 'emoji') {
+        compose.showPicker('emoji');
+      } else if (tool === 'gif') {
+        compose.openGifPicker();
+      } else if (tool === 'image') {
+        compose.getRoot()?.querySelector('.file-input')?.click();
+      }
+    };
+
+    draft.addEventListener('input', () => {
+      resizeDraft();
+      syncPost();
+    });
+
+    draft.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        publish();
+      }
+    });
+
+    post.addEventListener('click', (e) => {
+      e.preventDefault();
+      publish();
+    });
+
+    composer.addEventListener('click', (e) => {
+      const control = e.target.closest('[data-compose]');
+
+      if (!control || !composer.contains(control) || control.disabled) {
+        return;
+      }
+
+      e.preventDefault();
+      openTool(control.getAttribute('data-compose'));
+    });
+
+    resizeDraft();
+    syncPost();
+  }
+
+  syncFeedChrome() {
+    const root = document.querySelector(this.container);
+    const show = this.mode === 'timeline';
+    const nav = root?.querySelector(':scope > .feed-nav');
+    const composer = root?.querySelector(':scope > .body > .feed-composer');
+
+    if (nav) {
+      nav.hidden = !show;
+      nav.querySelectorAll('[data-feed]').forEach((tab) => {
+        const selected = tab.getAttribute('data-feed') === this.feed;
+        tab.classList.toggle('active', selected);
+        tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+        tab.tabIndex = selected ? 0 : -1;
+      });
+    }
+
+    if (composer) {
+      composer.hidden = !show;
+      const profile = this.mod.profile || {};
+      const avatar = composer.querySelector('.avatar');
+
+      if (avatar && profile.avatar) {
+        avatar.src = profile.avatar;
+        avatar.alt = profile.name || 'You';
+      }
+    }
+  }
+
+  setFeed(feed) {
+    if (feed !== 'foryou' && feed !== 'following' && feed !== 'media') {
+      return;
+    }
+
+    const scroller = this.getScrollContainer();
+
+    if (this.feed === feed) {
+      if (scroller) {
+        scroller.scrollTop = 0;
+      }
+      return;
+    }
+
+    this.feed = feed;
+    this.syncFeedChrome();
+
+    const panel = document.querySelector(this.getActivePanelSelector('timeline'));
+    panel?.querySelectorAll(':scope > article.tweet').forEach((node) => node.remove());
+
+    if (scroller) {
+      scroller.scrollTop = 0;
+    }
+
+    this.fillTimelineToViewport();
+
+    if (this.mode === 'timeline' && this.isNearBottom()) {
+      this.loadMoreIfNeeded();
+    }
   }
 
   /**
@@ -706,7 +953,7 @@ class Manager {
       timeline: {
         loading: 'Loading tweets...',
         error: 'All peer tweets displayed.',
-        empty: 'Peers have not returned any tweets',
+        empty: this.getTimelineEmptyMessage(),
         end: 'Peers have no more tweets.'
       },
       notifications: {
@@ -1288,6 +1535,51 @@ class Manager {
       .filter(Boolean);
   }
 
+  getTimelineEmptyMessage() {
+    if (this.feed === 'following') {
+      return 'No posts from people in your contacts yet.';
+    }
+
+    if (this.feed === 'media') {
+      return 'No posts with images yet.';
+    }
+
+    return 'Peers have not returned any tweets';
+  }
+
+  /**
+   * Home, Following, and Media are views of the loaded timeline.
+   * Following uses wallet contacts. Media uses posts that already carry images
+   * or a YouTube id. Neither view fetches a separate feed.
+   */
+  tweetMatchesFeed(tweet) {
+    if (!tweet) {
+      return false;
+    }
+
+    if (this.feed === 'media') {
+      const images = Array.isArray(tweet.images) ? tweet.images.filter(Boolean) : [];
+      return images.length > 0 || Boolean(tweet.youtube_id);
+    }
+
+    if (this.feed === 'following') {
+      return this.isKnownContact(tweet.publicKey);
+    }
+
+    return true;
+  }
+
+  isKnownContact(publicKey) {
+    const key = String(publicKey || '');
+
+    if (!key || key === this.mod.publicKey) {
+      return false;
+    }
+
+    const keys = this.app.keychain?.returnKeys?.() || [];
+    return keys.some((entry) => entry?.publicKey === key);
+  }
+
   getUnrenderedTimelineSignatures() {
     const rendered = this.getRenderedTimelineSignatures();
     const pending = new Set(this.pending_newer_tweets);
@@ -1295,6 +1587,7 @@ class Manager {
     return (this.mod.tweets_timeline || []).filter((signature) => {
       const tweet = this.mod.getTweet(signature);
       return tweet && !tweet.parent_id && !tweet.ephemeral &&
+        this.tweetMatchesFeed(tweet) &&
         !rendered.has(signature) && !pending.has(signature);
     });
   }
@@ -1674,7 +1967,7 @@ class Manager {
   }
 
   insertTimelineTweet(tweet) {
-    if (!tweet || tweet.parent_id) {
+    if (!tweet || tweet.parent_id || !this.tweetMatchesFeed(tweet)) {
       return;
     }
 

@@ -1,5 +1,17 @@
 const { escapeHTML, keyPreviewHTML } = require('./publish.escape');
 
+function knownSignerList(people) {
+  const list = Array.isArray(people) ? people : [];
+  if (!list.length) {
+    return '';
+  }
+  const options = list.map((person) => `
+    <option value="${escapeHTML(person.name)}">${escapeHTML(person.email)}</option>
+    <option value="${escapeHTML(person.email)}">${escapeHTML(person.name)}</option>
+  `).join('');
+  return `<datalist id="saitosign-known-signers-you">${options}</datalist>`;
+}
+
 function signerOptions(state) {
   const options = state.signers
     .map((signer) => {
@@ -31,7 +43,8 @@ function signSlide(state) {
               <button type="button" class="saito-button-secondary" data-publish-action="confirm-you">Confirm</button>
             </div>
             <div class="new-signer" data-new-signer hidden>
-              <input data-new-signer-name type="text" placeholder="name or email" aria-label="Signer name" autocomplete="name" />
+              <input data-new-signer-name type="text" placeholder="name or email" aria-label="Signer name" autocomplete="name" list="saitosign-known-signers-you" />
+              ${knownSignerList(state.knownSigners)}
               <button type="button" data-publish-action="add-signer">Add</button>
             </div>
           </div>

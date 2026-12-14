@@ -61,7 +61,16 @@ class CreateNFT {
     }
 
     if (!this.defaults?.type) {
-      const common = new Set(['image', 'token', 'text', 'css', 'json', 'js', 'saito-app']);
+      const common = new Set([
+        'image',
+        'token',
+        'text',
+        'css',
+        'json',
+        'js',
+        'saito-app',
+        'avatar-nft'
+      ]);
       for (const opt of [...typeDropdown.options]) {
         if (!common.has(opt.value)) {
           opt.remove();
@@ -619,7 +628,14 @@ class CreateNFT {
 
           // Optional module hook — generic UI does not import modules.
           if (typeof modobj.on_file_selected === 'function') {
-            await modobj.on_file_selected(file, { file_name });
+            const prepared = await modobj.on_file_selected(file, { file_name });
+            if (prepared === false) {
+              return;
+            }
+            if (typeof prepared === 'string' && prepared.startsWith('data:')) {
+              file = prepared;
+              this.file = prepared;
+            }
           }
 
           // Image-bearing module NFTs (e.g. store-nft-rental) get a normal preview.

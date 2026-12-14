@@ -6,6 +6,18 @@ function escapeHTML(value) {
     .replace(/"/g, '&quot;');
 }
 
+function knownSignerList(people) {
+  const list = Array.isArray(people) ? people : [];
+  if (!list.length) {
+    return '';
+  }
+  const options = list.map((person) => `
+    <option value="${escapeHTML(person.name)}">${escapeHTML(person.email)}</option>
+    <option value="${escapeHTML(person.email)}">${escapeHTML(person.name)}</option>
+  `).join('');
+  return `<datalist id="saitosign-known-signers-field">${options}</datalist>`;
+}
+
 function fieldTemplate(view) {
   const chooseNew = Boolean(view.choose_new);
   const signerReady = view.signer_ready !== false;
@@ -51,8 +63,9 @@ function fieldTemplate(view) {
         </select>
       </label>
       <div class="new-signer"${chooseNew ? '' : ' hidden'}>
-        <input data-signer-name type="text" placeholder="name" value="${escapeHTML(view.new_name || '')}" aria-label="Signer name" autocomplete="name" />
-        <input data-signer-email type="email" placeholder="email" value="${escapeHTML(view.new_email || '')}" aria-label="Signer email" autocomplete="off" />
+        <input data-signer-name type="text" placeholder="name" value="${escapeHTML(view.new_name || '')}" aria-label="Signer name" autocomplete="name" list="saitosign-known-signers-field" />
+        <input data-signer-email type="email" placeholder="email" value="${escapeHTML(view.new_email || '')}" aria-label="Signer email" autocomplete="off" list="saitosign-known-signers-field" />
+        ${knownSignerList(view.known_signers)}
       </div>
       <div class="what"${signerReady ? '' : ' hidden'}>
         <select data-field-type aria-label="What should this user do?"${disabled}>${types}</select>

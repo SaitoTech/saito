@@ -139,6 +139,10 @@
   background: color-mix(in srgb, var(--saito-primary) 14%, var(--saito-secondary));
 }
 
+.saitosign-publish .option[data-plan="premium"] {
+  display: none;
+}
+
 .saitosign-publish .kicker {
   color: var(--saito-primary);
   font-family: var(--saito-font-heavy);
@@ -652,7 +656,8 @@
 }
 
 .saitosign-publish .signing-table {
-  width: 100%;
+  width: calc(100% - 2.4rem);
+  margin-inline: 1.2rem;
   border-collapse: collapse;
   color: var(--saito-foreground);
   font-size: var(--font-size-medium);
@@ -665,6 +670,16 @@
   border-bottom: 1px solid var(--saito-border);
   text-align: left;
   vertical-align: top;
+}
+
+.saitosign-publish .signing-table th:first-child,
+.saitosign-publish .signing-table td:first-child {
+  padding-left: 0;
+}
+
+.saitosign-publish .signing-table th:last-child,
+.saitosign-publish .signing-table td:last-child {
+  padding-right: 0;
 }
 
 .saitosign-publish .signing-table th {
@@ -711,6 +726,15 @@
   max-width: 52rem;
   margin: 0 auto;
   text-align: center;
+}
+
+.saitosign-publish .step[data-step="share-sent"] .share-result {
+  max-width: 88rem;
+}
+
+.saitosign-publish .step[data-step="share-sent"] .share-status,
+.saitosign-publish .step[data-step="share-sent"] .share-confirm .share-instruction {
+  white-space: nowrap;
 }
 
 .saitosign-publish .share-confirm {
@@ -807,7 +831,7 @@
   outline: none;
 }
 
-.saitosign-publish .share-fallback .share-text-link[data-publish-action="download-completed"] {
+.saitosign-publish .share-instruction .share-text-link[data-publish-action="download-completed"] {
   color: var(--saito-primary);
   font-family: var(--saito-font-medium);
   font-size: var(--font-size-medium);
@@ -1883,6 +1907,11 @@
   .saitosign-publish-host,
   .saitosign-publish {
     width: calc(100vw - 2rem);
+  }
+
+  .saitosign-publish .step[data-step="share-sent"] .share-status,
+  .saitosign-publish .step[data-step="share-sent"] .share-confirm .share-instruction {
+    white-space: normal;
   }
 
   .saitosign-publish .choice,

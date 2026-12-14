@@ -471,8 +471,34 @@ class ComposeOverlay {
   }
 
   getText() {
+    if (this.external_text != null) {
+      return this.external_text;
+    }
+
     const input = this.getRoot()?.querySelector('.input');
     return input ? input.value : '';
+  }
+
+  /**
+   * Post text from the inline feed composer through the existing submit path.
+   * Image, emoji, and GIF composition stay on the overlay.
+   */
+  async submitExternal(text) {
+    if (this.posting) {
+      return;
+    }
+
+    this.external_text = String(text ?? '');
+    this.mode = 'post';
+    this.reply_to = this.default_reply_to;
+    this.edit_tweet = null;
+    this.images = [];
+
+    try {
+      return await this.submit();
+    } finally {
+      this.external_text = null;
+    }
   }
 
   updateCharacterCount() {

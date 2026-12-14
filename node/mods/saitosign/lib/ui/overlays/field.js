@@ -133,6 +133,7 @@ class FieldOverlay {
       return;
     }
 
+    form.knownSigners = this.view?.known_signers || [];
     const signer_select = form.querySelector('[data-field-signer]');
     const type_select = form.querySelector('[data-field-type]');
     const extra = form.querySelector('.new-signer');
@@ -182,11 +183,13 @@ class FieldOverlay {
       }
     });
 
-    form.querySelector('[data-signer-name]')?.addEventListener('input', () => {
+    form.querySelector('[data-signer-name]')?.addEventListener('input', (event) => {
+      fillCompanion(form, event.target);
       showError(form, '');
       refreshDisclosure();
     });
-    form.querySelector('[data-signer-email]')?.addEventListener('input', () => {
+    form.querySelector('[data-signer-email]')?.addEventListener('input', (event) => {
+      fillCompanion(form, event.target);
       showError(form, '');
       refreshDisclosure();
     });
@@ -251,6 +254,36 @@ class FieldOverlay {
     if (place) {
       place.addEventListener('click', commit);
     }
+  }
+}
+
+function fillCompanion(form, source) {
+  const known = form?.knownSigners;
+  if (!Array.isArray(known) || !source) {
+    return;
+  }
+  const value = source.value.trim();
+  if (!value) {
+    return;
+  }
+  const email = isEmailAddress(value) ? value.toLowerCase() : '';
+  let match = null;
+  if (email) {
+    match = known.find((person) => person.email === email) || null;
+  } else {
+    const named = known.filter((person) => person.name.toLowerCase() === value.toLowerCase());
+    match = named.length === 1 ? named[0] : null;
+  }
+  if (!match) {
+    return;
+  }
+  const nameInput = form.querySelector('[data-signer-name]');
+  const emailInput = form.querySelector('[data-signer-email]');
+  if (source === nameInput && emailInput && !emailInput.value.trim()) {
+    emailInput.value = match.email;
+  }
+  if (source === emailInput && nameInput) {
+    nameInput.value = match.name;
   }
 }
 

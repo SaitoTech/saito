@@ -1,20 +1,37 @@
-module.exports = (composer) => {
+function escapeAttribute(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+module.exports = ({ avatar = '', name = '' } = {}) => {
+  const safeName = escapeAttribute(name || 'You');
+  const safeAvatar = escapeAttribute(avatar || '/saito/img/dreamscape.png');
+
   return `
-    <section class="composer">
-      <img class="composer-avatar" src="${composer.avatar}" alt="Your avatar" />
-      <div class="composer-body">
-        <div class="composer-surface">
-          <textarea class="composer-input" placeholder="${composer.placeholder}" rows="3"></textarea>
-          <div class="composer-actions">
-            <div class="composer-tools">
-              <button class="composer-tool" type="button" title="Image"><i class="fa-regular fa-image"></i></button>
-              <button class="composer-tool" type="button" title="GIF"><i class="fa-regular fa-face-smile"></i></button>
-              <button class="composer-tool" type="button" title="Poll"><i class="fa-solid fa-chart-simple"></i></button>
-              <button class="composer-tool" type="button" title="Schedule"><i class="fa-regular fa-calendar"></i></button>
-            </div>
-            <button class="composer-submit saito-button-primary small" type="button">Tweet</button>
-          </div>
+    <section class="feed-composer" aria-label="Create a post" hidden>
+      <img class="avatar saito-identicon" src="${safeAvatar}" alt="${safeName}" />
+      <textarea
+        class="draft"
+        rows="1"
+        placeholder="What's happening?"
+        aria-label="What's happening?"
+      ></textarea>
+      <div class="bar">
+        <div class="tools">
+          <button type="button" class="tool" data-compose="image" aria-label="Add images" title="Add images">
+            <i class="fa-regular fa-image" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="tool" data-compose="emoji" aria-label="Add emoji" title="Add emoji">
+            <i class="fa-regular fa-face-smile" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="tool" data-compose="gif" aria-label="Add GIF" title="Add GIF">
+            <i class="fa-solid fa-photo-film" aria-hidden="true"></i>
+          </button>
         </div>
+        <button type="button" class="post" disabled>Post</button>
       </div>
     </section>
   `;

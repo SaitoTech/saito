@@ -6,6 +6,18 @@ function escapeHTML(value) {
     .replace(/"/g, '&quot;');
 }
 
+function knownSignerList(people, id) {
+  const list = Array.isArray(people) ? people : [];
+  if (!list.length) {
+    return '';
+  }
+  const options = list.map((person) => `
+    <option value="${escapeHTML(person.name)}">${escapeHTML(person.email)}</option>
+    <option value="${escapeHTML(person.email)}">${escapeHTML(person.name)}</option>
+  `).join('');
+  return `<datalist id="${id}">${options}</datalist>`;
+}
+
 function pct(value) {
   return `${(Number(value) * 100).toFixed(2)}%`;
 }
@@ -28,7 +40,8 @@ function signersHTML(view) {
   const form = view.adding_signer
     ? `
       <form class="add-signer">
-        <input data-signer-name type="text" placeholder="name or email" aria-label="Signer name" autocomplete="name" />
+        <input data-signer-name type="text" placeholder="name or email" aria-label="Signer name" autocomplete="name" list="saitosign-known-signers-people" />
+        ${knownSignerList(view.known_signers, 'saitosign-known-signers-people')}
         <button type="submit" class="primary">Add</button>
       </form>
     `

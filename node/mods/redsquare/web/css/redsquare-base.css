@@ -349,9 +349,21 @@ body.redsquare-body #saito-container > .main {
   overflow: hidden;
 }
 
-/* Keep the shared publish control pinned to the feed when its rail action is unavailable. */
+/* Publish control appears once the inline composer has left the feed. */
+body.redsquare-body .saito-floating-menu {
+  pointer-events: none;
+}
+
 body.redsquare-body .saito-floating-menu .saito-floating-plus-btn {
-  display: none;
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(0.6rem) scale(0.92);
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease,
+    visibility 160ms ease;
 }
 
 body.redsquare-body .saito-floating-menu.redsquare-post-offscreen {
@@ -361,7 +373,10 @@ body.redsquare-body .saito-floating-menu.redsquare-post-offscreen {
 }
 
 body.redsquare-body .saito-floating-menu.redsquare-post-offscreen .saito-floating-plus-btn {
-  display: flex;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
 }
 
 @media (max-width: 1200px) {

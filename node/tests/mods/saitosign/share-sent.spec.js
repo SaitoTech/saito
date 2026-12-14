@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { JSDOM } = require('jsdom');
 const shareFlowSlide = require('../../../mods/saitosign/lib/ui/overlays/distribute.template');
 const publishTemplate = require('../../../mods/saitosign/lib/ui/overlays/publish.template');
 const shareSlide = require('../../../mods/saitosign/lib/ui/overlays/publish.share');
@@ -22,12 +23,16 @@ test('the finished share screen is a confirmation without a step title', () => {
   const failed = sent('stored');
   assert.equal(success.title, '');
   assert.equal(failed.title, '');
-  assert.match(success.body, /Your document is safely uploaded and ready to share/);
+  assert.match(success.body, /Your document is ready to share/);
   assert.match(success.body, /Invitation emails have been sent to your recipients/);
   assert.doesNotMatch(success.body, /could not send the invitation emails/);
-  assert.match(failed.body, /SaitoSign could not send the invitation emails/);
+  assert.match(failed.body, /SaitoSign could not send the invitation emails\./);
+  assert.doesNotMatch(failed.body, /You can still share the document using the link below/);
   assert.doesNotMatch(failed.body, /Invitation emails have been sent/);
-  assert.match(success.body, /available for 2 days, then deleted/);
+  assert.match(success.body, /You may also send others the above link \(valid for two days\)\./);
+  assert.match(failed.body, /Share this link instead \(valid for two days\)/);
+  assert.doesNotMatch(failed.body, /You may also send others the above link/);
+  assert.doesNotMatch(success.body, /available for 2 days, then deleted/);
   assert.doesNotMatch(success.body, /download a backup/);
   assert.doesNotMatch(failed.body, /data-publish-action="share-backup"/);
   assert.match(success.body, /data-publish-action="share-copy"/);
@@ -67,6 +72,38 @@ test('password encryption stays available to the sharing checks', () => {
   assert.equal(shareProtectionError({ protect: true, password: 'secret', confirm: 'secret' }), '');
 });
 
+test('processing hides the Continue button left over from the ready screen', () => {
+  const ready = publishTemplate({
+    step: 'ready',
+    history: ['select'],
+    signers: [{
+      index: 0,
+      name: 'Ada',
+      email: 'ada@example.com',
+      places: 1,
+      signed: false,
+      creator: true,
+      requirements: ['Signature required: all pages']
+    }]
+  });
+  const dom = new JSDOM(`<!DOCTYPE html><body>${ready}</body>`);
+  publishTemplate.refreshPublishDom(dom.window.document, {
+    step: 'share-progress',
+    history: ['ready'],
+    shareView: {
+      outcome: 'working',
+      detail: 'Preparing your document...',
+      busy: true
+    },
+    signers: []
+  });
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('#saitosign-publish-step').dataset.step, 'share-progress');
+  assert.match(doc.body.textContent, /Preparing your document/);
+  assert.equal(doc.querySelector('.saitosign-publish .actions'), null);
+  assert.equal(doc.querySelector('[data-publish-action="ready-yes"]'), null);
+});
+
 test('the ready screen continues with one footer button', () => {
   const html = publishTemplate({
     step: 'ready',
@@ -81,19 +118,16 @@ test('the ready screen continues with one footer button', () => {
       requirements: ['Signature required: all pages']
     }]
   });
-  assert.match(html, /<h3 class="title">Digital Signatures Required:<\/h3>/);
+  assert.match(html, /<h3 class="title">Ready to Sign\?<\/h3>/);
   assert.match(html, /Email Address/);
   assert.match(html, /ada@example.com/);
   assert.match(html, /Signature required: all pages/);
   assert.match(html, />Not signed</);
-  assert.match(html, /data-publish-action="back"/);
-  assert.match(html, /<div class="actions"><button type="button" class="saito-button-primary" data-publish-action="ready-yes">Continue<\/button><\/div>/);
-<<<<<<< HEAD
-  assert.match(html, /Continue sends an invitation to each email address above/);
-=======
-  assert.match(html, /Clicking continue will send an email to each signing party with instructions on how to sign this document\. The links will be valid for two days\. If you are a signatory and wish to sign the document before sharing, you can <button type="button" class="share-text-link" data-publish-action="ready-sign">click here<\/button> to verify your identity in advance\./);
->>>>>>> staging
-  assert.match(html, /<button type="button" class="share-text-link" data-publish-action="ready-sign">click here<\/button>/);
+  assert.match(html, /<div class="actions"><div class="actions-left"><button type="button" class="saito-button-square" data-publish-action="back"/);
+  assert.doesNotMatch(html, /<div class="step-head"><button[^>]*data-publish-action="back"/);
+  assert.match(html, /data-publish-action="ready-yes">Continue<\/button><\/div>/);
+  assert.match(html, /Click continue to begin the process of signing this document\./);
+  assert.doesNotMatch(html, /ready-sign|click here/);
   assert.doesNotMatch(html, /Ready to share document\?|Encrypt document with password|ready-no|status-choice|I'm ready to sign or share|I need to add more signatures|Is this document ready to sign/);
 });
 
@@ -183,8 +217,8 @@ test('a completed document status downloads the archive instead of asking to sha
   assert.match(completed.body, /<th>Status<\/th>/);
   assert.match(completed.body, /ada@example.com/);
   assert.match(completed.body, /data-signer-audit="0"/);
-  assert.match(completed.body, /All required signatures have been completed\. Share the completed document with the people who need it\./);
-  assert.match(completed.body, /data-publish-action="download-completed">Download completed document/);
+  assert.match(completed.body, /This document has been signed\. <button type="button" class="share-text-link" data-publish-action="download-completed">download<\/button>/);
+  assert.doesNotMatch(completed.body, /All required signatures have been completed|Download completed document/);
   assert.doesNotMatch(completed.body, /I need to share this document|status-choice/);
 
   const preparing = shareSlide({

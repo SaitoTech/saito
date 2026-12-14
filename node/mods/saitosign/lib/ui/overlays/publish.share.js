@@ -133,8 +133,7 @@ function decideChoices() {
 
 function signedActions() {
   return `
-    <p class="share-instruction">All required signatures have been completed. Share the completed document with the people who need it.</p>
-    <p class="share-fallback"><button type="button" class="share-text-link" data-publish-action="download-completed">Download completed document</button></p>
+    <p class="share-instruction">This document has been signed. <button type="button" class="share-text-link" data-publish-action="download-completed">download</button></p>
   `;
 }
 
@@ -159,11 +158,11 @@ function readyActions() {
 
 function readySlide(state) {
   return {
-    title: 'Digital Signatures Required:',
+    title: 'Ready to Sign?',
     body: `
       <div class="share-step">
         ${peopleHTML(state)}
-        <p class="share-instruction">Clicking continue will send an email to each signing party with instructions on how to sign this document. The links will be valid for two days. If you are a signatory and wish to sign the document before sharing, you can <button type="button" class="share-text-link" data-publish-action="ready-sign">click here</button> to verify your identity in advance.</p>
+        <p class="share-instruction">Click continue to begin the process of signing this document.</p>
       </div>
     `
   };
@@ -304,12 +303,12 @@ function signatureUploadedSlide(state) {
       <div class="share-step share-result">
         <div class="share-confirm">
           <i class="fa-solid fa-circle-check share-mark" aria-hidden="true"></i>
-          <p class="share-status">Document Successfully Signed and Uploaded</p>
-          <p class="share-instruction">You have successfully uploaded your signatures and verification information. You will receive an email notification once all parties have completed signing the document.</p>
-          <p class="share-instruction">You can return to the document status page at any time to inspect the signing progress and review the cryptographic signatures and attestations.</p>
+          <p class="share-status">Document Signed Successfully</p>
+          <p class="share-instruction">You will receive an email when everyone has finished signing.</p>
+          <p class="share-instruction">It is now safe to close this browser tab.</p>
           ${email}
           ${linkField}
-          <button type="button" class="share-backup-button" data-publish-action="view-document-status">View Document Status</button>
+          <button type="button" class="share-backup-button" data-publish-action="return-home">Return to home page</button>
         </div>
       </div>
     `

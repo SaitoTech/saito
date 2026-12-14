@@ -616,6 +616,7 @@ function rememberEmail(app, publickey, email) {
     data.identifier = '';
   }
   app.keychain.addKey(key, data);
+  require('./known-signers').dropCachedSigner(app, address);
 }
 
 function emailVerificationMessage(email, publickey) {

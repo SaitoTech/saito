@@ -1,9 +1,11 @@
 /* Namespace: .manager — feed chrome only (not tweet content)
  *
  * Column ownership:
- *   .manager  → flex column shell (fills .main)
- *   .header   → pinned chrome (never scrolls)
- *   .body     → sole scrollport for feed panels
+ *   .manager       → flex column shell (fills .main)
+ *   .feed-nav      → pinned feed tabs (never scrolls)
+ *   .header        → pinned detail chrome (never scrolls)
+ *   .body          → sole scrollport for the composer and feed panels
+ *   .feed-composer → invitation at the top of the scrollport
  */
 
 .manager {
@@ -48,6 +50,205 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+.manager > .feed-nav[hidden],
+.manager > .body > .feed-composer[hidden] {
+  display: none !important;
+}
+
+.manager > .feed-nav {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  min-width: 0;
+  background: var(--saito-card-wash);
+  border-bottom: 1px solid var(--saito-border);
+}
+
+.manager > .feed-nav .tab {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 4.4rem;
+  padding: var(--saito-space-sm) var(--saito-space-xs);
+  border: 0;
+  background: transparent;
+  color: var(--saito-muted-foreground);
+  font-family: var(--saito-font-medium);
+  font-size: 1.42rem;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.manager > .feed-nav .tab:hover,
+.manager > .feed-nav .tab:focus-visible {
+  color: var(--saito-foreground);
+  background: var(--saito-highlight);
+  outline: none;
+}
+
+.manager > .feed-nav .tab:focus-visible {
+  box-shadow: var(--saito-focus-ring);
+}
+
+.manager > .feed-nav .tab.active,
+.manager > .feed-nav .tab.active:hover,
+.manager > .feed-nav .tab.active:focus-visible {
+  color: var(--saito-foreground);
+  background: var(--saito-highlight);
+}
+
+.manager > .feed-nav .tab .label {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.manager > .feed-nav .tab .label::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.42rem;
+  height: 0.22rem;
+  border-radius: var(--saito-radius-full);
+  background: var(--saito-primary);
+  opacity: 0;
+  transform: scaleX(0.65);
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+
+.manager > .feed-nav .tab.active .label::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.manager > .body > .feed-composer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'avatar draft'
+    'avatar bar';
+  column-gap: var(--saito-space-md);
+  align-items: start;
+  padding: var(--saito-space-md) var(--saito-space-md) var(--saito-space-sm);
+  border-bottom: 1px solid var(--saito-border);
+  background: var(--saito-background);
+}
+
+.manager > .body > .feed-composer .avatar {
+  grid-area: avatar;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-top: 0.15rem;
+}
+
+.manager > .body > .feed-composer .draft {
+  grid-area: draft;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.4rem;
+  max-height: 16rem;
+  margin: 0;
+  padding: 0.7rem 0 0;
+  border: 0;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: var(--saito-foreground);
+  font-family: var(--saito-font);
+  font-size: 1.25rem;
+  line-height: 1.45;
+}
+
+.manager > .body > .feed-composer .draft::placeholder {
+  color: var(--saito-muted-foreground);
+  opacity: 1;
+}
+
+.manager > .body > .feed-composer .draft:focus,
+.manager > .body > .feed-composer .draft:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.manager > .body > .feed-composer .bar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saito-space-sm);
+  min-width: 0;
+  min-height: 3.2rem;
+}
+
+.manager > .body > .feed-composer .tools {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+}
+
+.manager > .body > .feed-composer .tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.2rem;
+  height: 3.2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--saito-radius-full);
+  background: transparent;
+  color: var(--saito-muted-foreground);
+  font-size: 1.35rem;
+  cursor: pointer;
+}
+
+.manager > .body > .feed-composer .tool:hover,
+.manager > .body > .feed-composer .tool:focus-visible {
+  color: var(--saito-primary);
+  background: var(--saito-highlight);
+  outline: none;
+}
+
+.manager > .body > .feed-composer .post {
+  flex: 0 0 auto;
+  height: 2.3rem;
+  margin: 0;
+  padding: 0 1.05rem;
+  border: 0;
+  border-radius: var(--saito-radius-full);
+  background: var(--saito-primary);
+  color: var(--saito-primary-foreground);
+  font-family: var(--saito-font-medium);
+  font-size: 1.17rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.manager > .body > .feed-composer .post:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.manager > .body > .feed-composer .post:focus-visible {
+  outline: none;
+  box-shadow: var(--saito-focus-ring);
+}
+
+.manager > .body > .feed-composer .post:disabled {
+  background: var(--saito-button-disabled-background);
+  color: var(--saito-button-disabled-foreground);
+  cursor: not-allowed;
+  filter: none;
 }
 
 .manager > .header .start {
@@ -177,7 +378,20 @@
     padding: 0.8rem var(--saito-space-sm);
   }
 
-  /* Floating + is the only compose affordance on mobile */
+  .manager > .feed-nav .tab {
+    min-height: 4rem;
+    font-size: 1.33rem;
+  }
+
+  .manager > .body > .feed-composer {
+    padding: var(--saito-space-xs) var(--saito-space-sm) 0.15rem;
+    column-gap: var(--saito-space-sm);
+  }
+
+  .manager > .body > .feed-composer .draft {
+    font-size: 1.25rem;
+  }
+
   .manager > .header .new-post {
     display: none;
   }
