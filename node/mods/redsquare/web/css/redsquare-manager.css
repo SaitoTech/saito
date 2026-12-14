@@ -2,7 +2,7 @@
  *
  * Column ownership:
  *   .manager       → flex column shell (fills .main)
- *   .feed-nav      → pinned feed tabs (never scrolls)
+ *   .feed-nav      → timeline tabs, mounted in the RedSquare header center
  *   .header        → pinned detail chrome (never scrolls)
  *   .body          → sole scrollport for the composer and feed panels
  *   .feed-composer → invitation at the top of the scrollport
@@ -52,28 +52,31 @@
   overflow-y: auto;
 }
 
-.manager > .feed-nav[hidden],
+body.redsquare-body .feed-nav[hidden],
 .manager > .body > .feed-composer[hidden] {
   display: none !important;
 }
 
-.manager > .feed-nav {
+body.redsquare-body .feed-nav {
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
   align-items: stretch;
+  width: 100%;
   min-width: 0;
-  background: var(--saito-card-wash);
-  border-bottom: 1px solid var(--saito-border);
+  background: transparent;
+  border: 0;
 }
 
-.manager > .feed-nav .tab {
+body.redsquare-body .feed-nav .tab {
   display: flex;
   flex: 1 1 0;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   min-width: 0;
-  min-height: 4.4rem;
-  padding: var(--saito-space-sm) var(--saito-space-xs);
+  height: 100%;
+  min-height: 0;
+  padding: 0 var(--saito-space-xs);
   border: 0;
   background: transparent;
   color: var(--saito-muted-foreground);
@@ -86,36 +89,43 @@
     color 160ms ease;
 }
 
-.manager > .feed-nav .tab:hover,
-.manager > .feed-nav .tab:focus-visible {
+body.redsquare-body .feed-nav .tab:hover,
+body.redsquare-body .feed-nav .tab:focus-visible {
   color: var(--saito-foreground);
   background: var(--saito-highlight);
   outline: none;
 }
 
-.manager > .feed-nav .tab:focus-visible {
+body.redsquare-body .feed-nav .tab:focus-visible {
   box-shadow: var(--saito-focus-ring);
 }
 
-.manager > .feed-nav .tab.active,
-.manager > .feed-nav .tab.active:hover,
-.manager > .feed-nav .tab.active:focus-visible {
+body.redsquare-body .feed-nav .tab.active,
+body.redsquare-body .feed-nav .tab.active:hover,
+body.redsquare-body .feed-nav .tab.active:focus-visible {
   color: var(--saito-foreground);
-  background: var(--saito-highlight);
+  background: transparent;
 }
 
-.manager > .feed-nav .tab .label {
+body.redsquare-body .feed-nav .tab .label {
   position: relative;
   display: inline-block;
+  height: 100%;
   max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  /* One line, centered in the standard header band, with the underline on the bottom edge. */
+  line-height: var(--saito-header-height);
+  vertical-align: top;
 }
 
-.manager > .feed-nav .tab .label::after {
+body.redsquare-body .feed-nav .tab .label::after {
   content: '';
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -0.42rem;
+  bottom: 0;
   height: 0.22rem;
   border-radius: var(--saito-radius-full);
   background: var(--saito-primary);
@@ -126,48 +136,61 @@
     transform 160ms ease;
 }
 
-.manager > .feed-nav .tab.active .label::after {
+body.redsquare-body .feed-nav .tab.active .label::after {
   opacity: 1;
   transform: scaleX(1);
 }
 
+/*
+ * Inline composer. A normal child of .body, so it scrolls away with the feed.
+ * The column is the shared identicon box (3.5rem, saito-user.css), matching
+ * tweets. The file input is clipped out of the grid: a visible file control
+ * was wrapping "Choose File" into the avatar column.
+ * .saito-button-primary is not used: its 20rem min-width is the full-size
+ * action button, not this compact control.
+ */
 .manager > .body > .feed-composer {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas:
-    'avatar draft'
-    'avatar bar';
+  grid-template-columns: 3.5rem minmax(0, 1fr);
   column-gap: var(--saito-space-md);
   align-items: start;
-  padding: var(--saito-space-md) var(--saito-space-md) var(--saito-space-sm);
+  margin: 0;
+  padding: var(--saito-space-md) var(--saito-space-md) 0.45rem;
+  border: 0;
   border-bottom: 1px solid var(--saito-border);
-  background: var(--saito-background);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--saito-card) 58%, var(--saito-background));
 }
 
 .manager > .body > .feed-composer .avatar {
-  grid-area: avatar;
-  width: 3.5rem;
-  height: 3.5rem;
-  margin-top: 0.15rem;
+  margin-top: 0.2rem;
+  object-fit: cover;
+}
+
+.manager > .body > .feed-composer .compose-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .manager > .body > .feed-composer .draft {
-  grid-area: draft;
   display: block;
   width: 100%;
   min-width: 0;
-  min-height: 2.4rem;
+  /* One writing line even if a hidden measurement wrote height: 0. */
+  min-height: calc(1.5rem * 1.4 + 0.7rem);
   max-height: 16rem;
   margin: 0;
-  padding: 0.7rem 0 0;
+  padding: 0.15rem 0 0.55rem;
   border: 0;
   resize: none;
   overflow: hidden;
   background: transparent;
   color: var(--saito-foreground);
   font-family: var(--saito-font);
-  font-size: 1.25rem;
-  line-height: 1.45;
+  font-size: 1.5rem;
+  line-height: 1.35;
 }
 
 .manager > .body > .feed-composer .draft::placeholder {
@@ -181,20 +204,74 @@
   box-shadow: none;
 }
 
+.manager > .body > .feed-composer .attachments {
+  display: flex;
+  flex-flow: row wrap;
+  gap: 0.4rem;
+  padding: 0.15rem 0 0.45rem;
+}
+
+.manager > .body > .feed-composer .attachments:empty {
+  display: none;
+}
+
+.manager > .body > .feed-composer .image-item {
+  position: relative;
+  width: 7.2rem;
+  height: 7.2rem;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--saito-radius);
+}
+
+.manager > .body > .feed-composer .image-item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.manager > .body > .feed-composer .image-remove {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--saito-radius-full);
+  background: color-mix(in srgb, var(--saito-background) 72%, transparent);
+  color: var(--saito-foreground);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+/* treatFiles() in browser.ts appends a visible "Choose File" label to any
+   file input that is not already marked treated. The input is the picker;
+   the label is not part of the composer. The image icon still calls click(). */
+.manager > .body > .feed-composer .file-input,
+.manager > .body > .feed-composer label.treated {
+  display: none !important;
+}
+
 .manager > .body > .feed-composer .bar {
-  grid-area: bar;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--saito-space-sm);
   min-width: 0;
-  min-height: 3.2rem;
+  margin-top: 0.15rem;
+  padding: 0 0 0.35rem;
+  border: 0;
 }
 
 .manager > .body > .feed-composer .tools {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 0.1rem;
   min-width: 0;
 }
 
@@ -202,14 +279,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 3.2rem;
-  height: 3.2rem;
+  width: 2.4rem;
+  height: 2.4rem;
   padding: 0;
   border: 0;
   border-radius: var(--saito-radius-full);
   background: transparent;
   color: var(--saito-muted-foreground);
-  font-size: 1.35rem;
+  font-size: 1.3rem;
   cursor: pointer;
 }
 
@@ -222,15 +299,15 @@
 
 .manager > .body > .feed-composer .post {
   flex: 0 0 auto;
-  height: 2.3rem;
+  height: 2.1rem;
   margin: 0;
-  padding: 0 1.05rem;
-  border: 0;
+  padding: 0 0.95rem;
+  border: 1px solid transparent;
   border-radius: var(--saito-radius-full);
   background: var(--saito-primary);
   color: var(--saito-primary-foreground);
   font-family: var(--saito-font-medium);
-  font-size: 1.17rem;
+  font-size: 1.15rem;
   line-height: 1;
   cursor: pointer;
 }
@@ -245,8 +322,9 @@
 }
 
 .manager > .body > .feed-composer .post:disabled {
-  background: var(--saito-button-disabled-background);
-  color: var(--saito-button-disabled-foreground);
+  background: transparent;
+  border-color: var(--saito-border);
+  color: var(--saito-muted-foreground);
   cursor: not-allowed;
   filter: none;
 }
@@ -378,18 +456,17 @@
     padding: 0.8rem var(--saito-space-sm);
   }
 
-  .manager > .feed-nav .tab {
-    min-height: 4rem;
+  body.redsquare-body .feed-nav .tab {
     font-size: 1.33rem;
   }
 
   .manager > .body > .feed-composer {
-    padding: var(--saito-space-xs) var(--saito-space-sm) 0.15rem;
     column-gap: var(--saito-space-sm);
+    padding: var(--saito-space-sm) var(--saito-space-sm) 0.35rem;
   }
 
   .manager > .body > .feed-composer .draft {
-    font-size: 1.25rem;
+    font-size: 1.33rem;
   }
 
   .manager > .header .new-post {

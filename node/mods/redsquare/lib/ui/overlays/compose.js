@@ -96,6 +96,12 @@ class ComposeOverlay {
       this.updateCharacterCount();
     }
 
+    if (Array.isArray(options.images)) {
+      for (const src of options.images) {
+        this.addImagePreview(src);
+      }
+    }
+
     setTimeout(() => {
       const input = this.getRoot()?.querySelector('.input');
 
@@ -480,10 +486,11 @@ class ComposeOverlay {
   }
 
   /**
-   * Post text from the inline feed composer through the existing submit path.
-   * Image, emoji, and GIF composition stay on the overlay.
+   * Post from the inline feed composer through the existing submit path.
+   * Emoji and GIF pickers still open this overlay. Inline image previews
+   * are prepared here and passed in, so there is one submit implementation.
    */
-  async submitExternal(text) {
+  async submitExternal(text, images = null) {
     if (this.posting) {
       return;
     }
@@ -492,7 +499,7 @@ class ComposeOverlay {
     this.mode = 'post';
     this.reply_to = this.default_reply_to;
     this.edit_tweet = null;
-    this.images = [];
+    this.images = Array.isArray(images) ? images.filter(Boolean).slice(0, MAX_IMAGES) : [];
 
     try {
       return await this.submit();
@@ -535,6 +542,30 @@ class ComposeOverlay {
     reader.readAsDataURL(file);
   }
 
+  /**
+   * Validate and resize one upload. Returns a source the preview can show,
+   * or null when the file is rejected. Does not touch the overlay DOM.
+   */
+  async prepareImageSource(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string') {
+      return null;
+    }
+
+    if (dataUrl.includes('giphy.gif')) {
+      return dataUrl;
+    }
+
+    const type = dataUrl.substring(dataUrl.indexOf(':') + 1, dataUrl.indexOf(';'));
+    const allowed = this.mod.allowed_upload_types || [];
+
+    if (allowed.length > 0 && !allowed.includes(type)) {
+      salert(`Cannot upload ${type} image! Allowed file types: ${allowed.join(', ')}`);
+      return null;
+    }
+
+    return await this.app.browser.resizeImg(dataUrl);
+  }
+
   async ingestDataUrl(dataUrl) {
     if (!dataUrl || typeof dataUrl !== 'string') {
       return;
@@ -545,21 +576,11 @@ class ComposeOverlay {
       return;
     }
 
-    if (dataUrl.includes('giphy.gif')) {
-      this.addImagePreview(dataUrl);
-      return;
+    const src = await this.prepareImageSource(dataUrl);
+
+    if (src) {
+      this.addImagePreview(src);
     }
-
-    const type = dataUrl.substring(dataUrl.indexOf(':') + 1, dataUrl.indexOf(';'));
-    const allowed = this.mod.allowed_upload_types || [];
-
-    if (allowed.length > 0 && !allowed.includes(type)) {
-      salert(`Cannot upload ${type} image! Allowed file types: ${allowed.join(', ')}`);
-      return;
-    }
-
-    const resized = await this.app.browser.resizeImg(dataUrl);
-    this.addImagePreview(resized);
   }
 
   addImagePreview(src) {

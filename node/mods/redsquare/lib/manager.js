@@ -421,6 +421,17 @@ class Manager {
     root.classList.toggle('has-header', showHeader);
   }
 
+  headerCenter() {
+    return document.querySelector('#saito-header.redsquare > .redsquare-header-center');
+  }
+
+  feedNav() {
+    return (
+      this.headerCenter()?.querySelector(':scope > .feed-nav') ||
+      document.querySelector(`${this.container} > .feed-nav`)
+    );
+  }
+
   ensureFeedChrome() {
     const root = document.querySelector(this.container);
     const body = root?.querySelector(':scope > .body');
@@ -429,8 +440,22 @@ class Manager {
       return;
     }
 
-    if (!root.querySelector(':scope > .feed-nav')) {
-      body.insertAdjacentHTML('beforebegin', FeedNavTemplate(this.feed));
+    const slot = this.headerCenter();
+    const legacy = root.querySelector(':scope > .feed-nav');
+
+    if (slot && legacy) {
+      legacy.remove();
+    }
+
+    if (!this.feedNav()) {
+      const html = FeedNavTemplate(this.feed);
+
+      if (slot) {
+        slot.insertAdjacentHTML('beforeend', html);
+      } else if (!legacy) {
+        body.insertAdjacentHTML('beforebegin', html);
+      }
+
       this.bindFeedNav();
     }
 
@@ -448,7 +473,7 @@ class Manager {
   }
 
   bindFeedNav() {
-    const nav = document.querySelector(`${this.container} > .feed-nav`);
+    const nav = this.feedNav();
 
     if (!nav || nav.dataset.feedNavBound === '1') {
       return;
@@ -492,6 +517,8 @@ class Manager {
     const composer = document.querySelector(`${this.container} .feed-composer`);
     const draft = composer?.querySelector('.draft');
     const post = composer?.querySelector('.post');
+    const attachments = composer?.querySelector('.attachments');
+    const fileInput = composer?.querySelector('.file-input');
 
     if (!composer || !draft || !post || composer.dataset.feedComposerBound === '1') {
       return;
@@ -499,21 +526,69 @@ class Manager {
 
     composer.dataset.feedComposerBound = '1';
 
+    const images = [];
+    const maxImages = 4;
+
     const maxDraftHeight = () => {
       const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 12;
       return root * 16;
     };
 
     const resizeDraft = () => {
+      // A hidden composer reports scrollHeight 0. Writing that locks the
+      // field shut, so the placeholder never appears after the row is shown.
+      if (composer.hidden) {
+        draft.style.height = '';
+        return;
+      }
+
       const max = maxDraftHeight();
       draft.style.height = 'auto';
       const next = Math.min(draft.scrollHeight, max);
-      draft.style.height = `${next}px`;
+
+      if (next > 0) {
+        draft.style.height = `${next}px`;
+      } else {
+        draft.style.height = '';
+      }
+
       draft.style.overflowY = draft.scrollHeight > max ? 'auto' : 'hidden';
     };
 
+    this.resizeFeedDraft = resizeDraft;
+
+    const renderAttachments = () => {
+      if (!attachments) {
+        return;
+      }
+
+      attachments.replaceChildren(
+        ...images.map((src, index) => {
+          const item = document.createElement('figure');
+          item.className = 'image-item';
+          item.dataset.index = String(index);
+
+          const img = document.createElement('img');
+          img.src = src;
+          img.alt = '';
+
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'image-remove';
+          remove.dataset.index = String(index);
+          remove.setAttribute('aria-label', 'Remove image');
+          remove.title = 'Remove image';
+          remove.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+
+          item.append(img, remove);
+          return item;
+        })
+      );
+    };
+
     const syncPost = () => {
-      post.disabled = draft.disabled || draft.value.trim().length === 0;
+      const hasText = draft.value.trim().length > 0;
+      post.disabled = draft.disabled || (!hasText && images.length === 0);
     };
 
     const overlay = () => this.mod.compose_overlay;
@@ -522,7 +597,7 @@ class Manager {
       const compose = overlay();
       const text = draft.value;
 
-      if (!compose || post.disabled || text.trim().length === 0) {
+      if (!compose || post.disabled || (text.trim().length === 0 && images.length === 0)) {
         return;
       }
 
@@ -530,15 +605,53 @@ class Manager {
       post.disabled = true;
 
       try {
-        const tx = await compose.submitExternal(text);
+        const tx = await compose.submitExternal(text, images.slice());
 
         if (tx) {
           draft.value = '';
+          images.length = 0;
+          renderAttachments();
           resizeDraft();
         }
       } finally {
         draft.disabled = false;
         syncPost();
+      }
+    };
+
+    const readFile = (file) =>
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+
+    const addImageFile = async (file) => {
+      const compose = overlay();
+
+      if (!compose || !file || draft.disabled) {
+        return;
+      }
+
+      if (images.length >= maxImages) {
+        salert('Maximum 4 images allowed per tweet.');
+        return;
+      }
+
+      try {
+        const dataUrl = await readFile(file);
+        const src = await compose.prepareImageSource(dataUrl);
+
+        if (!src || images.length >= maxImages) {
+          return;
+        }
+
+        images.push(src);
+        renderAttachments();
+        syncPost();
+      } catch (err) {
+        console.error('RedSquare image attach failed:', err);
       }
     };
 
@@ -549,15 +662,24 @@ class Manager {
         return;
       }
 
+      if (tool === 'image') {
+        fileInput?.click();
+        return;
+      }
+
       compose.open({
         text: draft.value,
+        images: images.slice(),
         onComplete: (result) => {
           if (result) {
             draft.value = '';
+            images.length = 0;
           } else {
             draft.value = compose.getText();
+            images.splice(0, images.length, ...compose.images);
           }
 
+          renderAttachments();
           resizeDraft();
           syncPost();
         }
@@ -567,8 +689,6 @@ class Manager {
         compose.showPicker('emoji');
       } else if (tool === 'gif') {
         compose.openGifPicker();
-      } else if (tool === 'image') {
-        compose.getRoot()?.querySelector('.file-input')?.click();
       }
     };
 
@@ -589,6 +709,32 @@ class Manager {
       publish();
     });
 
+    fileInput?.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = '';
+
+      if (file) {
+        await addImageFile(file);
+      }
+    });
+
+    attachments?.addEventListener('click', (e) => {
+      const remove = e.target.closest('.image-remove');
+
+      if (!remove || !attachments.contains(remove)) {
+        return;
+      }
+
+      e.preventDefault();
+      const index = Number(remove.dataset.index);
+
+      if (Number.isInteger(index)) {
+        images.splice(index, 1);
+        renderAttachments();
+        syncPost();
+      }
+    });
+
     composer.addEventListener('click', (e) => {
       const control = e.target.closest('[data-compose]');
 
@@ -607,7 +753,7 @@ class Manager {
   syncFeedChrome() {
     const root = document.querySelector(this.container);
     const show = this.mode === 'timeline';
-    const nav = root?.querySelector(':scope > .feed-nav');
+    const nav = this.feedNav();
     const composer = root?.querySelector(':scope > .body > .feed-composer');
 
     if (nav) {
@@ -622,6 +768,9 @@ class Manager {
 
     if (composer) {
       composer.hidden = !show;
+      if (show) {
+        this.resizeFeedDraft?.();
+      }
       const profile = this.mod.profile || {};
       const avatar = composer.querySelector('.avatar');
 
