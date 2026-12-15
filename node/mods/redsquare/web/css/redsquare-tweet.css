@@ -7,6 +7,8 @@
   column-gap: var(--saito-space-md);
   align-items: start;
   padding: var(--saito-space-md) var(--redsquare-feed-pad-x);
+  padding-top: calc(var(--saito-space-md) + 2px);
+  padding-bottom: calc(var(--saito-space-md) - 2px);
   border-bottom: 1px solid var(--saito-border);
   cursor: pointer;
 }
@@ -49,12 +51,12 @@
 
 .tweet.chain-prev .chain::before {
   top: 0;
-  bottom: calc(100% - var(--saito-space-md));
+  bottom: calc(100% - (var(--saito-space-md) + 2px));
   opacity: 1;
 }
 
 .tweet.chain-next .chain::after {
-  top: calc(var(--saito-space-md) + 3.5rem);
+  top: calc(var(--saito-space-md) + 2px + 3.5rem);
   bottom: 0;
   opacity: 1;
 }
@@ -92,7 +94,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: var(--saito-space-xs);
-  row-gap: 0;
+  row-gap: 2px;
 }
 
 .tweet .header.compose {
@@ -428,8 +430,20 @@
 
 .tweet.focused {
   cursor: default;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: calc(var(--saito-space-md) + 4px);
   padding-top: calc(var(--saito-space-md) + 10px);
-  padding-bottom: 0.65rem;
+  padding-bottom: calc(0.65rem + 2px);
+}
+
+.tweet.focused .avatar {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.tweet.focused .content {
+  grid-column: 2;
+  grid-row: 1;
 }
 
 .tweet.focused:hover {
@@ -441,8 +455,14 @@
   line-height: 1.25;
 }
 
-.tweet.focused .header.expanded .handle {
+.tweet.focused .header.expanded .time,
+.tweet.focused .header.expanded .sep {
   font-size: 1.083rem;
+}
+
+.tweet.focused .header.expanded .handle {
+  font-size: 1.167rem;
+  line-height: 1.25;
   color: var(--saito-muted-foreground);
 }
 
@@ -560,6 +580,8 @@
 @media (max-width: 600px) {
   .tweet {
     padding: 0.9rem var(--redsquare-feed-pad-x);
+    padding-top: calc(0.9rem + 2px);
+    padding-bottom: calc(0.9rem - 2px);
     column-gap: var(--saito-space-sm);
   }
 
@@ -569,6 +591,10 @@
 
   .tweet .body {
     line-height: 1.5;
+  }
+
+  .tweet.focused {
+    column-gap: calc(var(--saito-space-sm) + 4px);
   }
 
   .tweet.focused .body {
@@ -594,11 +620,11 @@
   }
 
   .tweet.chain-prev .chain::before {
-    bottom: calc(100% - 0.9rem);
+    bottom: calc(100% - (0.9rem + 2px));
   }
 
   .tweet.chain-next .chain::after {
-    top: calc(0.9rem + 3.5rem);
+    top: calc(0.9rem + 2px + 3.5rem);
   }
 
   .tweet .gallery.count-1 .item,
