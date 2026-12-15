@@ -428,6 +428,8 @@
 
 .tweet.focused {
   cursor: default;
+  padding-top: calc(var(--saito-space-md) + 10px);
+  padding-bottom: 0.65rem;
 }
 
 .tweet.focused:hover {
@@ -440,7 +442,8 @@
 }
 
 .tweet.focused .header.expanded .handle {
-  font-size: 1.4rem;
+  font-size: 1.083rem;
+  color: var(--saito-muted-foreground);
 }
 
 .tweet.focused .body {
@@ -450,8 +453,9 @@
 }
 
 .tweet.focused .footer {
-  padding-top: var(--saito-space-sm);
-  border-top: 1px solid var(--saito-border);
+  margin-top: 0.85rem;
+  padding-top: 0;
+  border-top: none;
 }
 
 .tweet .gallery {
