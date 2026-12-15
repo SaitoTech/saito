@@ -37,7 +37,9 @@
  */
 @media (min-width: 601px) {
   .manager > .header {
-    min-height: 0;
+    /* The old square was 3.6rem inside this padding. Keep that total so
+       the arrow does not shorten the detail header. */
+    min-height: calc(3.6rem + 1.25rem);
     padding: 0.625rem var(--saito-space-md);
   }
 }
@@ -156,11 +158,42 @@ body.redsquare-body .feed-nav .tab.active .label::after {
   column-gap: var(--saito-space-md);
   align-items: start;
   margin: 0;
-  padding: var(--saito-space-md) var(--saito-space-md) 0.45rem;
+  padding: var(--saito-space-md) var(--redsquare-feed-pad-x, 1.85rem) 0.55rem;
   border: 0;
   border-bottom: 1px solid var(--saito-border);
   border-radius: 0;
   background: color-mix(in srgb, var(--saito-card) 58%, var(--saito-background));
+}
+
+.manager > .body > .feed-composer:focus-within {
+  background: color-mix(in srgb, var(--saito-card) 78%, var(--saito-background));
+}
+
+.manager > .body > .feed-composer.drag-over,
+.manager > .body > .feed-composer.drag-over:focus-within {
+  background: color-mix(in srgb, var(--saito-primary) 12%, var(--saito-background));
+  box-shadow: inset 0 0 0 1px var(--saito-primary);
+}
+
+.manager > .body > .feed-composer .drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--saito-background) 88%, var(--saito-primary));
+  color: var(--saito-foreground);
+  font-family: var(--saito-font-medium);
+  font-size: 1.25rem;
+}
+
+.manager > .body > .feed-composer.drag-over .drop-hint {
+  display: flex;
 }
 
 .manager > .body > .feed-composer .avatar {
@@ -178,11 +211,14 @@ body.redsquare-body .feed-nav .tab.active .label::after {
   display: block;
   width: 100%;
   min-width: 0;
-  /* One writing line even if a hidden measurement wrote height: 0. */
-  min-height: calc(1.5rem * 1.4 + 0.7rem);
+  /* One writing line, plus room so the empty composer is a surface
+     rather than a single cramped row. A hidden measurement must not
+     be able to collapse this below that line. */
+  min-height: calc(1.5rem * 1.4 + 2.3rem);
   max-height: 16rem;
   margin: 0;
-  padding: 0.15rem 0 0.55rem;
+  padding: 0.35rem 0 0.7rem;
+  caret-color: var(--saito-foreground);
   border: 0;
   resize: none;
   overflow: hidden;
@@ -196,6 +232,12 @@ body.redsquare-body .feed-nav .tab.active .label::after {
 .manager > .body > .feed-composer .draft::placeholder {
   color: var(--saito-muted-foreground);
   opacity: 1;
+}
+
+.manager > .body > .feed-composer .draft:focus::placeholder,
+.manager > .body > .feed-composer .draft:focus::-webkit-input-placeholder {
+  color: transparent;
+  opacity: 0;
 }
 
 .manager > .body > .feed-composer .draft:focus,
@@ -310,6 +352,11 @@ body.redsquare-body .feed-nav .tab.active .label::after {
   font-size: 1.15rem;
   line-height: 1;
   cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    filter 160ms ease;
 }
 
 .manager > .body > .feed-composer .post:hover:not(:disabled) {
@@ -322,11 +369,12 @@ body.redsquare-body .feed-nav .tab.active .label::after {
 }
 
 .manager > .body > .feed-composer .post:disabled {
-  background: transparent;
-  border-color: var(--saito-border);
-  color: var(--saito-muted-foreground);
+  background: color-mix(in srgb, var(--saito-foreground) 14%, var(--saito-background));
+  border-color: color-mix(in srgb, var(--saito-foreground) 24%, var(--saito-border));
+  color: color-mix(in srgb, var(--saito-foreground) 72%, transparent);
   cursor: not-allowed;
   filter: none;
+  opacity: 1;
 }
 
 .manager > .header .start {
@@ -337,7 +385,52 @@ body.redsquare-body .feed-nav .tab.active .label::after {
   flex: 1 1 auto;
 }
 
-/* Shared .saito-button-square owns appearance; keep [hidden] from being overridden. */
+/* Plain navigation arrow. The square Saito button chrome stays on other controls. */
+.manager > .header .back {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  min-width: 2.6rem;
+  min-height: 2.6rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--saito-foreground);
+  opacity: 1;
+  cursor: pointer;
+}
+
+.manager > .header .back i {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: 1.35rem;
+  line-height: 1;
+  color: inherit;
+}
+
+.manager > .header .back:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--saito-foreground);
+  opacity: 0.62;
+}
+
+.manager > .header .back:focus-visible {
+  outline: 1px solid var(--saito-primary);
+  outline-offset: 2px;
+  background: transparent;
+  box-shadow: none;
+  opacity: 1;
+}
+
 .manager > .header .back[hidden] {
   display: none;
 }

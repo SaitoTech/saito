@@ -24,6 +24,7 @@ class Chessgame extends GameTemplate {
 
     this.minPlayers = 2;
     this.maxPlayers = 2;
+    this.supported_nft_types = ['avatar-nft'];
 
     this.title = 'Saito Chess';
 
@@ -163,7 +164,9 @@ class Chessgame extends GameTemplate {
 
       let box = document.querySelector(`.game-playerbox-${i}`);
       if (box) {
-        let portrait = `/chess/img/players/player${i}.png`;
+        let key = this.game.players?.[i - 1];
+        let portrait =
+          (key && this.listedAvatarImage(key)) || `/chess/img/players/player${i}.png`;
         box.dataset.character = `player${i}`;
         let img = box.querySelector('.saito-identicon');
         let frame = box.querySelector('.saito-identicon-box');
@@ -182,6 +185,8 @@ class Chessgame extends GameTemplate {
       }
     }
 
+    this.refreshPlayerAvatars();
+
     // White sits at the bottom unless this view's board is oriented for Black.
     let blackAtBottom = this.board ? this.board.orientation() === 'black' : this.game.player == 2;
     $('.game-playerbox-manager').toggleClass('reverse', !blackAtBottom);
@@ -197,6 +202,21 @@ class Chessgame extends GameTemplate {
     document.querySelector('.main')?.classList.toggle('is-your-move', this.game.target == this.game.player);
 
     window.onresize = () => this.board.resize();
+  }
+
+  refreshPlayerAvatars() {
+    if (!this.game?.players || typeof document === 'undefined') {
+      return;
+    }
+    for (let i = 0; i < this.game.players.length; i++) {
+      const img = document.querySelector(`.game-playerbox-${i + 1} .saito-identicon`);
+      const key = this.game.players[i];
+      this.returnPlayerAvatarImage(key).then((src) => {
+        if (src && img?.isConnected) {
+          img.src = src;
+        }
+      });
+    }
   }
 
   async initializeGame(game_id) {

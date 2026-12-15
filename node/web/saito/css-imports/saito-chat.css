@@ -803,6 +803,7 @@
 /* --- Manager overlay / mobile menu (reusable outside /chat page) --- */
 
 .chat-manager-options {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -811,6 +812,18 @@
   transition:
     background-color 0.2s,
     color 0.2s;
+}
+
+/* 40px hit target, centered on the glyph. Out of flow so the icon
+   and the Contacts header keep their current size and position. */
+.chat-manager-options::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  transform: translate(-50%, -50%);
 }
 
 .chat-manager-options:hover {

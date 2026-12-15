@@ -64,7 +64,8 @@ class Manager {
       thread: { header: true },
       posts: { header: false },
       replies: { header: false },
-      likes: { header: false }
+      likes: { header: false },
+      settings: { header: false }
     };
   }
 
@@ -152,6 +153,53 @@ class Manager {
     this.pending_route_signature = '';
     this.replaceTweetLocation({ force: true });
     this.renderTimeline({ updateHistory: false, scrollToTop });
+  }
+
+  renderSettings() {
+    this.clearPermalinkState();
+    this.saveScrollPosition();
+    this.mod.settings_overlay?.close();
+    this.mode = 'settings';
+    this.active_signature = '';
+    this.active_thread_id = '';
+    this.active_profile_key = '';
+    this.mod.main?.showProfile?.(this.mod.publicKey);
+    this.replaceTweetLocation();
+    this.render();
+    this.restoreScrollPosition('settings');
+    this.syncScrollFooter();
+  }
+
+  ensureSettingsPanel() {
+    const body = document.querySelector(this.container)?.querySelector(':scope > .body');
+
+    if (!body || body.querySelector(':scope > .settings-page')) {
+      return;
+    }
+
+    body.insertAdjacentHTML(
+      'beforeend',
+      '<div class="settings-page" data-panel="settings" hidden></div>'
+    );
+  }
+
+  mountSettingsPage() {
+    this.ensureSettingsPanel();
+    const selector = `${this.container} .settings-page`;
+
+    if (!document.querySelector(selector)) {
+      return;
+    }
+
+    this.mod.settings_overlay?.renderInto(selector);
+  }
+
+  activateSettingsNavigation() {
+    const item = document.querySelector('.sidebar-left .menu [data-nav="settings"]');
+
+    if (item && this.mod.main?.menu) {
+      this.mod.main.menu.setActiveMenuItem(item);
+    }
   }
 
   renderNotifications() {
@@ -280,6 +328,9 @@ class Manager {
       case 'likes':
         this.paintProfileView();
         break;
+      case 'settings':
+        this.mountSettingsPage();
+        break;
       case 'timeline':
       default:
         this.paintTimeline();
@@ -295,6 +346,8 @@ class Manager {
     // re-clear so user-content views never leave primary nav highlighted.
     if (this.isProfileMode()) {
       this.clearPrimaryNavigation();
+    } else if (this.mode === 'settings') {
+      this.activateSettingsNavigation();
     }
   }
 
@@ -307,6 +360,7 @@ class Manager {
       root.querySelector('.list[data-panel="timeline"]') &&
       root.querySelector('.list[data-panel="profile"]')
     ) {
+      this.ensureSettingsPanel();
       return;
     }
 
@@ -347,6 +401,12 @@ class Manager {
 
     if (profile) {
       profile.hidden = !profileModes;
+    }
+
+    const settings = root.querySelector('.settings-page[data-panel="settings"]');
+
+    if (settings) {
+      settings.hidden = this.mode !== 'settings';
     }
 
     if (this.mode !== 'timeline') {
@@ -652,8 +712,128 @@ class Manager {
         syncPost();
       } catch (err) {
         console.error('RedSquare image attach failed:', err);
+        salert(`Could not attach ${file.name || 'that image'}.`);
       }
     };
+
+    const acceptedImageTypes = () => {
+      const configured = overlay()?.mod?.allowed_upload_types;
+      const types =
+        configured && configured.length
+          ? configured
+          : ['image/png', 'image/jpg', 'image/jpeg', 'image/gif', 'image/webp'];
+
+      return new Set(types.map((type) => String(type).toLowerCase()));
+    };
+
+    const addImageFiles = async (fileList) => {
+      const allowed = acceptedImageTypes();
+      const incoming = [...(fileList || [])];
+      const rejected = [];
+      const accepted = [];
+
+      incoming.forEach((file) => {
+        const type = String(file?.type || '').toLowerCase();
+
+        if (!file || !allowed.has(type)) {
+          rejected.push(file?.name || 'an unsupported file');
+        } else {
+          accepted.push(file);
+        }
+      });
+
+      const room = Math.max(0, maxImages - images.length);
+      const queued = accepted.slice(0, room);
+      const overflow = accepted.slice(room);
+      const notes = [];
+
+      if (rejected.length > 0) {
+        notes.push(
+          `Cannot attach ${rejected.join(', ')}. Use PNG, JPG, GIF, or WebP.`
+        );
+      }
+
+      if (overflow.length > 0) {
+        notes.push('Maximum 4 images allowed per tweet.');
+      }
+
+      if (notes.length > 0) {
+        salert(notes.join(' '));
+      }
+
+      for (const file of queued) {
+        await addImageFile(file);
+      }
+    };
+
+    const isFileDrag = (event) => {
+      const types = event.dataTransfer?.types;
+
+      if (!types) {
+        return false;
+      }
+
+      return [...types].includes('Files');
+    };
+
+    let dragDepth = 0;
+
+    const setDropReady = (ready) => {
+      composer.classList.toggle('drag-over', ready);
+    };
+
+    composer.addEventListener('dragenter', (e) => {
+      if (!isFileDrag(e) || draft.disabled) {
+        return;
+      }
+
+      e.preventDefault();
+      dragDepth += 1;
+      setDropReady(true);
+    });
+
+    composer.addEventListener('dragover', (e) => {
+      if (!isFileDrag(e) || draft.disabled) {
+        return;
+      }
+
+      e.preventDefault();
+
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    });
+
+    composer.addEventListener('dragleave', (e) => {
+      if (!isFileDrag(e)) {
+        return;
+      }
+
+      dragDepth = Math.max(0, dragDepth - 1);
+
+      if (dragDepth === 0) {
+        setDropReady(false);
+      }
+    });
+
+    composer.addEventListener('drop', (e) => {
+      if (!isFileDrag(e)) {
+        return;
+      }
+
+      e.preventDefault();
+      dragDepth = 0;
+      setDropReady(false);
+
+      if (!draft.disabled) {
+        addImageFiles(e.dataTransfer?.files);
+      }
+    });
+
+    document.addEventListener('dragend', () => {
+      dragDepth = 0;
+      setDropReady(false);
+    });
 
     const openTool = (tool) => {
       const compose = overlay();
@@ -738,12 +918,23 @@ class Manager {
     composer.addEventListener('click', (e) => {
       const control = e.target.closest('[data-compose]');
 
-      if (!control || !composer.contains(control) || control.disabled) {
+      if (control && composer.contains(control) && !control.disabled) {
+        e.preventDefault();
+        openTool(control.getAttribute('data-compose'));
         return;
       }
 
-      e.preventDefault();
-      openTool(control.getAttribute('data-compose'));
+      if (e.target.closest('button, a, input, label, .image-remove, .attachments')) {
+        return;
+      }
+
+      if (e.target === draft) {
+        return;
+      }
+
+      draft.focus();
+      const end = draft.value.length;
+      draft.setSelectionRange(end, end);
     });
 
     resizeDraft();
@@ -3361,6 +3552,10 @@ class Manager {
   }
 
   loadMoreIfNeeded() {
+    if (this.mode === 'settings') {
+      return;
+    }
+
     const state = this.getPaginationState();
 
     if (

@@ -34,6 +34,24 @@ class Poker extends GameTableTemplate {
     this.useHUD = 0;
     this.minPlayers = 2;
     this.maxPlayers = 6;
+    this.supported_nft_types = ['avatar-nft'];
+
+    this.refreshPlayerAvatars = () => {
+      if (!this.game?.players || typeof document === 'undefined') {
+        return;
+      }
+      const seats = this.game.players.map((key, i) => ({ key, n: i + 1 }));
+      for (const seat of seats) {
+        const img = document.querySelector(
+          `.game-playerbox-${seat.n} .playerbox-character-img`
+        );
+        this.returnPlayerAvatarImage(seat.key).then((src) => {
+          if (src && img?.isConnected) {
+            img.src = src;
+          }
+        });
+      }
+    };
 
     this.stats = new PokerStats(app, this);
     this.main = new Main(app, this);

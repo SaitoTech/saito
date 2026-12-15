@@ -28,6 +28,11 @@ class WordblocksPlayers {
 	}
 
 	portraitSrc(index) {
+		let key = this.mod.game?.players?.[index];
+		let avatar = key && this.mod.listedAvatarImage?.(key);
+		if (avatar) {
+			return avatar;
+		}
 		let custom = this.mod.game?.state?.portrait_src;
 		if (Array.isArray(custom) && custom[index]) {
 			return custom[index];
@@ -71,6 +76,7 @@ class WordblocksPlayers {
 		rail.innerHTML = html;
 		this.setActive(this.mod.game.target);
 		this.refreshStatus();
+		this.mod.refreshPlayerAvatars?.();
 	}
 
 	setActive(player_number) {

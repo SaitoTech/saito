@@ -6,7 +6,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: var(--saito-space-md);
   align-items: start;
-  padding: var(--saito-space-md);
+  padding: var(--saito-space-md) var(--redsquare-feed-pad-x);
   border-bottom: 1px solid var(--saito-border);
   cursor: pointer;
 }
@@ -31,7 +31,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: var(--saito-space-md);
+  left: var(--redsquare-feed-pad-x);
   width: 3.5rem;
   pointer-events: none;
 }
@@ -555,8 +555,12 @@
 
 @media (max-width: 600px) {
   .tweet {
-    padding: 0.9rem var(--saito-space-sm);
+    padding: 0.9rem var(--redsquare-feed-pad-x);
     column-gap: var(--saito-space-sm);
+  }
+
+  .tweet .chain {
+    left: var(--redsquare-feed-pad-x);
   }
 
   .tweet .body {

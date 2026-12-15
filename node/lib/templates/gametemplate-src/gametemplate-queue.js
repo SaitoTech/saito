@@ -2797,6 +2797,10 @@ class GameQueue {
           entry.data = data;
         }
 
+        if (typeof game_self.refreshPlayerAvatars === 'function') {
+          game_self.refreshPlayerAvatars();
+        }
+
         return 1;
       }
       return 1;

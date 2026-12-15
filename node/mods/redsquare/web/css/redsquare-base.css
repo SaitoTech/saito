@@ -303,13 +303,19 @@ body.redsquare-body .compose .input {
  * 600px: feed-only mobile layout above the bottom navigation.
  */
 body.redsquare-body {
-  --saito-width: 1200px;
+  /* 1320px fits 265 + 720 + 300 plus a 1.5rem gap. The old 1200px cap
+     locked the feed at 600px and left the spare width as outer margin. */
+  --saito-width: 1320px;
   /* Same band as the Saito header. 5.85rem at RedSquare's 12px root is the
      desktop compensation for the 7rem token authored at 10px (~70px), and it
      is what RedSquare already used at ≤768px. The tabs sit in that band. */
   --saito-header-height: 5.85rem;
-  --redsquare-columns: 265px 600px 300px;
-  --redsquare-column-gap: 2rem;
+  --redsquare-columns: 265px minmax(0, 1fr) 300px;
+  --redsquare-column-gap: 1.5rem;
+  /* Tweet/composer inset ~22px; rail inset ~18px / ~16px at the 12px root. */
+  --redsquare-feed-pad-x: 1.85rem;
+  --redsquare-rail-pad-outer: 1.5rem;
+  --redsquare-rail-pad-inner: 1.35rem;
   --redsquare-page-padding: max(10px, calc((100vw - var(--saito-width)) / 2));
   --redsquare-logo-reserve: 0px;
   --redsquare-account-reserve: 0px;
@@ -478,7 +484,7 @@ body.redsquare-body .saito-floating-menu.redsquare-post-offscreen .saito-floatin
 
 @media (max-width: 1200px) {
   body.redsquare-body {
-    --saito-width: 1000px;
+    --saito-width: 1080px;
     --redsquare-columns: 80px minmax(0, 1fr) 300px;
   }
 
@@ -517,6 +523,7 @@ body.redsquare-body .saito-floating-menu.redsquare-post-offscreen .saito-floatin
     --redsquare-columns: minmax(0, 1fr);
     --redsquare-column-gap: 0px;
     --redsquare-page-padding: 0px;
+    --redsquare-feed-pad-x: var(--saito-space-sm);
     --redsquare-logo-reserve: 5.4rem;
     --redsquare-account-reserve: 11rem;
   }

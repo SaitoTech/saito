@@ -12,6 +12,7 @@ module.exports = ({ avatar = '', name = '' } = {}) => {
 
   return `
     <section class="feed-composer" aria-label="Create a post" hidden>
+      <div class="drop-hint" aria-hidden="true">Drop images to attach</div>
       <img class="avatar saito-identicon" src="${safeAvatar}" alt="${safeName}" />
       <div class="compose-body">
         <textarea

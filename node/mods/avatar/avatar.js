@@ -64,17 +64,26 @@ class Avatar extends ModTemplate {
   }
 
   respondTo(type = '') {
-    if (type !== 'saito-create-nft') {
-      return null;
+    if (type === 'saito-create-nft') {
+      return {
+        title: 'Avatar',
+        class: [NFT_TYPE],
+        upload_text: 'drag-and-drop image to upload',
+        on_file_selected: (file) => this.prepareImage(file),
+        createData: (file, metadata) => this.createAvatarData(file, metadata)
+      };
     }
 
-    return {
-      title: 'Avatar',
-      class: [NFT_TYPE],
-      upload_text: 'drag-and-drop image to upload',
-      on_file_selected: (file) => this.prepareImage(file),
-      createData: (file, metadata) => this.createAvatarData(file, metadata)
-    };
+    if (type === 'game-nft-share') {
+      return {
+        nft_type: NFT_TYPE,
+        auto_share: true,
+        max: 1,
+        require_enabled: true
+      };
+    }
+
+    return null;
   }
 
   async prepareImage(file) {
