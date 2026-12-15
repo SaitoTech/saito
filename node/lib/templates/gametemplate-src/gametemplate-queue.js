@@ -2842,6 +2842,9 @@ class GameQueue {
             }
 
             if (!Array.isArray(txs) || txs.length === 0) {
+              if (rec.auto) {
+                continue;
+              }
               salert('Game not Loaded: player could not load required NFT.');
               game_self.addMove(
                 `AVAILABLE_NFTS\t${playerkey}\t${JSON.stringify({ error: 1, nft_id })}`

@@ -410,7 +410,7 @@
   border: 1px solid var(--saito-border);
   border-radius: var(--saito-radius);
   background: color-mix(in srgb, #ffffff 8%, transparent);
-  color: color-mix(in srgb, #ffffff 94%, var(--saito-muted-foreground));
+  color: var(--saito-foreground);
   font-family:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
     monospace;
@@ -426,7 +426,7 @@
 
 .store .storefront-url:hover,
 .store .storefront-url:focus-visible {
-  color: #ffffff;
+  color: var(--saito-foreground);
   text-decoration: none;
 }
 
@@ -476,22 +476,32 @@
   color: var(--saito-muted-foreground);
 }
 
-/* Post-listing success — neon green, not primary orange */
+/* Post-listing success. Green comes from the status token so light and dark both stay readable. */
 .store .listing-success {
   position: relative;
   margin: 0 0 var(--saito-space-lg);
   padding: var(--saito-space-lg) 3.5rem var(--saito-space-lg) var(--saito-space-lg);
-  border: 1px solid var(--saito-green);
+  border: 1px solid color-mix(in srgb, var(--saito-status-success) 55%, var(--saito-border));
   border-radius: var(--saito-radius);
-  background: color-mix(in srgb, var(--saito-green) 14%, transparent);
+  background: color-mix(in srgb, var(--saito-status-success) 16%, var(--saito-card));
 }
 
 .store .listing-success .close {
   position: absolute;
   top: var(--saito-space-sm);
   right: var(--saito-space-sm);
-  color: var(--saito-green);
-  border-color: var(--saito-green);
+}
+
+.store .listing-success .close:hover,
+.store .listing-success .close:focus-visible {
+  color: var(--saito-foreground);
+  border-color: var(--saito-foreground);
+  background: var(--saito-card);
+}
+
+.store .listing-success .close:focus-visible {
+  outline: none;
+  box-shadow: var(--saito-focus-ring);
 }
 
 .store .listing-success .title {
@@ -506,7 +516,7 @@
   margin: var(--saito-space-sm) 0 0;
   font-size: var(--font-size-medium);
   line-height: 1.45;
-  color: color-mix(in srgb, #ffffff 88%, var(--saito-muted-foreground));
+  color: var(--saito-foreground);
 }
 
 /* Seller admin shell — top padding aligns with first sidebar nav item */

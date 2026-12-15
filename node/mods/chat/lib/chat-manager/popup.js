@@ -327,6 +327,7 @@ class ChatPopup {
       html += this.mod.returnChatBody(this.group.id) + '</div>';
       this.app.browser.replaceElementBySelector(html, popup_qs + ' .chat-body');
       this.mod.renderLinks(this.group.id);
+      this.mod.fileshare?.mount(this.group.id);
     } else {
       if (this.container && !document.querySelector(this.container)) {
         console.warn('Chat popup has non-existent specified container');
@@ -344,6 +345,7 @@ class ChatPopup {
         );
       }
       this.mod.renderLinks(this.group.id);
+      this.mod.fileshare?.mount(this.group.id);
 
       if (popups_on_page) {
         if (l2r) {
@@ -857,7 +859,15 @@ class ChatPopup {
       }
     };
 
-    this.input.callbackOnUpload = async (result, confirm = false) => {
+    this.input.callbackOnUpload = async (result, confirm = false, file = null) => {
+      if (file && !String(file.type || '').startsWith('image/')) {
+        this.mod.fileshare?.offerFile(this.group, file);
+        return;
+      }
+      if (result == null) {
+        return;
+      }
+
       let imageUrl;
 
       if (typeof result === 'string') {
@@ -914,6 +924,28 @@ class ChatPopup {
     //
 
     app.browser.addDragAndDropFileUploadToElement(popup_id, this.input.callbackOnUpload, false); // false = no drag-and-drop image click
+
+    const fileButton = chatPopup.querySelector('.chat-file-button');
+    const fileInput = chatPopup.querySelector('.chat-file-input');
+    if (fileButton && fileInput) {
+      fileButton.onclick = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        fileInput.click();
+      };
+      fileInput.onchange = () => {
+        const selected = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        if (!selected) {
+          return;
+        }
+        if (String(selected.type || '').startsWith('image/')) {
+          this.input.callbackOnUpload(selected, false, selected);
+          return;
+        }
+        mod.fileshare?.offerFile(this.group, selected);
+      };
+    }
   }
 
   addChatActionItem(item, id) {

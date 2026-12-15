@@ -174,6 +174,7 @@ class Chessgame extends GameTemplate {
         if (img) {
           img.src = portrait;
           img.classList.add('playerbox-character-img');
+          img.classList.toggle('is-nft-avatar', portrait.startsWith('data:'));
           img.alt = '';
         }
         if (frame) {
@@ -214,6 +215,7 @@ class Chessgame extends GameTemplate {
       this.returnPlayerAvatarImage(key).then((src) => {
         if (src && img?.isConnected) {
           img.src = src;
+          img.classList.add('is-nft-avatar');
         }
       });
     }

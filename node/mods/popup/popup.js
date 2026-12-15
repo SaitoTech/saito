@@ -28,7 +28,7 @@ class Popup extends ModTemplate {
     this.lesson = {}; // if being studied
     this.show_vocab = false;
 
-    this.styles = ['/popup/style.css', '/popup/css/saito-light.css'];
+    this.styles = ['/popup/style.css', '/saito/saito-lite.css'];
     this.peers = [];
 
     // in browser db

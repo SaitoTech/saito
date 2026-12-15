@@ -79,8 +79,22 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2.2rem;
+  flex: 0 0 auto;
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: var(--saito-radius);
   color: var(--saito-muted-foreground);
+  background: var(--saito-muted);
+}
+
+.settings .row .icon.icon-allow {
+  color: var(--saito-primary);
+  background: color-mix(in srgb, var(--saito-primary) 14%, var(--saito-card));
+}
+
+.settings .row .icon.icon-block {
+  color: var(--saito-destructive);
+  background: color-mix(in srgb, var(--saito-destructive) 14%, var(--saito-card));
 }
 
 .settings .row .label {

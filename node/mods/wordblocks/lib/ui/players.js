@@ -57,9 +57,10 @@ class WordblocksPlayers {
 			let name = this.mod.game.playerNames?.[i] || this.app.keychain.returnUsername(this.mod.game.players[i]);
 			let score = this.mod.getPlayerScore(n);
 			let src = this.portraitSrc(i);
+			let nft = src.startsWith('data:');
 			html += `
-        <div class="wb-playerbox game-playerbox game-playerbox-${n}" id="game-playerbox-${n}" data-character="${src}">
-          <div class="playerbox-character"><img class="playerbox-character-img" src="${src}" alt=""></div>
+        <div class="wb-playerbox game-playerbox game-playerbox-${n}" id="game-playerbox-${n}" data-character="${nft ? 'nft' : src}">
+          <div class="playerbox-character"><img class="playerbox-character-img${nft ? ' is-nft-avatar' : ''}" src="${src}" alt=""></div>
           <div class="playerbox-info">
             <div class="playerbox-name">${name}</div>
             <dl class="wb-player-stats">

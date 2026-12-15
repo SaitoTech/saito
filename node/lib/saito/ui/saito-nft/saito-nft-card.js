@@ -166,7 +166,16 @@ class SaitoNFTCard {
         const toggle = e.target.closest('.saito-nft-card-toggle');
         if (toggle) {
           e.stopPropagation();
-          if (!(this.nft.css || this.nft.js || this.nft.returnType() === 'saito-app')) {
+          const nft_type = this.nft.returnType();
+          if (
+            !(
+              this.nft.css ||
+              this.nft.js ||
+              nft_type === 'saito-app' ||
+              (nft_type &&
+                this.app.modules?.respondTo?.('saito-enable-nft', { nft_type })?.length)
+            )
+          ) {
             return;
           }
           const option = e.target.closest('.saito-nft-card-toggle-option');

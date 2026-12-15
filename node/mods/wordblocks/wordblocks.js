@@ -63,6 +63,7 @@ class Wordblocks extends GameTemplate {
 				this.returnPlayerAvatarImage(this.game.players[i]).then((src) => {
 					if (src && img?.isConnected) {
 						img.src = src;
+						img.classList.add('is-nft-avatar');
 					}
 				});
 			}

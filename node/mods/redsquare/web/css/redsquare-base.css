@@ -448,8 +448,8 @@ body.redsquare-body #saito-container > .main {
   overflow: hidden;
   /* Frame the feed only. The header sits above this container, so the
      rules stop at the header underline. */
-  border-left: 1px solid var(--saito-border);
-  border-right: 1px solid var(--saito-border);
+  border-left: 1px solid color-mix(in srgb, var(--saito-foreground) 22%, var(--saito-border));
+  border-right: 1px solid color-mix(in srgb, var(--saito-foreground) 22%, var(--saito-border));
 }
 
 /* Publish control appears once the inline composer has left the feed. */

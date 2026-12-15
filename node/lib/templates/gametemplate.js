@@ -644,16 +644,16 @@ class GameTemplate extends ModTemplate {
     return false;
   }
 
-  // NFTs a creating module has opted to attach without the wizard.
+  // Types a creating module has opted to attach without the wizard.
   // Manual invite selection stays the default: no game-nft-share response
-  // means nothing is added. The image is loaded later by REQUEST_AVAILABLE_NFTS.
-  returnAutoSharedNfts() {
+  // means nothing is added.
+  autoSharePolicies() {
     const supported = Array.isArray(this.supported_nft_types) ? this.supported_nft_types : [];
-    if (!supported.length) {
-      return [];
+    const policies = [];
+    if (!supported.length || !this.app?.modules?.respondTo) {
+      return policies;
     }
 
-    const policies = [];
     for (const mod of this.app.modules.respondTo('game-nft-share')) {
       const policy = mod.respondTo('game-nft-share');
       if (!policy?.auto_share || typeof policy.nft_type !== 'string' || !policy.nft_type) {
@@ -672,6 +672,16 @@ class GameTemplate extends ModTemplate {
         require_enabled: !!policy.require_enabled
       });
     }
+    return policies;
+  }
+
+  acceptsAutoSharedNft(nft_type) {
+    return this.autoSharePolicies().some((policy) => policy.nft_type === nft_type);
+  }
+
+  // Image is loaded later by REQUEST_AVAILABLE_NFTS.
+  returnAutoSharedNfts() {
+    const policies = this.autoSharePolicies();
     if (!policies.length) {
       return [];
     }

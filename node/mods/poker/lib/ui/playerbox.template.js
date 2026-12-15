@@ -1,7 +1,7 @@
 module.exports = (obj) => {
   return `
     <div class="poker-playerbox game-playerbox game-playerbox-${obj.player_number}" id="game-playerbox-${obj.player_number}" data-character="${obj.character_id}">
-      <div class="playerbox-character" data-character="${obj.character_id}"><img class="playerbox-character-img" src="${obj.character_src}" alt=""></div>
+      <div class="playerbox-character" data-character="${obj.character_id}"><img class="playerbox-character-img${obj.nft_avatar ? ' is-nft-avatar' : ''}" src="${obj.character_src}" alt=""></div>
       <div class="playerbox-info">
         <div class="playerbox-name">${obj.name}</div>
         <div class="playerbox-chips">${obj.chips_html || ''}</div>

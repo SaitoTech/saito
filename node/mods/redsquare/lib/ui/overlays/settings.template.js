@@ -9,8 +9,8 @@ module.exports = (app) => {
   if (Array.isArray(modtools.whitelist)) {
     whitelistSection = `
       <div class="row action" id="whitelisted-accounts" role="button" tabindex="0">
-        <span class="icon" aria-hidden="true">
-          <i class="fa-regular fa-face-smile-beam"></i>
+        <span class="icon icon-allow" aria-hidden="true">
+          <i class="fa-solid fa-user-check"></i>
         </span>
         <span class="label">Whitelisted accounts (${whitelistCount})</span>
         <span class="chevron" aria-hidden="true">
@@ -26,7 +26,7 @@ module.exports = (app) => {
   if (Array.isArray(modtools.blacklist)) {
     blacklistSection = `
       <div class="row action" id="blacklisted-accounts" role="button" tabindex="0">
-        <span class="icon" aria-hidden="true">
+        <span class="icon icon-block" aria-hidden="true">
           <i class="fa-solid fa-ban"></i>
         </span>
         <span class="label">Manage blocked accounts (${blacklistCount})</span>
@@ -47,9 +47,9 @@ module.exports = (app) => {
         <section class="section">
           <h3 class="title">Feed moderation</h3>
           <p class="description">
-            Blacklist users to remove their tweets. Whitelist users to ensure their tweets show up.
-            Unless you have whitelisted an account, your browser will also respect the filtering
-            preferences of your friends on the network.
+            Blocked accounts are excluded from your feed. Whitelisted accounts are explicitly
+            allowed through. Unless you have whitelisted an account, your browser also applies
+            the filtering preferences of your friends on the network.
           </p>
         </section>
 

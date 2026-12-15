@@ -125,6 +125,20 @@
   background: transparent;
 }
 
+/*
+ * Embedded contact list. The shared sidebar surface pads the box, so the
+ * hover fill sits inside that padding. Drop the inset and let the row
+ * background reach the border. Avatar size stays the shared identicon size.
+ */
+.chat-manager-list.saito-sidebar-element {
+  padding: 0;
+}
+
+.chat-manager .saito-user:hover > .saito-address,
+.chat-manager .saito-user:focus-visible > .saito-address {
+  color: var(--saito-primary-foreground);
+}
+
 .chat-main-container .chat-header,
 .chat-main-container .chat-footer {
   padding: 0 1rem;

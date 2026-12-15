@@ -37,8 +37,10 @@ class Playerbox {
 
   render(container) {
     let avatar = this.mod.listedAvatarImage?.(this.publicKey);
+    this.nft_avatar = false;
     if (avatar) {
       this.character_src = avatar;
+      this.nft_avatar = true;
     }
     if (document.querySelector(`.game-playerbox-${this.player_number}`)) {
       this.app.browser.replaceElementBySelector(

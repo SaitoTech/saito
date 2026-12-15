@@ -159,13 +159,6 @@ class Main {
     this.web3_payment = new Web3PaymentOverlay(this.app, this.mod);
     this.settings_page = new SettingsPage(this.app, this.mod);
 
-    this.prepare_store.onContinue = (defaults) => {
-      this.nft_picker.render(defaults || {});
-    };
-    this.prepare_store.onCreateNft = (defaults) => {
-      this.nft_picker.defaults = defaults || {};
-      this.nft_picker.openCreateNft();
-    };
     this.nft_picker.onSelect = (nft, defaults) => {
       if (normalizeListingMode(defaults?.listing_mode) === 'rent') {
         this.rental_listing.render({ source_nft: nft, defaults });

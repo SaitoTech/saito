@@ -63,7 +63,7 @@ class Avatar extends ModTemplate {
     this.description = 'Avatar image NFTs for game player boxes.';
   }
 
-  respondTo(type = '') {
+  respondTo(type = '', obj = null) {
     if (type === 'saito-create-nft') {
       return {
         title: 'Avatar',
@@ -81,6 +81,10 @@ class Avatar extends ModTemplate {
         max: 1,
         require_enabled: true
       };
+    }
+
+    if (type === 'saito-enable-nft') {
+      return obj?.nft_type === NFT_TYPE ? { nft_type: NFT_TYPE } : null;
     }
 
     return null;

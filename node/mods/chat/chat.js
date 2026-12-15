@@ -12,6 +12,7 @@ const PeerService = require('saito-js/lib/peer_service').default;
 const ChatSettings = require('./lib/overlays/chat-manager-menu');
 const ChatSidebar = require('./lib/appspace/chat-sidebar');
 const HomePage = require('./index');
+const FileShare = require('./lib/fileshare');
 
 class Chat extends ModTemplate {
   constructor(app) {
@@ -117,6 +118,8 @@ class Chat extends ModTemplate {
 
     this.postScripts = ['/saito/lib/emoji-picker/emoji-picker.js'];
 
+    this.fileshare = new FileShare(app, this);
+
     this.social = this.buildSocial({
       twitter: '@SaitoOfficial',
       title: 'Saito Chat',
@@ -161,6 +164,7 @@ class Chat extends ModTemplate {
     //
 
     this.loadOptions();
+    this.attachFileShareStyles();
 
     this.chime = new Audio(`/saito/sound/${this.audio_chime}.mp3`);
 
@@ -853,6 +857,11 @@ class Chat extends ModTemplate {
     let txmsg = tx.returnMessage();
 
     if (!txmsg.request) {
+      return 0;
+    }
+
+    if (this.app.BROWSER && tx.isTo(this.publicKey) && this.fileshare?.handlesRequest(txmsg)) {
+      this.fileshare.handleRequest(tx, txmsg);
       return 0;
     }
 
@@ -1740,6 +1749,16 @@ class Chat extends ModTemplate {
             ts = ts || block[z].timestamp;
             sender = block[z].from[0];
 
+            if (block[z].file) {
+              const fileId = chat_self.app.browser.escapeHTML(block[z].file.id || '');
+              msg += `<div class="chat-message-line message-${block[z].signature}">`;
+              msg += `<div class="chat-fileshare-slot" data-file-id="${fileId}"></div>`;
+              msg += `<div class="saito-userline-reply"><div class="saito-chat-line-timestamp"><span>${this.app.browser.returnTime(
+                block[z].timestamp
+              )}</span></div></div></div>`;
+              continue;
+            }
+
             // replace @mentions with saito treated address
             block[z].msg = chat_self.app.browser.markupMentions(block[z].msg);
 
@@ -2068,6 +2087,73 @@ class Chat extends ModTemplate {
     }
 
     return 1;
+  }
+
+  insertFileMessage(group, file, fromKey, render = true) {
+    if (!group || !file?.id) {
+      return null;
+    }
+
+    const signature = `fileshare-${file.id}`;
+    for (const existing of group.txs) {
+      if (existing.signature === signature) {
+        return existing;
+      }
+    }
+
+    const entry = {
+      signature,
+      timestamp: new Date().getTime(),
+      from: [fromKey],
+      msg: '',
+      file,
+      mentioned: [],
+      likes: 0,
+      liked_by: {}
+    };
+
+    group.txs.push(entry);
+    group.last_update = Math.max(group.last_update || 0, entry.timestamp);
+
+    if (fromKey !== this.publicKey) {
+      group.unread++;
+      if (!group.muted) {
+        this.notification(group);
+        group.notification = true;
+      }
+      this.app.connection.emit('group-is-active', group);
+    } else {
+      group.last_read_message = signature;
+    }
+
+    if (this.app.BROWSER && this.loading <= 0) {
+      this.saveChatGroup(group);
+    }
+
+    if (render) {
+      this.app.connection.emit('chat-popup-render-request', group);
+      this.app.connection.emit('chat-manager-render-request');
+    }
+
+    return entry;
+  }
+
+  attachFileShareStyles() {
+    if (!this.app.BROWSER || typeof document === 'undefined') {
+      return;
+    }
+    const href = '/chat/css/chat-fileshare.css';
+    const existing = document.querySelectorAll('link');
+    for (const link of existing) {
+      if (link.rel === 'stylesheet' && link.href && link.href.includes(href)) {
+        return;
+      }
+    }
+    const sheet = document.createElement('link');
+    sheet.rel = 'stylesheet';
+    sheet.type = 'text/css';
+    sheet.href = `${href}?v=${this.app.build_number || ''}`;
+    document.head.appendChild(sheet);
   }
 
   // /**
@@ -2438,6 +2524,7 @@ class Chat extends ModTemplate {
       }
     }
     this.createDefaultChatsFromKeys();
+    this.fileshare.expireStaleTransfers();
   }
 
   saveChatGroup(group) {

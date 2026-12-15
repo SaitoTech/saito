@@ -30,6 +30,10 @@
   border-radius: inherit;
 }
 
+.videobox video.mirror {
+  transform: scaleX(-1);
+}
+
 .videobox.portrait video {
   height: 100%;
 }

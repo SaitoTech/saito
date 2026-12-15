@@ -60,6 +60,12 @@ module.exports = (app, mod, group, isStatic = false) => {
           </div>
 
           <div class="chat-footer">
+            ${
+              dm
+                ? `<button type="button" class="chat-file-button" title="Send a file" aria-label="Send a file"><i class="fa-solid fa-paperclip"></i></button>
+            <input type="file" class="chat-file-input" hidden />`
+                : ''
+            }
             <i class="fa-regular fa-paper-plane chat-input-submit saito-button-mouse-over" id="chat-input-submit"></i>
           	<div class="saito-mentions-list saito-overlay-panel compact hidden" id="saito-mentions-list"></div>
           </div>

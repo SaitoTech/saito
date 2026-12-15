@@ -48,6 +48,7 @@ class Poker extends GameTableTemplate {
         this.returnPlayerAvatarImage(seat.key).then((src) => {
           if (src && img?.isConnected) {
             img.src = src;
+            img.classList.add('is-nft-avatar');
           }
         });
       }

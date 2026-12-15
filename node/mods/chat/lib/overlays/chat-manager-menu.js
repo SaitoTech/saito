@@ -293,7 +293,6 @@ class ChatManagerMenu {
       redsquare: 40,
       stack: 50,
       videocall: 60,
-      fileshare: 70,
       encrypt: 80
     };
 
