@@ -1,41 +1,4 @@
-/* Namespace: chat embed in .sidebar-left — same title→panel rhythm as right rail */
-
-.sidebar-left > .chat-manager {
-  display: flex;
-  flex-direction: column;
-  gap: var(--saito-space-sm);
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  background: transparent;
-}
-
-.sidebar-left .chat-manager-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  max-height: none;
-  overflow-y: auto;
-}
-
-/*
- * Chat list typography — match RS feed hierarchy (Saito chat defaults are larger).
- * Section title appearance lives on Saito `.saito-sidebar-header`.
- * Names = body + medium; secondary line = metadata step.
- */
-body.redsquare-body .chat-manager-list .saito-address,
-body.redsquare-body .redsquare-mobile-chat .chat-manager-list .saito-address {
-  font-size: inherit;
-  font-family: var(--saito-font-medium);
-  font-weight: 500;
-  line-height: 1.35;
-}
-
-body.redsquare-body .chat-manager-list .saito-userline,
-body.redsquare-body .redsquare-mobile-chat .chat-manager-list .saito-userline {
-  font-size: 1.083rem;
-  line-height: 1.35;
-}
+/* Host slot for the shared .chat-manager. The manager styles itself. */
 
 @media (max-width: 1200px) {
   .sidebar-left > .chat-manager {
@@ -53,17 +16,8 @@ body.redsquare-body .redsquare-mobile-chat .chat-manager-list .saito-userline {
   }
 
   .redsquare-mobile-chat > .chat-manager {
-    display: grid;
     width: 100%;
     height: 100%;
-    min-height: 0;
-    grid-template-rows: minmax(4.2rem, auto) minmax(0, 1fr);
-  }
-
-  .redsquare-mobile-chat .chat-manager-list {
-    min-height: 0;
-    max-height: none;
-    overflow-y: auto;
   }
 
   .redsquare-mobile-chat > .chat-static {
