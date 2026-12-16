@@ -7,7 +7,7 @@ const {
 } = require('../../transactions/add-file');
 
 const DEFAULT_COPY =
-  'A standard Access Key provides access to the owner of the NFT. Transfer the NFT and ownership of the file transfers with it.';
+  'A standard file access key provides access to the owner of the key. Send the key to another address and control of the file transfers with it.';
 
 class FileUpload {
   constructor(app, mod) {
@@ -141,7 +141,7 @@ class FileUpload {
 
     const title = root.querySelector('.saito-overlay-form-header .saito-overlay-form-header-title');
     if (title) {
-      title.textContent = 'STANDARD KEY';
+      title.textContent = 'CREATE FILE ACCESS KEY';
     }
 
     const copy = root.querySelector('[data-key-copy]');
@@ -159,7 +159,7 @@ class FileUpload {
   async ensureBalance() {
     const wallet_balance = await this.app.wallet.getBalance('SAITO');
     if (wallet_balance === 0n) {
-      siteMessage('Insufficient SAITO to Create Vault NFTs...', 3000);
+      siteMessage('Insufficient SAITO to create a file access key...', 3000);
       this.app.connection.emit('saito-purchase-launch');
       return false;
     }
@@ -192,7 +192,7 @@ class FileUpload {
         console.error('Vault advanced CREATE KEY error:', err);
         this.setKeyStepState(
           'error',
-          err?.message || 'Unable to create Vault key. Please try again.'
+          err?.message || 'Unable to create a file access key. Please try again.'
         );
       }
     };
@@ -283,7 +283,7 @@ class FileUpload {
         // library promise yet so the user can retry CREATE KEY.
         this.setKeyStepState(
           'error',
-          err?.message || 'Unable to create Vault key. Please try again.'
+          err?.message || 'Unable to create a file access key. Please try again.'
         );
       }
     });
@@ -300,7 +300,7 @@ class FileUpload {
       throw new Error('Insufficient funds to mint NFT');
     }
 
-    this.setKeyStepState('busy', 'Minting Vault key…');
+    this.setKeyStepState('busy', 'Minting file access key…');
     await this.wait_for_paint();
 
     const txmsg = {
@@ -371,7 +371,7 @@ class FileUpload {
       throw new Error('ERROR: issue connecting to server. Please try again later.');
     }
 
-    this.setKeyStepState('busy', 'Uploading file to Vault…');
+    this.setKeyStepState('busy', 'Uploading file…');
     await this.wait_for_paint();
 
     await new Promise((resolve, reject) => {
@@ -427,11 +427,11 @@ class FileUpload {
               successActionLabel: 'Continue'
             }
           : {
-              title: 'Creating Vault Access Key',
-              lead: 'Your Vault Access Key NFT has been broadcast to the Saito network.',
+              title: 'Creating File Access Key',
+              lead: 'Your file access key has been broadcast to the Saito network.',
               subtitle: '',
-              successTitle: 'Vault Access Key Received',
-              successLead: 'Your Vault Access Key has arrived.',
+              successTitle: 'File Access Key Received',
+              successLead: 'Your file access key has arrived.',
               successActionLabel: 'Continue'
             };
 
@@ -444,6 +444,7 @@ class FileUpload {
       await new Promise((resolve) => {
         this.mod.transaction_monitor.render({
           tx: nft_tx,
+          nft_id: this.nft_id,
           ...monitorCopy,
           auto_continue_on_confirm: true,
           callback: (result) => {
@@ -502,6 +503,7 @@ class FileUpload {
 
     this.mod.transaction_monitor.render({
       tx: nft_tx,
+      nft_id: this.nft_id,
       ...monitorCopy,
       callback: (result) => {
         if (result?.status === 'confirmed') {

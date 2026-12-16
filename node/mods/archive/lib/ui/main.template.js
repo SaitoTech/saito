@@ -1,55 +1,92 @@
-module.exports = (summary_html) => {
+module.exports = () => {
   return `
     <div class="archive-home">
-      <h1 class="archive-title">Archive</h1>
-      <p class="archive-subtitle">Decentralized Storage for the Saito Network</p>
-      <div class="archive-globe" aria-hidden="true">
-        <svg viewBox="0 0 320 320" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <radialGradient id="archive-globe-shade" cx="38%" cy="36%" r="68%">
-              <stop offset="0%" stop-color="#243044"/>
-              <stop offset="55%" stop-color="#121820"/>
-              <stop offset="100%" stop-color="#07090d"/>
-            </radialGradient>
-          </defs>
-          <circle cx="160" cy="160" r="118" fill="url(#archive-globe-shade)" stroke="#2c3a4e" stroke-width="1"/>
-          <ellipse cx="160" cy="160" rx="118" ry="42" fill="none" stroke="#3d4f68" stroke-width="0.6"/>
-          <ellipse cx="160" cy="160" rx="78" ry="118" fill="none" stroke="#3d4f68" stroke-width="0.6"/>
-          <ellipse cx="160" cy="160" rx="118" ry="88" fill="none" stroke="#314158" stroke-width="0.5"/>
-          <path d="M42 160 H278 M70 108 H250 M70 212 H250" fill="none" stroke="#314158" stroke-width="0.5"/>
-          <line x1="96" y1="78" x2="214" y2="232" stroke="#5d7190" stroke-width="0.4"/>
-          <line x1="78" y1="196" x2="248" y2="112" stroke="#5d7190" stroke-width="0.4"/>
-          <line x1="120" y1="58" x2="188" y2="262" stroke="#5d7190" stroke-width="0.4"/>
-          <circle cx="118" cy="104" r="2.2" fill="#d7e2f0"/>
-          <circle cx="206" cy="128" r="2.2" fill="#d7e2f0"/>
-          <circle cx="154" cy="168" r="2.6" fill="#f4f7fb"/>
-          <circle cx="132" cy="214" r="2" fill="#d7e2f0"/>
-          <circle cx="196" cy="198" r="2" fill="#d7e2f0"/>
-        </svg>
+      <div class="archive-hero">
+        <div class="archive-hero-caption">
+          <div>
+            <h1>Saito Archive Node</h1>
+            <p>Distributed storage for the Saito Network.</p>
+          </div>
+        </div>
       </div>
-      <div class="archive-destinations">
-        <a class="archive-destination" href="/archive#vault" data-archive-route="vault">
-          <span class="archive-destination-title">Store a File</span>
-          <span class="archive-destination-copy">Upload a file and keep it behind an access key.</span>
+      <nav class="archive-destinations" aria-label="Archive">
+        <a class="archive-destination" href="/archive#vault" data-archive-action="upload">
+          <span class="archive-destination-mark" aria-hidden="true"><i class="fa-solid fa-arrow-up-from-bracket"></i></span>
+          <span class="archive-destination-body">
+            <span class="archive-destination-title">Upload</span>
+            <span class="archive-destination-copy">Store data on the Saito network.</span>
+          </span>
+        </a>
+        <a class="archive-destination" href="/archive#vault" data-archive-action="download">
+          <span class="archive-destination-mark" aria-hidden="true"><i class="fa-solid fa-download"></i></span>
+          <span class="archive-destination-body">
+            <span class="archive-destination-title">Download</span>
+            <span class="archive-destination-copy">Access files from this Archive node.</span>
+          </span>
         </a>
         <a class="archive-destination" href="/archive#search" data-archive-route="search">
-          <span class="archive-destination-title">Find a Transaction</span>
-          <span class="archive-destination-copy">Look up a transaction by its signature.</span>
+          <span class="archive-destination-mark" aria-hidden="true"><i class="fa-solid fa-magnifying-glass"></i></span>
+          <span class="archive-destination-body">
+            <span class="archive-destination-title">Search</span>
+            <span class="archive-destination-copy">Find on-chain data or search by advanced criteria.</span>
+          </span>
         </a>
-        <a class="archive-destination" href="/archive#stats" data-archive-route="stats">
-          <span class="archive-destination-title">Archive Stats</span>
-          <span class="archive-destination-copy">See what this Archive node is storing.</span>
-        </a>
-      </div>
-      <section class="archive-summary">
-        <h2>This Archive node</h2>
-        <p class="archive-summary-note">Uploaded files and transactions marked for preservation stay. Other stored transactions are temporary network data and are pruned.</p>
-        ${summary_html}
-      </section>
-      <nav class="archive-more">
-        <a href="/archive#records" data-archive-route="records">Records</a>
-        <a href="/archive#settings" data-archive-route="settings">Settings</a>
       </nav>
+      <p id="archive-home-summary" class="archive-home-notice"></p>
+      <footer class="archive-close">
+        <a class="archive-docs" href="https://wiki.saito.io/applications/archive" target="_blank" rel="noopener noreferrer">Learn more about file storage on Saito.</a>
+        <svg class="archive-mesh" viewBox="0 0 760 420" aria-hidden="true">
+          <g class="archive-mesh-lines" fill="none">
+            <line x1="210" y1="300" x2="310" y2="250" />
+            <line x1="310" y1="250" x2="360" y2="330" />
+            <line x1="310" y1="250" x2="420" y2="210" />
+            <line x1="360" y1="330" x2="470" y2="290" />
+            <line x1="360" y1="330" x2="450" y2="380" />
+            <line x1="420" y1="210" x2="470" y2="290" />
+            <line x1="420" y1="210" x2="520" y2="160" />
+            <line x1="470" y1="290" x2="560" y2="240" />
+            <line x1="470" y1="290" x2="580" y2="340" />
+            <line x1="450" y1="380" x2="560" y2="400" />
+            <line x1="450" y1="380" x2="580" y2="340" />
+            <line x1="520" y1="160" x2="560" y2="240" />
+            <line x1="520" y1="160" x2="640" y2="120" />
+            <line x1="560" y1="240" x2="660" y2="190" />
+            <line x1="560" y1="240" x2="640" y2="300" />
+            <line x1="580" y1="340" x2="680" y2="360" />
+            <line x1="640" y1="120" x2="660" y2="190" />
+            <line x1="640" y1="120" x2="740" y2="90" />
+            <line x1="660" y1="190" x2="760" y2="150" />
+            <line x1="660" y1="190" x2="740" y2="250" />
+            <line x1="640" y1="300" x2="740" y2="250" />
+            <line x1="680" y1="360" x2="780" y2="320" />
+            <line x1="560" y1="400" x2="680" y2="360" />
+            <line x1="280" y1="190" x2="420" y2="210" />
+            <line x1="740" y1="90" x2="800" y2="150" />
+          </g>
+          <g class="archive-mesh-nodes">
+            <circle cx="210" cy="300" r="2.4" />
+            <circle cx="280" cy="190" r="2.2" />
+            <circle cx="310" cy="250" r="3" />
+            <circle cx="360" cy="330" r="3.2" />
+            <circle cx="420" cy="210" r="2.8" />
+            <circle cx="450" cy="380" r="2.6" />
+            <circle cx="470" cy="290" r="3.8" class="is-bright" />
+            <circle cx="520" cy="160" r="3" />
+            <circle cx="560" cy="240" r="4.2" class="is-bright" />
+            <circle cx="560" cy="400" r="2.4" />
+            <circle cx="580" cy="340" r="3.4" class="is-bright" />
+            <circle cx="640" cy="120" r="3" />
+            <circle cx="640" cy="300" r="2.8" />
+            <circle cx="660" cy="190" r="4" class="is-bright" />
+            <circle cx="680" cy="360" r="3.2" />
+            <circle cx="740" cy="90" r="2.6" />
+            <circle cx="740" cy="250" r="3.4" class="is-bright" />
+            <circle cx="760" cy="150" r="2.4" />
+            <circle cx="780" cy="320" r="2.2" />
+            <circle cx="800" cy="150" r="2" />
+          </g>
+        </svg>
+      </footer>
     </div>
   `;
 };

@@ -148,6 +148,14 @@ class LoadNFTs {
     }
   }
 
+  escapeCardText(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   async renderNFTList() {
     let container = document.querySelector('#nft-list');
 
@@ -169,7 +177,7 @@ class LoadNFTs {
       if (instructionsEl) {
         instructionsEl.innerHTML = `
           <div class="instructions">
-            You do not yet have any Vault Access Keys in your wallet.
+            You do not yet have any file access keys in your wallet.
           </div>
         `;
       }
@@ -192,22 +200,19 @@ class LoadNFTs {
         let keyImage = this.vault_nfts[i].file_access_script ? 'crystal_key.png' : 'jade_key.png';
         const is_rental = this.vault_nfts[i].access_kind === 'rental';
         const label = this.vault_nfts[i].file_name || this.vault_nfts[i].file_id || '';
-        const rental_mark = is_rental ? ' <span class="vault-nft-rental-tag">rental</span>' : '';
+        const rental_mark = is_rental ? '<span class="vault-nft-rental-tag">rental</span>' : '';
 
         let html = `
-          <div class="vault-nft-item" data-vault-index="${i}">
-            <img
-              class="vault-nft-img"
-              src="/archive/img/${keyImage}"
-            />
-
-            <div class="vault-nft-footer">
-              <div class="vault-nft-hash">
-                ${label}${rental_mark}
-              </div>
-              <button class="vault-nft-download-btn">Download</button>
+          <article class="saito-nft-card vault-nft-item" data-vault-index="${i}">
+            <div class="saito-nft-card-img" style="background-image:url('/archive/img/${keyImage}')"></div>
+            <div class="saito-nft-card-details">
+              <div class="vault-nft-name" title="${this.escapeCardText(label)}">${this.escapeCardText(label)}</div>
+              ${rental_mark}
+              <button type="button" class="vault-nft-download" title="Download" aria-label="Download">
+                <i class="fa-solid fa-download" aria-hidden="true"></i>
+              </button>
             </div>
-          </div>
+          </article>
         `;
 
         //

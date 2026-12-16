@@ -9,7 +9,7 @@ module.exports = (app, mod, isMobile = false) => {
       <div class="key-artwork" aria-hidden="true"></div>
       <div class="saito-button-row">
         <div class="saito-anchor" data-action="toggle-mode"><span>create custom key...</span></div>
-        <button type="button" class="saito-button-primary" data-action="confirm-key">CREATE KEY</button>
+        <button type="button" class="saito-button-primary" data-action="confirm-key">CREATE</button>
       </div>
       <div class="upload-state" hidden>
         <div class="saito-spinner" aria-hidden="true"></div>
@@ -19,7 +19,7 @@ module.exports = (app, mod, isMobile = false) => {
     </div>`;
 
   return saitoFileDropOverlay({
-    title: 'Select File',
+    title: 'Upload File',
     prompt: uploadPrompt,
     dropzoneId: 'vault-file-upload',
     rootClass: 'vault-upload-overlay',

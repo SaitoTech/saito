@@ -25,7 +25,7 @@ module.exports = (app, mod, scripting_overlay = {}) => {
       <div class="saito-overlay-form-header">
          <div class="saito-overlay-form-header-title">
             <div>
-               CUSTOM ACCESS KEY
+               Custom File Access Key
             </div>
          </div>
       </div>
@@ -46,7 +46,7 @@ module.exports = (app, mod, scripting_overlay = {}) => {
       <div class="vault-scripting-actions">
         <div class="saito-button-row">
           <div class="saito-anchor" data-action="use-default-key"><span>use default key...</span></div>
-          <button id="mint_scripting_key_btn" class="saito-button-primary">Create Key</button>
+          <button id="mint_scripting_key_btn" class="saito-button-primary">Create</button>
         </div>
       </div>
     </div>

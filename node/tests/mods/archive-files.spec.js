@@ -54,7 +54,7 @@ test('archive writes, reads, and deletes preserve large transaction files', () =
   });
 });
 
-test('Archive stores and retrieves large transactions beside the configured SQLite file', async () => {
+test('Archive stores and retrieves large transactions in data/archive', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'saito-archive-location-'));
   const databaseDir = path.join(root, 'databases');
   const app = {
@@ -76,7 +76,7 @@ test('Archive stores and retrieves large transactions beside the configured SQLi
     await db.exec(fs.readFileSync(path.join(__dirname, '../../mods/archive/sql/archives1.sql'), 'utf8'));
     let body = 'a'.repeat(50001);
     const tx = { signature: validSignature, from: [{ publicKey: 'sender' }], timestamp: 1, serialize_to_web: () => body };
-    const filename = path.join(databaseDir, 'archive', validSignature);
+    const filename = path.join(archive.directory, validSignature);
     const expectedNonce = Buffer.alloc(12, 7).toString('hex');
     const opened = [];
     const storageFs = storage.returnFileSystem();

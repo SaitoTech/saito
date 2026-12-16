@@ -113,8 +113,7 @@ class Archive extends ModTemplate {
     await super.initialize(app);
     this.load();
 
-    const databaseFile = this.app.storage.resolveDatabaseFilename('archive');
-    this.directory = path.join(path.dirname(databaseFile), 'archive');
+    this.directory = 'data/archive';
     this.files = new Files(this.directory);
 
     if (app.BROWSER) {

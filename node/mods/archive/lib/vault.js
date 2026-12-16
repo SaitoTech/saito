@@ -85,7 +85,7 @@ class Vault {
   constructor(app, mod) {
     this.app = app;
     this.mod = mod;
-    this.icon = 'fas fa-vault';
+    this.icon = 'fas fa-file-arrow-up';
     this.peer_connected = false;
     this.peer = null;
 
@@ -124,8 +124,8 @@ class Vault {
     if (type === 'nwasm-library-actions') {
       return {
         id: 'vault-upload',
-        title: 'Upload to Vault',
-        description: 'Save remotely, use NFT for access control.',
+        title: 'Upload file',
+        description: 'Save remotely and control access with a file access key.',
         image: '/nwasm/img/upload_to_vault.png',
         rank: 20,
         callback: async (app, mod, ctx = {}) => {
@@ -136,7 +136,7 @@ class Vault {
 
           let wallet_balance = await this_mod.app.wallet.getBalance('SAITO');
           if (wallet_balance === 0n) {
-            siteMessage('Insufficient SAITO to Create Vault NFTs...', 3000);
+            siteMessage('Insufficient SAITO to create a file access key...', 3000);
             this_mod.app.connection.emit('saito-purchase-launch');
             throw new Error('Insufficient SAITO for Vault upload');
           }
@@ -198,7 +198,7 @@ class Vault {
       if (!this.mod.browser_active) {
         this_mod.attachStyleSheets();
         x.push({
-          text: 'Vault',
+          text: 'Files',
           icon: this.icon,
           rank: 105,
           type: 'quicklaunch',
@@ -296,7 +296,7 @@ class Vault {
           };
 
           if (!vault_data.file_id) {
-            siteMessage('Vault file not found for this NFT', 2000);
+            siteMessage('Uploaded file not found for this access key', 2000);
             return;
           }
 

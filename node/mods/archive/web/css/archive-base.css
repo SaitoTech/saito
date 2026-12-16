@@ -1,3 +1,68 @@
+body.archive-app {
+  --archive-canvas: #f3e7d6;
+  --archive-header: #f7efe4;
+  --archive-surface: #fff8ef;
+  --archive-surface-2: #efe2cf;
+  --archive-ink: #2c2118;
+  --archive-ink-soft: #5c4636;
+  --archive-amber: #e09a45;
+  --archive-amber-deep: #8a3e12;
+  --archive-line: #e4d0b4;
+  --archive-shadow: 0 14px 30px rgba(72, 32, 8, 0.1);
+  background: var(--archive-canvas);
+  color: var(--archive-ink);
+}
+
+html[data-theme='dark'] body.archive-app {
+  --archive-canvas: #241c17;
+  --archive-header: #2c231c;
+  --archive-surface: #3a2e26;
+  --archive-surface-2: #322820;
+  --archive-ink: #f6efe6;
+  --archive-ink-soft: #d7c4ae;
+  --archive-amber: #e39a45;
+  --archive-amber-deep: #f0c08a;
+  --archive-line: #5a4636;
+  --archive-shadow: 0 14px 30px rgba(0, 0, 0, 0.32);
+}
+
+body.archive-app .main {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  background: var(--archive-canvas);
+  color: var(--archive-ink);
+}
+
+body.archive-app #saito-header,
+body.archive-app #saito-header.wide-screen {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 28px;
+  border-bottom: none;
+  background: var(--archive-header);
+  box-shadow: none;
+  color: var(--archive-ink);
+  justify-content: space-between;
+  align-items: center;
+}
+
+body.archive-app .saito-header-logo {
+  filter: brightness(0);
+}
+
+html[data-theme='dark'] body.archive-app .saito-header-logo {
+  filter: brightness(0) invert(1);
+}
+
+body.archive-app #header-msg,
+body.archive-app #saito-header-menu-toggle,
+body.archive-app #saito-header-menu-toggle i {
+  color: var(--archive-ink);
+}
+
 .local-archive-table {
   padding: 1rem 2rem;
   width: 100vw;
@@ -14,7 +79,7 @@
   grid-column: span 2;
 }
 
-.archive-summary {
+.local-archive-table .archive-summary {
   display: grid;
   margin: 1rem auto;
   grid-template-columns: repeat(2, minmax(100px, 1fr));
@@ -34,13 +99,14 @@
 }
 
 .archive-button {
-  color: var(--saito-primary);
+  color: var(--archive-amber-deep, var(--saito-primary));
   text-decoration: underline;
   cursor: pointer;
 }
 
 .tx_overlay {
-  background-color: var(--saito-white);
+  background-color: var(--archive-surface, var(--saito-white));
+  color: var(--archive-ink, inherit);
   padding: 3rem;
   font-size: 1.6rem;
   min-width: min(600px, 100vw);
