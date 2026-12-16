@@ -460,7 +460,7 @@ class DevTools extends ModTemplate {
     }
 
     const path = require('path');
-    const { execSync } = require('child_process');
+    const { execFileSync } = require('child_process');
     const projectRoot = path.join(__dirname, '../..');
     const zipDir = path.join(projectRoot, 'dist', 'mods', 'zip');
     const saitoDir = path.join(projectRoot, 'dist', 'mods', 'saito');
@@ -473,12 +473,16 @@ class DevTools extends ModTemplate {
       const zipBin2 = Buffer.from(zip_bin, 'base64').toString('binary');
       fs.writeFileSync(tempZipPath, zipBin2, { encoding: 'binary' });
       try {
-        const output = execSync(`node scripts/dynmods/compile.js --zip "${tempZipPath}" --slug "${slug}"`, {
-          cwd: projectRoot,
-          encoding: 'utf8',
-          stdio: 'pipe',
-          maxBuffer: 10 * 1024 * 1024
-        });
+        const output = execFileSync(
+          'node',
+          ['scripts/dynmods/compile.js', '--zip', tempZipPath, '--slug', slug],
+          {
+            cwd: projectRoot,
+            encoding: 'utf8',
+            stdio: 'pipe',
+            maxBuffer: 10 * 1024 * 1024
+          }
+        );
         const reported = String(output || '').match(/OK -> (.+\.saito)\s*$/m);
         let saitoPath = path.join(saitoDir, `${slug}.saito`);
         if (reported) {

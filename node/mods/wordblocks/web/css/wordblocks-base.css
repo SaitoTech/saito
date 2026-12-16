@@ -54,7 +54,7 @@
 	position: relative;
 	z-index: 3;
 	overflow: auto;
-	padding: 4.6rem 1rem 1rem;
+	padding: calc(4.6rem + 0.833rem) 1rem 1rem;
 	background: transparent;
 }
 
@@ -68,7 +68,7 @@
 
 .game.wordblocks .wb-nav {
 	position: absolute;
-	top: 4.8rem;
+	top: calc(4.8rem + 0.833rem);
 	left: 0.8rem;
 	z-index: 4;
 	pointer-events: auto;
@@ -174,6 +174,7 @@
 	overflow: hidden;
 	border-radius: var(--saito-radius-full, 999px);
 	border: 2px solid color-mix(in srgb, var(--saito-foreground, #f3e6cf) 50%, transparent);
+	background: transparent;
 }
 
 .game.wordblocks .playerbox-character-img {
@@ -181,6 +182,13 @@
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
+	object-position: center center;
+	background: transparent;
+}
+
+.game.wordblocks .playerbox-character-img.is-nft-avatar {
+	transform: scale(1.18);
+	transform-origin: center 42%;
 }
 
 .game.wordblocks .playerbox-info {
@@ -845,7 +853,7 @@
 	.game.wordblocks .wb-rail {
 		flex-direction: row;
 		overflow-x: auto;
-		padding: 3.6rem 0.6rem 0.4rem;
+		padding: calc(3.6rem + 0.833rem) 0.6rem 0.4rem;
 		gap: 0.6rem;
 	}
 

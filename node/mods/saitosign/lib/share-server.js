@@ -1,4 +1,3 @@
-const { createHash, randomBytes } = require('crypto');
 const { configuredPublicOrigin } = require('./recovery');
 const { SHARE_RETENTION_MS, recipientList, invalidRecipients, normalizeEmail, shareLink, recipientLink, sameToken } = require('./share-protocol');
 const { allActionsSigned, signEmailVerification, createServerFinalization } = require('./auth');
@@ -8,30 +7,30 @@ const {
   PUBLIC_KEY_MISMATCH
 } = require('./signature-merge');
 
-function hashRecipientSecret(secret) {
-  return createHash('sha256').update(String(secret || '')).digest('hex');
+function hashRecipientSecret(app, secret) {
+  return app.crypto.hash(String(secret || ''));
 }
 
-function assignRecipientSecrets(recipients) {
+function assignRecipientSecrets(app, recipients) {
   return (Array.isArray(recipients) ? recipients : []).map((recipient) => {
     if (recipient?.verify_secret && recipient?.verify_hash) {
       return recipient;
     }
-    const verify_secret = randomBytes(32).toString('hex');
+    const verify_secret = app.crypto.generateSecureRandomBytes(32).toString('hex');
     return {
       ...recipient,
       verify_secret,
-      verify_hash: hashRecipientSecret(verify_secret)
+      verify_hash: hashRecipientSecret(app, verify_secret)
     };
   });
 }
 
-function recipientForSecret(recipients, secret) {
+function recipientForSecret(app, recipients, secret) {
   const presented = String(secret || '').trim();
   if (!presented) {
     return null;
   }
-  const hash = hashRecipientSecret(presented);
+  const hash = hashRecipientSecret(app, presented);
   const matches = (Array.isArray(recipients) ? recipients : []).filter((recipient) => {
     return recipient?.verify_hash && sameToken(recipient.verify_hash, hash);
   });
@@ -114,7 +113,7 @@ async function createShare(mod, data) {
   }
   const share = {
     document_id: stored.document_id,
-    token: randomBytes(32).toString('hex'),
+    token: mod.app.crypto.generateSecureRandomBytes(32).toString('hex'),
     purpose,
     originator_name: String(data.originator_name || '').trim() || 'A SaitoSign user',
     originator_email: String(data.originator_email || '').trim(),
@@ -462,7 +461,7 @@ async function unfinalizedEmailOmitted(mod, payload, password) {
 }
 
 async function ensureRecipientSecrets(mod, share) {
-  const recipients = assignRecipientSecrets(share.recipients);
+  const recipients = assignRecipientSecrets(mod.app, share.recipients);
   const changed = recipients.some((recipient, index) => recipient !== share.recipients[index]);
   if (!changed) {
     return share;
@@ -569,7 +568,7 @@ async function redeemEmail(mod, data, tx) {
   if (!stored || stored.expired) {
     return shareError('This shared document has expired.');
   }
-  const recipient = recipientForSecret(share.recipients, data.verify_secret);
+  const recipient = recipientForSecret(mod.app, share.recipients, data.verify_secret);
   if (!recipient || !recipient.email) {
     return shareError('This invitation could not be verified.');
   }

@@ -708,6 +708,46 @@ module.exports = {
   // as part of a valid game, will trigger your browser to start initializing
   // the game.
 
+  appendContributedNfts(game, tx) {
+    let txmsg = tx.returnMessage();
+    let records = Array.isArray(txmsg.contribute_nfts) ? txmsg.contribute_nfts : [];
+    let owner = tx.from?.[0]?.publicKey;
+    if (!records.length || !owner) {
+      return;
+    }
+
+    let game_mod = this.app.modules.returnModule(game.tx.msg.game);
+    if (!game.tx.msg.options) {
+      game.tx.msg.options = {};
+    }
+    if (!Array.isArray(game.tx.msg.options.nfts)) {
+      game.tx.msg.options.nfts = [];
+    }
+
+    let listed = game.tx.msg.options.nfts;
+    for (const rec of records) {
+      if (!rec?.id || String(rec.owner) !== String(owner)) {
+        continue;
+      }
+      if (typeof game_mod?.acceptsAutoSharedNft !== 'function') {
+        continue;
+      }
+      if (!game_mod.acceptsAutoSharedNft(rec.nft_type)) {
+        continue;
+      }
+      if (listed.some((nft) => String(nft.id) === String(rec.id))) {
+        continue;
+      }
+      listed.push({
+        title: rec.title || '',
+        id: String(rec.id),
+        owner,
+        nft_type: rec.nft_type,
+        auto: 1
+      });
+    }
+  },
+
   async createJoinTransaction(orig_tx, option_update = null) {
     if (!orig_tx || !orig_tx.signature) {
       console.error('ARCADE: Invalid Game Invite TX, cannot Join');
@@ -729,6 +769,13 @@ module.exports = {
     if (option_update) {
       newtx.msg.options = orig_tx.msg.options[option_update];
       newtx.msg.update_options = option_update;
+    }
+
+    let game_mod = this.app.modules.returnModule(txmsg.game);
+    let shared =
+      typeof game_mod?.returnAutoSharedNfts === 'function' ? game_mod.returnAutoSharedNfts() : [];
+    if (shared.length) {
+      newtx.msg.contribute_nfts = shared;
     }
 
     newtx.msg.invite_sig = await this.app.crypto.signMessage(
@@ -802,6 +849,8 @@ module.exports = {
           );
           Object.assign(game.tx.msg.options[txmsg.update_options], txmsg.options);
         }
+
+        this.appendContributedNfts(game, tx);
 
         //
         // add player to game

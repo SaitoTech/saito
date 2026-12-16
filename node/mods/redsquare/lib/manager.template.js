@@ -8,6 +8,7 @@ module.exports = () => {
         <div class="list" data-panel="thread" hidden></div>
         <div class="list" data-panel="notifications" hidden></div>
         <div class="list" data-panel="profile" hidden></div>
+        <div class="settings-page" data-panel="settings" hidden></div>
       </div>
   `;
 };

@@ -1,11 +1,4 @@
-import node_cryptojs from 'node-cryptojs-aes';
-import crypto from 'crypto-browserify';
 import * as Base58 from 'base-58';
-import secp256k1 from 'secp256k1';
-const bip39 = require('bip39');
-
-const CryptoJS = node_cryptojs.CryptoJS;
-const JsonFormatter = node_cryptojs.JsonFormatter;
 
 class Crypto {
   public app: any;
@@ -28,7 +21,8 @@ class Crypto {
   }
 
   public verifySignature(buffer: Uint8Array, sig: string, publicKey: string): boolean {
-    return this.app.core.crypto.verifySignature(buffer, sig, publicKey);
+    const digest = Buffer.from(this.hash(buffer), 'hex');
+    return this.app.core.crypto.verifySignature(digest, sig, publicKey);
   }
 
   public signMessage(msg: string, privateKey: string): string {
@@ -100,72 +94,29 @@ class Crypto {
     return true;
   }
 
-  ////////////////////////////////
-  // AES SYMMETRICAL ENCRYPTION //
-  ////////////////////////////////
-  //
-  // once we have a shared secret (possibly generated through the
-  // Diffie-Hellman method above), we can use it to encrypt and
-  // decrypt communications using a symmetrical encryption method
-  // like AES.
-  //
-
   /**
-   * Encrypts with AES
-   * @param {string} msg msg to encrypt
-   * @param {string} secret shared secret
-   * @returns {string} json object
+   * Encrypts with the central AES-256-GCM implementation.
+   * Returns nonce || ciphertext || authentication tag.
    */
-  aesEncrypt(msg, secret) {
-    const rp = secret.toString('hex');
-    const en = CryptoJS.AES.encrypt(msg, rp, { format: JsonFormatter });
-    return en.toString();
+  public encrypt(key: Buffer, plaintext: Buffer): Buffer {
+    return Buffer.from(this.app.core.crypto.encrypt(key, plaintext));
   }
 
   /**
-   * Decrypt with AES
-   * @param {string} msg encrypted json object from aesEncrypt
-   * @param {string} secret shared secret
-   * @returns {string} unencrypted string
+   * Decrypts bytes produced by encrypt().
    */
-  aesDecrypt(msg, secret) {
-    const rp = secret.toString('hex');
-    const de = CryptoJS.AES.decrypt(msg, rp, { format: JsonFormatter });
-    return CryptoJS.enc.Utf8.stringify(de);
+  public decrypt(key: Buffer, ciphertext: Buffer): Buffer {
+    return Buffer.from(this.app.core.crypto.decrypt(key, ciphertext));
   }
 
-  ////////////////////
-  // DIFFIE HELLMAN //
-  ////////////////////
-  //
-  // The DiffieHellman process allows two people to generate a shared
-  // secret in an environment where all information exchanged between
-  // the two can be observed by others.
-  //
-  // It is used by our encryption module to generate shared secrets,
-  // but is generally useful enough that we include it in our core
-  // cryptography class
-  //
-  // see the "encryption" module for an example of how to generate
-  // a shared secret using these functions
-  //
+  public async generateRandomBytes(length: number = 32): Promise<Buffer> {
+    const bytes = await this.app.core.crypto.generateRandomBytes(length);
+    return Buffer.from(bytes);
+  }
 
-  /**
-   * Creates DiffieHellman object
-   * @param {string} pubkey public key
-   * @param {string} privkey private key
-   * @returns {DiffieHellman object} ecdh
-   */
-  createDiffieHellman(pubkey = '', privkey = '') {
-    const ecdh = crypto.createECDH('secp256k1');
-    ecdh.generateKeys();
-    if (pubkey != '') {
-      ecdh.setPublicKey(pubkey);
-    }
-    if (privkey != '') {
-      ecdh.setPrivateKey(privkey);
-    }
-    return ecdh;
+  public generateSecureRandomBytes(length: number = 32): Buffer {
+    const bytes = this.app.core.crypto.generateSecureRandomBytes(length);
+    return Buffer.from(bytes);
   }
 
   generateKeys(): string {
@@ -180,16 +131,6 @@ class Crypto {
     return this.app.core.crypto.generateSharedSecret(privateKeyHex, publicKeyBase58);
   }
 
-  /**
-   * Creates a random number, but not a privatekey. used for
-   * XOR encryption in the game engine among other uses. public/private keypair. returns the string
-   * @returns {string} private key
-   */
-  generateRandomNumber() {
-    const randomNumber = crypto.randomBytes(32);
-    return randomNumber.toString('hex');
-  }
-
   ///////////////////////////////////
   // ELLIPTICAL CURVE CRYPTOGRAPHY //
   ///////////////////////////////////
@@ -199,11 +140,12 @@ class Crypto {
    * @param {string} pubkey
    * @returns {string} compressed publickey
    */
-  compressPublicKey(pubkey) {
-    // prettier-ignore
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore
-    return this.toBase58(secp256k1.publicKeyConvert(Buffer.from(pubkey, "hex"), true).toString("hex"));
+  compressPublicKey(pubkey: string): string {
+    return this.toBase58(this.app.core.crypto.compressPublicKey(pubkey));
+  }
+
+  verifyPrivateKey(privateKey: string): boolean {
+    return this.app.core.crypto.verifyPrivateKey(privateKey);
   }
 
   /**
@@ -290,10 +232,13 @@ class Crypto {
   }
 
   /**
-   * returns true if this is an AES encrypted message as opposed to
+   * returns true if this is an encrypted message as opposed to
    * a plaintext-containing javascript object.
    **/
-  isAesEncrypted(msg) {
+  isEncrypted(msg) {
+    if (typeof msg === 'string' && msg.startsWith('EM1:')) {
+      return true;
+    }
     try {
       let msg2 = JSON.parse(msg);
       if (msg2.ct) {
@@ -359,167 +304,13 @@ class Crypto {
     return /^[A-HJ-NP-Za-km-z1-9]*$/.test(t);
   }
 
-  generateSeedFromPrivateKey(existingPrivateKey: String) {
-    // Create a seed that will deterministically generate your key first
-    let seed = Buffer.from(existingPrivateKey, 'hex');
-
-    // Generate mnemonic from this seed
-    const mnemonic = bip39.entropyToMnemonic(seed);
-
-    return mnemonic;
+  convertPrivateKeyToBIP39Mnemonic(privateKey: string): string {
+    return this.app.core.crypto.convertPrivateKeyToBIP39Mnemonic(privateKey);
   }
 
-  getPrivateKeyFromSeed(mnemonic: string) {
-    try {
-      // Validate the mnemonic
-      if (!bip39.validateMnemonic(mnemonic)) {
-        throw new Error('Invalid mnemonic');
-      }
-
-      // Convert mnemonic back to entropy
-      const privateKey = bip39.mnemonicToEntropy(mnemonic);
-
-      // Verify if this is a valid secp256k1 private key
-      if (!secp256k1.privateKeyVerify(Buffer.from(privateKey, 'hex'))) {
-        throw new Error('Generated private key is not valid for secp256k1');
-      }
-
-      return privateKey;
-    } catch (error) {
-      console.error('Error getting private key from seed:', error);
-      return null;
-    }
+  convertBIP39MnemonicToPrivateKey(mnemonic: string): string {
+    return this.app.core.crypto.convertBIP39MnemonicToPrivateKey(mnemonic);
   }
-
-  //////////////////////////////////////
-  // ECIES ENCRYPTION/DECRYPTION FUNCTIONS //
-  // AI generated -- Daniel edited
-  //////////////////////////////////////
-
-  /**
-   * Encrypts binary data using ECIES (Elliptic Curve Integrated Encryption Scheme)
-   * with a Saito public key. This allows encrypting files or any binary data.
-   *
-   * @param {string} str - plain text to encrypt
-   * @param {string} recipientPublicKey - The Saito public key (base58) to encrypt for
-   * @returns {Promise<Buffer>} The encrypted data as a buffer
-   * @throws {Error} If encryption fails or invalid public key
-
-    Hint --  data = Buffer.from(str, 'utf8');
-   */
-  encryptWithPublicKey(data: Buffer, recipientPublicKey: string): Buffer {
-    try {
-      // Convert base58 public key to hex format for secp256k1
-      const publicKeyHex = this.fromBase58(recipientPublicKey);
-      const publicKeyBuffer = Buffer.from(publicKeyHex, 'hex');
-
-      // Generate ephemeral key pair
-      let ephemeralPrivateKey: Buffer;
-      let ephemeralPublicKey: Buffer;
-
-      do {
-        ephemeralPrivateKey = crypto.randomBytes(32);
-      } while (!secp256k1.privateKeyVerify(ephemeralPrivateKey));
-
-      ephemeralPublicKey = Buffer.from(secp256k1.publicKeyCreate(ephemeralPrivateKey, false));
-
-      // Compute shared secret using ECDH
-      const sharedPoint = Buffer.from(
-        secp256k1.publicKeyTweakMul(publicKeyBuffer, ephemeralPrivateKey)
-      );
-
-      // Derive encryption key from shared secret (using x-coordinate)
-      const sharedSecret = sharedPoint.slice(1, 33); // Extract x-coordinate (32 bytes)
-
-      // Encrypt the data using AES with the shared secret
-      const encryptedData = this.aesEncrypt(data.toString('base64'), sharedSecret);
-
-      // Create the final encrypted package: ephemeral public key + encrypted data
-      const ephemeralPublicKeyCompressed = Buffer.from(
-        secp256k1.publicKeyConvert(ephemeralPublicKey, true)
-      );
-      const encryptedBuffer = Buffer.from(encryptedData, 'utf8');
-
-      // Package: [33 bytes ephemeral pubkey] + [encrypted data]
-      const result = Buffer.concat([ephemeralPublicKeyCompressed, encryptedBuffer]);
-
-      return result;
-    } catch (error) {
-      console.error('Error encrypting with public key:', error, recipientPublicKey);
-      throw new Error(`Encryption failed: ${error.message}`);
-    }
-  }
-
-  /**
-   * Decrypts binary data using ECIES with this wallet's private key.
-   *
-   * @param {Buffer} encryptedData - The encrypted data buffer (ephemeral pubkey + encrypted data)
-   * @param {string} privateKeyHex - our base58 encoded private key provided by the wallet via the module
-   * @returns {string} The decrypted data as a readable string (or stringified JSON object)
-   * @throws {Error} If decryption fails or invalid data format
-   *
-   * HINT -- returnValue.toString('utf8') --> readable text
-   */
-  decryptWithPrivateKey(encryptedData: Buffer, privateKeyHex: string): Buffer {
-    try {
-      if (encryptedData.length < 33) {
-        throw new Error('Invalid encrypted data format: too short');
-      }
-
-      // Extract ephemeral public key (first 33 bytes) and encrypted payload
-      const ephemeralPublicKey = encryptedData.slice(0, 33);
-      const encryptedPayload = encryptedData.slice(33);
-
-      // Get our private key
-      const privateKeyBuffer = Buffer.from(privateKeyHex, 'hex');
-
-      // Verify the ephemeral public key is valid
-      if (!secp256k1.publicKeyVerify(ephemeralPublicKey)) {
-        throw new Error('Invalid ephemeral public key in encrypted data');
-      }
-
-      // Convert ephemeral public key to uncompressed format for ECDH
-      const ephemeralPublicKeyUncompressed = Buffer.from(
-        secp256k1.publicKeyConvert(ephemeralPublicKey, false)
-      );
-
-      // Compute shared secret using ECDH
-      const sharedPoint = Buffer.from(
-        secp256k1.publicKeyTweakMul(ephemeralPublicKeyUncompressed, privateKeyBuffer)
-      );
-
-      // Derive decryption key from shared secret (using x-coordinate)
-      const sharedSecret = sharedPoint.slice(1, 33); // Extract x-coordinate (32 bytes)
-
-      // Decrypt the data using AES
-      const encryptedString = encryptedPayload.toString('utf8');
-      const decryptedBase64 = this.aesDecrypt(encryptedString, sharedSecret);
-
-      if (!decryptedBase64) {
-        throw new Error('Failed to decrypt data - invalid shared secret or corrupted data');
-      }
-
-      // Convert back from base64 to binary
-      const decryptedData = Buffer.from(decryptedBase64, 'base64');
-
-      return decryptedData;
-    } catch (error) {
-      console.error('Error decrypting with private key:', error);
-    }
-  }
-
-  ////////////////////////
-  // Encryption Example!
-  ////////////////////////
-  /*
-  let a = this.app.crypto.encryptWithPublicKey(
-    Buffer.from(JSON.stringify(this.mixin), 'utf8'),
-    this.publicKey
-  );
-  a = a.toString('base64');
-  a = Buffer.from(a, 'base64');
-  let b = this.app.crypto.decryptWithPrivateKey(a, await this.app.wallet.getPrivateKey());
-  */
 
   ////////////////////////
   // NFT UTILITES

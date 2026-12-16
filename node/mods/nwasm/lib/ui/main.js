@@ -412,7 +412,7 @@ class NwasmMain {
     }
 
     let hop_expires = null;
-    let vault_mod = this.app.modules.returnModule('Vault');
+    let vault_mod = this.app.modules.returnModule('Archive')?.vault;
     if (vault_mod && typeof vault_mod.firstUndelegatedHopFromRental === 'function') {
       try {
         let hop = vault_mod.firstUndelegatedHopFromRental(
@@ -590,7 +590,7 @@ class NwasmMain {
         setTimeout(async () => {
           await yield_for_paint();
 
-          let vault_mod = this.app.modules.returnModule('Vault');
+          let vault_mod = this.app.modules.returnModule('Archive')?.vault;
           let vault_data = game.vault || null;
           let mint = null;
 
@@ -645,9 +645,18 @@ class NwasmMain {
             }
           }
 
-          if (!vault_mod || !vault_mod.peer || !vault_data?.file_id) {
+          if (
+            !vault_mod ||
+            typeof vault_mod.sendAccessFileRequest !== 'function' ||
+            typeof vault_mod.sendAccessRentalFileRequest !== 'function'
+          ) {
+            await fail_launch('Vault is unavailable');
+            return;
+          }
+
+          if (!vault_mod.peer || !vault_data?.file_id) {
             await fail_launch(
-              !vault_mod?.peer ? 'Vault peer not connected' : 'Vault ROM metadata incomplete'
+              !vault_mod.peer ? 'Vault peer not connected' : 'Vault ROM metadata incomplete'
             );
             return;
           }

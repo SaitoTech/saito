@@ -228,7 +228,7 @@ class Warehouse {
     return listing;
   }
 
-  async removeListing(nftOrRows, tx = null, txmsg = null, blk = null) {
+  async removeListing(nftOrRows, tx = null, txmsg = null, blk = null, options = {}) {
     if (this.app.BROWSER) {
       return [];
     }
@@ -236,7 +236,7 @@ class Warehouse {
     let spent_rows = [];
 
     if (tx) {
-      spent_rows = await this.matchSpentListings(tx);
+      spent_rows = await this.matchSpentListings(tx, { includeSold: options.event_type === 'atr' });
     } else if (Array.isArray(nftOrRows)) {
       spent_rows = nftOrRows;
     } else if (nftOrRows?.signature) {
@@ -252,7 +252,7 @@ class Warehouse {
 
     for (const row of spent_rows) {
       const listing_row = new Listing(row);
-      if (listing_row.isSoldOnChain()) {
+      if (options.event_type !== 'atr' && listing_row.isSoldOnChain()) {
         continue;
       }
 
@@ -267,6 +267,8 @@ class Warehouse {
           sold_block_hash,
           sold_transaction_id,
           quantity_sold: Math.max(0, Number(row.quantity ?? 0) || 0),
+          event_type: options.event_type || 'sale',
+          buyer: options.event_type === 'atr' ? String(row.seller || '') : '',
           sold_at: now
         },
         now
@@ -761,7 +763,9 @@ class Warehouse {
       return [];
     }
 
-    const settlement_tx = await loadTransactionFromArchive(this.app, order_row.settlement_tx_sig);
+    const settlement_tx =
+      (await loadTransactionFromArchive(this.app, order_row.settlement_tx_sig)) ||
+      (order_row.settlement_tx ? this.restoreSettlementTransaction(order_row.settlement_tx) : null);
     const txmsg = settlement_tx?.returnMessage?.() || {};
     const fulfill = txmsg.fulfill_sale || {};
     const signatures = Array.isArray(fulfill.listing_signatures)
@@ -1566,7 +1570,7 @@ class Warehouse {
 
   // --- internal ---
 
-  async addListingFromTransaction(nft, tx, txmsg, blk = null) {
+  async addListingFromTransaction(nft, tx, txmsg, blk = null, options = {}) {
     const signature = tx?.signature || '';
 
     if (!tx?.signature) {
@@ -1588,6 +1592,18 @@ class Warehouse {
     if (await this.listingExists(tx.signature, block_hash)) {
       // Replay of a block whose reveal was deferred. The spend, if any, was
       // recorded by confirmSettlement before this call.
+      if (options.sourceTx) {
+        const existing = await this.db.returnListingBySignatureAndBlockHash(
+          tx.signature,
+          block_hash
+        );
+        const source_seller = this.returnListingSeller(options.sourceTx, txmsg);
+        if (existing && source_seller && existing.seller !== source_seller) {
+          await this.db.updateListingSeller(tx.signature, block_hash, source_seller);
+          const cached = this.listings[this.listingCacheKey(tx.signature, block_hash)];
+          if (cached) cached.seller = source_seller;
+        }
+      }
       await this.db.revealListingsInBlock(Number(blk?.id ?? 0), block_hash);
       return null;
     }
@@ -1598,7 +1614,13 @@ class Warehouse {
       return null;
     }
 
-    const observation = this.observeListingFromTransaction(nft, tx, txmsg, blk);
+    const observation = this.observeListingFromTransaction(
+      nft,
+      tx,
+      txmsg,
+      blk,
+      options.sourceTx || tx
+    );
     if (!observation) {
       return null;
     }
@@ -1606,7 +1628,7 @@ class Warehouse {
     // Server classifies the listing payload. Seller/browser-supplied risk is ignored.
     let risk = '';
     try {
-      risk = checkSecurityLevel(tx);
+      risk = checkSecurityLevel(options.sourceTx || tx);
     } catch (err) {
       console.warn('Store: checkSecurityLevel failed', signature, err?.message || err);
       risk = '';
@@ -1653,15 +1675,17 @@ class Warehouse {
     }
 
     // Archive early so restart recovery can rebuild metadata/image from the listing tx.
-    this.app.storage
-      .saveTransaction(tx, { field1: 'Store', preserve: 1 }, 'localhost', blk)
-      .catch((err) => {
-        console.warn(
-          'Store: failed to save listing transaction to Archive',
-          tx.signature,
-          err?.message || err
-        );
-      });
+    if (options.archive !== false) {
+      this.app.storage
+        .saveTransaction(tx, { field1: 'Store', preserve: 1 }, 'localhost', blk)
+        .catch((err) => {
+          console.warn(
+            'Store: failed to save listing transaction to Archive',
+            tx.signature,
+            err?.message || err
+          );
+        });
+    }
 
     // Persist/update the nft_id+price summary from listing + txmsg (no placeholder row).
     await this.applyListingToSummary(listing, txmsg);
@@ -1800,7 +1824,7 @@ class Warehouse {
     return summary;
   }
 
-  observeListingFromTransaction(nft, tx, txmsg, blk = null) {
+  observeListingFromTransaction(nft, tx, txmsg, blk = null, seller_tx = tx) {
     const signature = tx?.signature || '';
     const created_tuples = returnCreatedNftTuples(tx);
 
@@ -1832,7 +1856,6 @@ class Warehouse {
     }
 
     const meta = txmsg.listing || {};
-    const fulfill = txmsg.fulfill_sale || {};
     const web3_ticker = String(meta.web3_ticker || '').trim().toUpperCase();
     const web3_amount = String(meta.web3_amount || '').trim();
     const web3_sale = web3_ticker !== '' && web3_ticker !== 'SAITO';
@@ -1841,20 +1864,14 @@ class Warehouse {
       : Number(this.app.wallet.convertSaitoToNolan(meta.price ?? 0) ?? 0);
     const change_qty = inventory_triple[0]?.amount;
 
-    // Bound from[0] is mint creator metadata; ownership is Normal/ATR from[1].
-    const from0 = tx.from?.[0];
-    const from1 = tx.from?.[1];
-    let listing_seller = from0?.publicKey || '';
-    if (from0?.type === SlipType.Bound && from1?.publicKey) {
-      listing_seller = from1.publicKey;
-    }
+    const listing_seller = this.returnListingSeller(seller_tx, txmsg);
 
     const meta_category = normalizeCategoryId(meta.category);
 
     return {
       signature: tx.signature,
       nft_id: String(nft.id || nft.uuid || meta.nft_id || ''),
-      seller: fulfill.seller || listing_seller || '',
+      seller: listing_seller,
       category: meta_category,
       market_category: '',
       quantity: Number(change_qty ?? nft.amount ?? inventory_triple[0]?.amount ?? 1) || 1,
@@ -1883,18 +1900,33 @@ class Warehouse {
     };
   }
 
-  async matchSpentListings(tx) {
+  returnListingSeller(tx, txmsg = {}) {
+    const fulfill_seller = String(txmsg?.fulfill_sale?.seller || '').trim();
+    if (fulfill_seller) {
+      return fulfill_seller;
+    }
+
+    // Bound from[0] is mint creator metadata; ownership is Normal/ATR from[1].
+    const from0 = tx?.from?.[0];
+    const from1 = tx?.from?.[1];
+    if (from0?.type === SlipType.Bound && from1?.publicKey) {
+      return from1.publicKey;
+    }
+    return from0?.publicKey || '';
+  }
+
+  async matchSpentListings(tx, { includeSold = false } = {}) {
     const spent_tuples = returnSpentNftTuples(tx);
     if (!spent_tuples.length) {
       return [];
     }
 
-    const rows = await this.db.returnAllActiveListingRows();
+    const rows = await this.db.returnListingRowsForSpendMatch();
     const spent = [];
 
     for (const row of rows || []) {
       const listing_row = new Listing(row);
-      if (listing_row.isSoldOnChain()) {
+      if (!includeSold && listing_row.isSoldOnChain()) {
         continue;
       }
       if (this.listingOutpointsSpentBy(row, tx)) {
@@ -1903,6 +1935,25 @@ class Warehouse {
     }
 
     return spent;
+  }
+
+  async resetSettlementsForRebroadcast(spent_rows = []) {
+    const signatures = new Set(
+      (spent_rows || []).map((row) => String(row.signature || '')).filter(Boolean)
+    );
+    if (!signatures.size) return;
+
+    for (const order of await this.db.returnSettlingOrders()) {
+      const referenced = await this.returnSettlementListingSignatures(order);
+      if (!referenced.some((signature) => signatures.has(String(signature)))) continue;
+
+      await this.db.updateOrder(order.id, {
+        settlement_tx_sig: '',
+        settlement_tx: '',
+        status: ORDER_STATUS_PENDING
+      });
+      await this.clearSettlementPendingForOrder(order);
+    }
   }
 
   async returnAvailableQuantity(nft_id, price) {

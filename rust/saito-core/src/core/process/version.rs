@@ -46,6 +46,20 @@ impl Version {
         }
     }
 
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut parts = text.trim().split('.');
+
+        let major = parts.next()?.parse::<u8>().ok()?;
+        let minor = parts.next()?.parse::<u8>().ok()?;
+        let patch = parts.next()?.parse::<u16>().ok()?;
+
+        if parts.next().is_some() {
+            return None;
+        }
+
+        Some(Version::new(major, minor, patch))
+    }
+
     /// Same minor version nodes should be able to work without any issues
     ///
     /// # Arguments
@@ -187,5 +201,23 @@ mod tests {
         assert!(!Version::new(0, 0, 0).is_same_minor_version(&Version::new(1, 0, 1)));
         assert!(!Version::new(0, 1, 7).is_same_minor_version(&Version::new(0, 0, 0)));
         assert!(!Version::new(0, 0, 0).is_same_minor_version(&Version::new(0, 0, 0)));
+    }
+
+    #[test]
+    fn test_version_parse() {
+        assert_eq!(Version::parse("0.3.5"), Some(Version::new(0, 3, 5)));
+        assert_eq!(Version::parse("0.3.4"), Some(Version::new(0, 3, 4)));
+        assert_eq!(Version::parse("10.0.0"), Some(Version::new(10, 0, 0)));
+        assert_eq!(Version::parse("0.3"), None);
+        assert_eq!(Version::parse("0.3.5.1"), None);
+        assert_eq!(Version::parse("nope"), None);
+        assert_eq!(Version::parse("0.0.0"), Some(Version::default()));
+    }
+
+    #[test]
+    fn test_version_numeric_ordering() {
+        assert!(Version::new(10, 0, 0) > Version::new(2, 0, 0));
+        assert!(Version::new(0, 3, 5) > Version::new(0, 3, 4));
+        assert_eq!(Version::new(0, 3, 5), Version::parse("0.3.5").unwrap());
     }
 }

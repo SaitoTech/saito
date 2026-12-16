@@ -2,7 +2,6 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createHash } = require('node:crypto');
 const { PDFDocument } = require('pdf-lib');
-const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
 const PDF = require('../../../mods/saitosign/lib/pdf');
 const { documentHash, emailVerificationMessage, serverFinalizationMessage } = require('../../../mods/saitosign/lib/auth');
 const { zipDocumentTransaction } = require('../../../mods/saitosign/lib/archive');
@@ -61,7 +60,8 @@ async function outputPdf(app, record) {
 }
 
 async function inspectPdf(bytes) {
-  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), disableWorker: true, useSystemFonts: true });
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, isEvalSupported: false });
   const document = await task.promise;
   const pages = [];
   for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {

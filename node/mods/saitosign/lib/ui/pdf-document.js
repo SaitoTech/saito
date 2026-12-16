@@ -1,9 +1,4 @@
-let pdfjs = null;
-if (typeof window !== 'undefined') {
-  require('pdfjs-dist/legacy/build/pdf.worker.entry');
-  pdfjs = require('pdfjs-dist/legacy/build/pdf');
-}
-
+const assetRoot = '/saitosign/pdfjs/';
 const documents = new Map();
 const jobs = new WeakMap();
 
@@ -27,23 +22,36 @@ function documentKey(entry) {
 function openDocument(entry) {
   const key = documentKey(entry);
   if (!documents.has(key)) {
-    const task = pdfjs.getDocument({
-      data: bytesFromBase64(entry.pdf),
-      useWorkerFetch: false,
-      isEvalSupported: false
-    });
-    const pending = task.promise.catch((err) => {
-      documents.delete(key);
-      throw err;
-    });
-    documents.set(key, { task, pending });
+    const session = { task: null, pending: null };
+    session.pending = import(/* webpackIgnore: true */ assetRoot + 'build/pdf.min.mjs')
+      .then((pdfjs) => {
+        if (documents.get(key) !== session) return null;
+        const base = new URL(assetRoot, window.location.href).href;
+        pdfjs.GlobalWorkerOptions.workerSrc = base + 'build/pdf.worker.min.mjs';
+        session.task = pdfjs.getDocument({
+          data: bytesFromBase64(entry.pdf),
+          cMapUrl: base + 'cmaps/',
+          cMapPacked: true,
+          standardFontDataUrl: base + 'standard_fonts/',
+          wasmUrl: base + 'wasm/',
+          iccUrl: base + 'iccs/',
+          isEvalSupported: false
+        });
+        return session.task.promise;
+      })
+      .catch((err) => {
+        if (documents.get(key) !== session) return null;
+        documents.delete(key);
+        throw err;
+      });
+    documents.set(key, session);
   }
   return documents.get(key).pending;
 }
 
 function releaseDocuments() {
   documents.forEach((session) => {
-    session.task.destroy();
+    session.task?.destroy();
   });
   documents.clear();
 }
@@ -92,7 +100,7 @@ async function paintPage(pageEl, entry, localPage) {
   jobs.set(pageEl, job);
 
   const pdf = await openDocument(entry);
-  if (job.cancelled || jobs.get(pageEl) !== job) {
+  if (!pdf || job.cancelled || jobs.get(pageEl) !== job) {
     return;
   }
   const page = await pdf.getPage(localPage);
@@ -104,6 +112,7 @@ async function paintPage(pageEl, entry, localPage) {
   canvas.width = Math.floor(viewport.width);
   canvas.height = Math.floor(viewport.height);
   const task = page.render({
+    canvas,
     canvasContext: canvas.getContext('2d', { alpha: false }),
     viewport
   });

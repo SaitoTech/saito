@@ -8,8 +8,6 @@ import Slip from './slip';
 import Transaction from './transaction';
 import { TransactionType } from 'saito-js/lib/transaction';
 
-const getUuid = require('uuid-by-string');
-
 const CryptoModule = require('../templates/cryptomodule');
 const NFTCryptoModule = require('../templates/nftcryptomodule');
 

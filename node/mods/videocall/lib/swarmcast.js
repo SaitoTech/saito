@@ -973,10 +973,7 @@ class Swarmcasts {
     notify('Choose something to show or hear', 2000);
     return false;
   }
-  const bytes = new Uint8Array(9);
-  const random = globalThis.crypto || require('crypto').webcrypto;
-  random.getRandomValues(bytes);
-  const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const id = mod.app.crypto.hash(Math.random().toString(32)).substring(0, 18);
   mod.swarmcastSelection = selection;
   mod.swarmcastCamera = new Map();
   mod.swarmcastMuted = new Map();

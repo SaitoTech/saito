@@ -1,5 +1,7 @@
-const createHash = require('crypto').createHash;
 const path = require('path');
+
+const MAX_BOARD_CELLS = 800 * 600;
+const MAX_BOARD_RESPONSE_BYTES = 16 * 1024 * 1024;
 
 const PeerService = require('saito-js/lib/peer_service').default;
 const Transaction = require('../../lib/saito/transaction').default;
@@ -42,8 +44,19 @@ class Graffiti extends ModTemplate {
   }
 
   async loadTilesFromDatabase() {
-    const rows = await this.app.storage.queryDatabase(this.queryForAllTiles(), {}, 'graffiti');
+    const rows = await this.app.storage.queryDatabase(
+      `SELECT i, j, red, green, blue, alpha, ordinal
+         FROM tiles
+        WHERE i < $width AND j < $height`,
+      { $width: this.boardWidth, $height: this.boardHeight },
+      'graffiti'
+    );
+    const maxOrdinal = (this.currentTimestamp() + 1) * 10 ** this.txOrderPrecision;
     for (const row of rows) {
+      if (!this.isValidRow(row, maxOrdinal)) {
+        console.warn('[Graffiti] Skipping invalid stored tile row');
+        continue;
+      }
       const rowRgbaColor = {
         red: row.red,
         green: row.green,
@@ -70,7 +83,13 @@ class Graffiti extends ModTemplate {
       return;
     }
     if (service.service === 'graffiti: board' || service.service === 'graffiti') {
-      const board = await this.fetchBoardFromPeer(peer);
+      let board;
+      try {
+        board = await this.fetchBoardFromPeer(peer);
+      } catch (err) {
+        console.info('[Graffiti] Board request failed.', err);
+        return;
+      }
       if (this.app.BROWSER) {
         window.userInterface.finishRendering(this);
       }
@@ -79,14 +98,7 @@ class Graffiti extends ModTemplate {
   }
 
   async fetchBoardFromPeer(peer) {
-    try {
-      console.log('[Graffiti] Fetching board from peer board state...');
-      return await this.fetchBoardFromPeer_boardState(peer);
-    } catch (err) {
-      console.info('[Graffiti] Failed: Fetching board from peer board state.', err);
-      console.log('[Graffiti] Fetching board from peer database...');
-      return await this.fetchBoardFromPeer_database(peer); // legacy
-    }
+    return this.fetchBoardFromPeer_boardState(peer);
   }
 
   fetchBoardFromPeer_boardState(peer) {
@@ -97,15 +109,21 @@ class Graffiti extends ModTemplate {
         async (response) => {
           try {
             if (typeof response !== 'string') {
-              reject('Invalid response.');
+              throw new Error('Invalid board response');
+            }
+            if (response.length === 0 || response.length > MAX_BOARD_RESPONSE_BYTES) {
+              throw new Error('Board response exceeds the allowed size');
+            }
+            if (!this.isValidSize([this.boardWidth, this.boardHeight])) {
+              throw new Error('Invalid local board size');
             }
             const board = await this.board_fromBuffer(
               Buffer.from(response, 'latin1'),
               this.boardWidth,
               this.boardHeight
             );
-            if (!this.isValidBoard(board)) {
-              reject('Invalid board.');
+            if (!this.isValidBoard(board, this.boardWidth, this.boardHeight)) {
+              throw new Error('Invalid board response');
             }
             resolve(board);
           } catch (err) {
@@ -115,44 +133,6 @@ class Graffiti extends ModTemplate {
         peer.publicKey
       );
     });
-  }
-
-  fetchBoardFromPeer_database(peer) {
-    return new Promise((resolve, reject) => {
-      this.sendPeerDatabaseRequestWithFilter(
-        this.name,
-        this.queryForAllTiles(),
-        async (response) => {
-          if (response.rows) {
-            const board = this.newGrid((i, j) => null);
-            for (const data of response.rows) {
-              if (this.isValidRow(data)) {
-                const row = data;
-                board[row.i][row.j] = {
-                  rgbaColor: {
-                    red: row.red,
-                    green: row.green,
-                    blue: row.blue,
-                    alpha: row.alpha ?? 255
-                  },
-                  ordinal: row.ordinal
-                };
-              } else {
-                reject(`Invalid row: ${data}`);
-              }
-            }
-            resolve(board);
-          } else {
-            reject(`No rows in response: ${response}.`);
-          }
-        },
-        (p) => p.publicKey === peer.publicKey
-      );
-    });
-  }
-
-  queryForAllTiles() {
-    return `SELECT * FROM tiles WHERE i < ${this.boardWidth} AND j < ${this.boardHeight}`;
   }
 
   async onConfirmation(blk, tx, conf) {
@@ -175,38 +155,74 @@ class Graffiti extends ModTemplate {
     if (newtx === null) {
       return 0;
     }
-    const message = newtx.returnMessage();
+    let message;
+    try {
+      message = newtx.returnMessage();
+    } catch (err) {
+      return 0;
+    }
 
-    if (message?.request === 'graffiti: update tiles') {
+    const request = message?.request;
+    const isGraffitiRequest =
+      typeof request === 'string' && /^graffiti(?::|\s|$)/i.test(request);
+    const respond = (response) => {
+      if (typeof mycallback === 'function') {
+        mycallback(response);
+      }
+      return 1;
+    };
+
+    if (request === 'graffiti: update tiles') {
       if (message?.data) {
         if (this.app.BROWSER && this.browser_active) {
-          const tx = new Transaction(undefined, message.data);
-          const txmsg = tx.returnMessage();
-          if (
-            txmsg.module === this.name &&
-            (txmsg.request === 'draw tiles' || txmsg.request === 'paint')
-          ) {
-            this.publicKey = await this.app.wallet.getPublicKey();
-            if (!tx.isFrom(this.publicKey)) {
-              await this.receiveDrawingTransaction(tx);
+          try {
+            const tx = new Transaction(undefined, message.data);
+            const txmsg = tx.returnMessage();
+            if (
+              txmsg.module === this.name &&
+              (txmsg.request === 'draw tiles' || txmsg.request === 'paint')
+            ) {
+              this.publicKey = await this.app.wallet.getPublicKey();
+              if (!tx.isFrom(this.publicKey)) {
+                await this.receiveDrawingTransaction(tx);
+              }
             }
+          } catch (err) {
+            return respond({ err: 'Invalid Graffiti update' });
           }
         }
       }
       return 1;
     }
-    if (message?.request === 'graffiti: serve board') {
-      if (this.serveBoard) {
-        if (this.isValidSize(message?.data)) {
-          const confirmedBoard = this.boardState.getConfirmedBoard(
-            message.data[0],
-            message.data[1]
-          );
-          const confirmedBoardBuffer = await this.buffer_fromBoard(confirmedBoard);
-          mycallback(confirmedBoardBuffer.toString('latin1'));
-        }
+    if (request === 'graffiti: serve board') {
+      if (!this.serveBoard || typeof mycallback !== 'function') {
+        return respond({ err: 'Graffiti board is unavailable' });
       }
-      return 1;
+      if (!this.isValidSize(message?.data)) {
+        return respond({ err: 'Invalid Graffiti board dimensions' });
+      }
+      try {
+        const [width, height] = message.data;
+        const confirmedBoard = this.boardState?.getConfirmedBoard(width, height);
+        if (!this.isValidBoard(confirmedBoard, width, height)) {
+          return respond({ err: 'Graffiti board data is unavailable' });
+        }
+        const confirmedBoardBuffer = await this.buffer_fromBoard(confirmedBoard);
+        if (
+          !Buffer.isBuffer(confirmedBoardBuffer) ||
+          confirmedBoardBuffer.length === 0 ||
+          confirmedBoardBuffer.length > MAX_BOARD_RESPONSE_BYTES
+        ) {
+          return respond({ err: 'Graffiti board data is unavailable' });
+        }
+        return respond(confirmedBoardBuffer.toString('latin1'));
+      } catch (err) {
+        return respond({ err: 'Graffiti board is unavailable' });
+      }
+    }
+
+    if (isGraffitiRequest) {
+      return respond({ err: 'Unsupported Graffiti request' });
     }
 
     return super.handlePeerTransaction(app, newtx, peer, mycallback);
@@ -269,8 +285,7 @@ class Graffiti extends ModTemplate {
   // Orders transactions in case they have tiles in common and timestamps are equal.
   transactionOrdinal(tx) {
     const sigHash =
-      parseInt(createHash('md5').update(tx.signature).digest('hex'), 16) %
-      10 ** this.txOrderPrecision;
+      parseInt(this.app.crypto.hash(tx.signature), 16) % 10 ** this.txOrderPrecision;
     return tx.timestamp * 10 ** this.txOrderPrecision + sigHash;
   }
 
@@ -402,23 +417,36 @@ class Graffiti extends ModTemplate {
 
     const ordinalsBuffer = Buffer.from(this.byteArray_fromBitString(ordinalsCode));
 
-    this.Jimp = require('jimp');
-    const boardImage = new this.Jimp(width, height);
+    const { PNG } = require('pngjs');
+    const boardImage = new PNG({ width, height });
     for (let i = 0; i < width; i++) {
       for (let j = 0; j < height; j++) {
         const tileRgbaColor = board[i][j]?.rgbaColor ?? null;
         const { red, green, blue, alpha } =
           tileRgbaColor !== null ? tileRgbaColor : { red: 0, green: 0, blue: 0, alpha: 0 };
-        boardImage.setPixelColor(this.Jimp.rgbaToInt(red, green, blue, alpha), i, j);
+        const offset = 4 * (j * width + i);
+        boardImage.data[offset] = red;
+        boardImage.data[offset + 1] = green;
+        boardImage.data[offset + 2] = blue;
+        boardImage.data[offset + 3] = alpha;
       }
     }
-    const boardImageBuffer = await boardImage.getBufferAsync(this.Jimp.MIME_PNG);
+    const boardImageBuffer = PNG.sync.write(boardImage);
 
     return Buffer.concat([ordinalsBuffer, boardImageBuffer]);
   }
 
   async board_fromBuffer(buffer, width, height) {
     try {
+      if (
+        !this.isValidSize([width, height]) ||
+        !Buffer.isBuffer(buffer) ||
+        buffer.length === 0 ||
+        buffer.length > MAX_BOARD_RESPONSE_BYTES
+      ) {
+        throw new Error('Invalid board buffer size');
+      }
+
       const board = this.newGrid((i, j) => null, width, height);
 
       const bitString = this.bitString_fromBuffer(buffer);
@@ -429,6 +457,8 @@ class Graffiti extends ModTemplate {
       const nbOrdinals_bitsize = nbPositionsInTotal_bitsize;
       const nbOrdinalPositions_bitsize = nbPositionsInTotal_bitsize;
       const position_bitsize = nbPositionsInTotal_bitsize;
+      const maxOrdinal = (this.currentTimestamp() + 1) * 10 ** this.txOrderPrecision;
+      let totalEncodedPositions = 0;
 
       let [head, tail] = [0, 0];
 
@@ -443,63 +473,76 @@ class Graffiti extends ModTemplate {
       };
 
       const nbOrdinals = read(nbOrdinals_bitsize);
+      if (nbOrdinals > nbPositionsInTotal) {
+        throw new Error('Board buffer contains too many ordinals');
+      }
       for (let o = 0; o < nbOrdinals; o++) {
         const ordinal = read(this.ordinal_bitsize);
         const nbOrdinalPositions = read(nbOrdinalPositions_bitsize);
+        if (
+          !this.isValidOrdinal(ordinal, maxOrdinal) ||
+          nbOrdinalPositions < 1 ||
+          nbOrdinalPositions > nbPositionsInTotal ||
+          totalEncodedPositions + nbOrdinalPositions > nbPositionsInTotal
+        ) {
+          throw new Error('Board buffer contains invalid ordinal data');
+        }
+        totalEncodedPositions += nbOrdinalPositions;
 
         for (let p = 0; p < nbOrdinalPositions; p++) {
           const positionIndex = read(position_bitsize);
+          if (positionIndex >= nbPositionsInTotal) {
+            throw new Error('Board buffer contains an invalid position');
+          }
           board[positionIndex % width][Math.floor(positionIndex / width)] = { ordinal };
         }
       }
 
       const ordinalsCode_bitsize = tail;
       const ordinalsBuffer_bytesize = Math.ceil(ordinalsCode_bitsize / 8);
-
+      const colorsBuffer = buffer.subarray(ordinalsBuffer_bytesize);
+      if (!this.isValidPngBuffer(colorsBuffer, width, height)) {
+        throw new Error('Board buffer contains an invalid image');
+      }
+      let pixels;
       if (this.app.BROWSER) {
-        const colorsBuffer = buffer.buffer.slice(ordinalsBuffer_bytesize);
         const boardImage = await new Promise((resolve, reject) => {
           const image = new Image();
-          image.src = URL.createObjectURL(new Blob([colorsBuffer], { type: 'image/png' }));
+          const imageUrl = URL.createObjectURL(new Blob([colorsBuffer], { type: 'image/png' }));
           image.onload = () => {
+            URL.revokeObjectURL(imageUrl);
             resolve(image);
           };
+          image.onerror = () => {
+            URL.revokeObjectURL(imageUrl);
+            reject(new Error('Board image could not be decoded'));
+          };
+          image.src = imageUrl;
         });
         const canvas = new OffscreenCanvas(width, height);
         const ctx = canvas.getContext('2d');
 
         ctx.drawImage(boardImage, 0, 0, width, height);
 
-        const imageData = ctx.getImageData(0, 0, width, height);
-        for (let i = 0; i < width; i++) {
-          for (let j = 0; j < height; j++) {
-            if (board[i][j] !== null) {
-              const index = 4 * (j * width + i);
-              board[i][j].rgbaColor = {
-                red: imageData.data[index + 0],
-                green: imageData.data[index + 1],
-                blue: imageData.data[index + 2],
-                alpha: imageData.data[index + 3]
-              };
-            }
-          }
-        }
+        pixels = ctx.getImageData(0, 0, width, height).data;
       } else {
-        const colorsBuffer = buffer.slice(ordinalsBuffer_bytesize);
-
-        this.Jimp = require('jimp');
-        const boardImage = await this.Jimp.read(colorsBuffer);
-        for (let i = 0; i < width; i++) {
-          for (let j = 0; j < height; j++) {
-            if (board[i][j] !== null) {
-              const {
-                r: red,
-                g: green,
-                b: blue,
-                a: alpha
-              } = this.Jimp.intToRGBA(boardImage.getPixelColor(i, j));
-              board[i][j].rgbaColor = { red, green, blue, alpha };
-            }
+        const { PNG } = require('pngjs');
+        // Check the PNG header before allocating space for a peer's image.
+        if (colorsBuffer.readUInt32BE(16) !== width || colorsBuffer.readUInt32BE(20) !== height) {
+          throw new Error('Unexpected board image dimensions');
+        }
+        pixels = PNG.sync.read(colorsBuffer).data;
+      }
+      for (let i = 0; i < width; i++) {
+        for (let j = 0; j < height; j++) {
+          if (board[i][j] !== null) {
+            const offset = 4 * (j * width + i);
+            board[i][j].rgbaColor = {
+              red: pixels[offset],
+              green: pixels[offset + 1],
+              blue: pixels[offset + 2],
+              alpha: pixels[offset + 3]
+            };
           }
         }
       }
@@ -510,19 +553,21 @@ class Graffiti extends ModTemplate {
     }
   }
 
-  isValidBoard(data) {
+  isValidBoard(data, width = this.boardWidth, height = this.boardHeight) {
+    const maxOrdinal = (this.currentTimestamp() + 1) * 10 ** this.txOrderPrecision;
     return (
       Array.isArray(data) &&
-      this.isValidWidth(data.length) &&
+      this.isValidSize([width, height]) &&
+      data.length === width &&
       data.every(
         (arrayElement) =>
           Array.isArray(arrayElement) &&
-          this.isValidHeight(arrayElement.length) &&
+          arrayElement.length === height &&
           arrayElement.every(
             (arrayArrayElement) =>
               arrayArrayElement === null ||
               (this.isValidRgbaColor(arrayArrayElement?.rgbaColor) &&
-                this.isValidOrdinal(arrayArrayElement?.ordinal))
+                this.isValidOrdinal(arrayArrayElement?.ordinal, maxOrdinal))
           )
       )
     );
@@ -564,11 +609,12 @@ class Graffiti extends ModTemplate {
     );
   }
 
-  isValidRow(data) {
+  isValidRow(data, maxOrdinal = (this.currentTimestamp() + 1) * 10 ** this.txOrderPrecision) {
     return (
       this.areValidCoordinates(data?.i, data?.j) &&
       this.areValidRgbaComponents(data?.red, data?.green, data?.blue) &&
-      this.isValidOrdinal(data?.ordinal)
+      this.isValidRgbaComponent(data?.alpha ?? 255) &&
+      this.isValidOrdinal(data?.ordinal, maxOrdinal)
     );
   }
 
@@ -608,7 +654,9 @@ class Graffiti extends ModTemplate {
       Array.isArray(data) &&
       data.length === 2 &&
       this.isValidWidth(data[0]) &&
-      this.isValidHeight(data[1])
+      this.isValidHeight(data[1]) &&
+      Number.isSafeInteger(data[0] * data[1]) &&
+      data[0] * data[1] <= MAX_BOARD_CELLS
     );
   }
 
@@ -628,9 +676,25 @@ class Graffiti extends ModTemplate {
     return typeof data === 'string' && /^#[0-9a-f]{6}$/i.test(data);
   }
 
-  isValidOrdinal(data) {
+  isValidOrdinal(data, maxOrdinal = (this.currentTimestamp() + 1) * 10 ** this.txOrderPrecision) {
     return (
-      typeof data === 'number' && data < (this.currentTimestamp() + 1) * 10 ** this.txOrderPrecision
+      typeof data === 'number' &&
+      Number.isFinite(data) &&
+      Number.isInteger(data) &&
+      data >= 0 &&
+      data < maxOrdinal
+    );
+  }
+
+  isValidPngBuffer(buffer, width, height) {
+    const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+    return (
+      Buffer.isBuffer(buffer) &&
+      buffer.length >= 24 &&
+      pngSignature.every((byte, index) => buffer[index] === byte) &&
+      buffer.toString('ascii', 12, 16) === 'IHDR' &&
+      buffer.readUInt32BE(16) === width &&
+      buffer.readUInt32BE(20) === height
     );
   }
 

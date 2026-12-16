@@ -515,7 +515,7 @@ This chapter owns the tuple, the wallet list, `SaitoNFT`, mint and transfer tran
 | Card, overlay, atomize, select, create | `node/lib/saito/ui/saito-nft/` |
 | Token-style send | `node/lib/templates/nftcryptomodule.js` |
 | Local module install | `Storage.installLocalApplication` in `node/lib/saito/storage.ts` |
-| Vault mint and classes | `node/mods/vault/lib/ui/overlays/file-upload.js`, `node/mods/vault/vault.js` |
+| Vault mint and classes | `node/mods/archive/lib/ui/overlays/file-upload.js`, `node/mods/archive/lib/vault.js` |
 | Stack type, transfer hops, witness | `node/mods/stack/stack.js` |
 | Store rental hops and listing | `node/mods/store/store.js`, `node/mods/store/lib/transactions.js` |
 | N-WASM rental timer and Vault upload | `node/mods/nwasm/nwasm.js` |

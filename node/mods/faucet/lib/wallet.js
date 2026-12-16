@@ -229,10 +229,7 @@ class FaucetWallet {
         return null;
       }
 
-      const secp256k1 = require('secp256k1');
-      const priv = Buffer.from(faucet_privatekey, 'hex');
-      const signed = secp256k1.sign(digest, priv);
-      tx.signature = Buffer.from(signed.signature).toString('hex');
+      tx.signature = this.app.core.crypto.signHash(digest, faucet_privatekey);
 
       return tx;
     } catch (err) {

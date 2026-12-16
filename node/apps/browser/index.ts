@@ -141,6 +141,7 @@ async function init() {
   }
 
   S.getInstance().start();
+  (window as any).saito = saito;
 }
 
 window.onload = async function () {

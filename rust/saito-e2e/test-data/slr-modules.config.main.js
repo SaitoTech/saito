@@ -47,7 +47,6 @@ export default {
 		'website/website.js',
 		'wuziqi/wuziqi.js',
 		'crypto/crypto.js',
-		'fileshare/fileshare.js',
 		'videocall/videocall.js',
 		'limbo/limbo.js'
 	],
@@ -99,7 +98,6 @@ export default {
 		'website/website.js',
 		'wuziqi/wuziqi.js',
 		'crypto/crypto.js',
-		'fileshare/fileshare.js',
 		'videocall/videocall.js',
 		'limbo/limbo.js'
 	]

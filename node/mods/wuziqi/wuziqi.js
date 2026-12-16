@@ -1,4 +1,3 @@
-const { timingSafeEqual } = require('crypto'); //Wtf is this???
 const saito = require('../../lib/saito/saito');
 const GameTemplate = require('../../lib/templates/gametemplate');
 const WuziqiGameRulesTemplate = require('./lib/wuziqi-game-rules.template');

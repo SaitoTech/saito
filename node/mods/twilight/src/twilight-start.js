@@ -1600,6 +1600,11 @@ console.log("error here 222");
         }
         seenIds.add(id);
 
+        // Other types, such as avatar-nft, stay on options.nfts for the rest of
+        // the game. Only twilight-nft is a card. Records with no type are still
+        // dealt so card-studio test NFTs and older invites keep working.
+        if (nft.nft_type && nft.nft_type !== Card.NFT_TYPE) { continue; }
+
         const data = nft.data || {};
         // Non-cards stay in options.nfts for code calls, but are not dealt.
         if (Number(data.non_card)) { continue; }

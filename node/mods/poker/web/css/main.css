@@ -76,10 +76,11 @@ body.game.poker {
   background: #f3ead2;
 }
 
-.game.poker .game-menu {
+.game.poker #saito-header .game-menu {
   top: var(--poker-chrome-inset);
   left: var(--poker-chrome-inset);
-  margin: 0;
+  margin-top: 0;
+  margin-left: 0;
 }
 
 .game.poker #saito-header.game .hamburger-container {

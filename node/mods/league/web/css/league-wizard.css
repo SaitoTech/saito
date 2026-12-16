@@ -31,10 +31,10 @@
   max-width: 75vw;
   overflow-y: auto;
   grid-template-rows: min-content auto;
-  background: var(--saito-gray-900);
+  background: var(--saito-popover);
   padding: 2rem;
   border-radius: 0.5rem;
-  color: var(--saito-white);
+  color: var(--saito-popover-foreground);
 }
 
 .league-wizard-overlay .league-wizard-game-container {

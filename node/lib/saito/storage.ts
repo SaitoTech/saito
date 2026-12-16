@@ -447,11 +447,23 @@ class Storage {
     }
 
     if (peer != null) {
-      this.app.network.sendRequestAsTransaction(message, data, function () {
-        if (mycallback != null) {
-          mycallback();
-        }
-      });
+      data.serial_transaction = tx.serialize_to_web(this.app);
+      // Same unsigned channel update uses for caller-supplied fields. The
+      // archive request stays `delete`; this lets the existing access-script
+      // check run. The server replaces request_tx with the signed peer request.
+      if (tx.optional?.access_script) {
+        data.access_script = tx.optional.access_script;
+      }
+      this.app.network.sendRequestAsTransaction(
+        message,
+        data,
+        function (res) {
+          if (mycallback != null) {
+            mycallback(res);
+          }
+        },
+        peer.publicKey
+      );
     }
   }
 

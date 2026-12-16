@@ -461,3 +461,133 @@ describe('SaitoTransactionMonitor', () => {
     expect(monitor.nft_id).toBe('');
   });
 });
+
+function makeWalletApp(nfts = []) {
+  const handlers = {};
+  const app = makeApp([]);
+  app.options.wallet = { nfts: nfts.slice() };
+  app._shown = nfts.slice();
+  app.connection = {
+    on(name, fn) {
+      (handlers[name] ||= []).push(fn);
+    },
+    emit(name, payload) {
+      return Promise.all((handlers[name] || []).map((fn) => fn(payload)));
+    }
+  };
+  app.wallet = {
+    updateNFTList: jest.fn(async () => {
+      app.options.wallet.nfts = app._shown.slice();
+    })
+  };
+  return app;
+}
+
+describe('SaitoTransactionMonitor wallet NFT arrival', () => {
+  afterEach(() => {
+    if (activeMonitor) {
+      activeMonitor.stopCountdown();
+      activeMonitor = null;
+    }
+    jest.restoreAllMocks();
+  });
+
+  test('an NFT already in the wallet completes when monitoring starts', async () => {
+    const app = makeWalletApp([{ id: 'nft-1', tx_sig: 'mint-sig' }]);
+    const callback = jest.fn();
+    const { monitor, overlay } = makeMonitor(app);
+
+    await renderAndReconcile(monitor, {
+      tx: { signature: 'mint-sig' },
+      nft_id: 'nft-1',
+      callback
+    });
+
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'confirmed', signature: 'mint-sig' })
+    );
+    expect(overlay.close).toHaveBeenCalledTimes(1);
+    expect(monitor.tx).toBeNull();
+    expect(monitor.nft_id).toBe('');
+  });
+
+  test('an NFT that arrives after subscription completes the monitor', async () => {
+    const app = makeWalletApp([]);
+    const callback = jest.fn();
+    const { monitor, overlay } = makeMonitor(app);
+
+    await renderAndReconcile(monitor, {
+      tx: { signature: 'mint-sig' },
+      nft_id: 'nft-1',
+      callback
+    });
+    expect(callback).not.toHaveBeenCalled();
+    expect(monitor.tx).toEqual({ signature: 'mint-sig' });
+
+    app._shown = [{ id: 'nft-1', tx_sig: 'mint-sig' }];
+    await app.connection.emit('wallet-updated');
+
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'confirmed', signature: 'mint-sig' })
+    );
+    expect(overlay.close).toHaveBeenCalledTimes(1);
+  });
+
+  test('an unrelated NFT does not complete the monitor', async () => {
+    const app = makeWalletApp([{ id: 'nft-other', tx_sig: 'other-sig' }]);
+    const callback = jest.fn();
+    const { monitor } = makeMonitor(app);
+
+    await renderAndReconcile(monitor, {
+      tx: { signature: 'mint-sig' },
+      nft_id: 'nft-1',
+      callback
+    });
+    app._shown = [{ id: 'nft-other', tx_sig: 'other-sig' }];
+    await app.connection.emit('wallet-updated');
+
+    expect(callback).not.toHaveBeenCalled();
+    expect(monitor.tx).toEqual({ signature: 'mint-sig' });
+    expect(monitor.nft_id).toBe('nft-1');
+  });
+
+  test('the monitor stays open when the expected NFT has not arrived', async () => {
+    const app = makeWalletApp([]);
+    const callback = jest.fn();
+    const { monitor, overlay } = makeMonitor(app);
+
+    await renderAndReconcile(monitor, {
+      tx: { signature: 'mint-sig' },
+      nft_id: 'nft-1',
+      callback
+    });
+    await app.connection.emit('wallet-updated');
+
+    expect(callback).not.toHaveBeenCalled();
+    expect(overlay.close).not.toHaveBeenCalled();
+    expect(monitor.tx).toEqual({ signature: 'mint-sig' });
+  });
+
+  test('wallet arrival and a later confirmation complete the workflow once', async () => {
+    const app = makeWalletApp([{ id: 'nft-1', tx_sig: 'mint-sig' }]);
+    const callback = jest.fn();
+    const { monitor, overlay } = makeMonitor(app);
+
+    await renderAndReconcile(monitor, {
+      tx: { signature: 'mint-sig' },
+      nft_id: 'nft-1',
+      callback
+    });
+    await app.connection.emit('wallet-updated');
+    monitor.onConfirmation(
+      { id: 3, hash: 'hash-3', transactions: [] },
+      { signature: 'mint-sig' },
+      0
+    );
+
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(overlay.close).toHaveBeenCalledTimes(1);
+  });
+});

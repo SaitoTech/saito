@@ -89,7 +89,7 @@
 ----------------------------------------------------------------- */
 
 .saito-sidebar-element {
-  padding: var(--border-padding-normal);
+  padding: var(--saito-space-md);
   border: 1px solid var(--saito-border);
   border-radius: var(--saito-radius);
   background: var(--saito-card-wash);

@@ -1,6 +1,7 @@
 const ChatSidebarTemplate = require('./chat-sidebar.template');
 const SaitoProfile = require('./../../../../lib/saito/ui/saito-profile/saito-profile');
 const ChatUserMenu = require('../overlays/chat-user-menu');
+const UserMenu = require('../../../../lib/saito/ui/modals/user-menu/user-menu');
 const SaitoUser = require('./../../../../lib/saito/ui/saito-user/saito-user');
 
 class ChatSidebar {
@@ -169,6 +170,18 @@ class ChatSidebar {
         }
       }
     }
+
+    this.addMenuItem(
+      {
+        icon: 'fa-solid fa-user-plus',
+        text: 'Add Contact',
+        callback: function (app, publicKey) {
+          UserMenu.addContact(app, publicKey);
+        }
+      },
+      `user_menu_item_${index++}`,
+      user_publickey
+    );
 
     //This is not in a respondTo????
     this.addMenuItem(

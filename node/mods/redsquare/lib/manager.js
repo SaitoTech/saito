@@ -1,6 +1,8 @@
 const ManagerTemplate = require('./manager.template');
 const ManagerHeaderTemplate = require('./manager-header.template');
 const ManagerScrollFooterTemplate = require('./manager-scroll-footer.template');
+const FeedNavTemplate = require('./feed-nav.template');
+const FeedComposerTemplate = require('./composer.template');
 const ManagerLoadMore = require('./manager-load-more');
 const TweetTemplate = require('./tweet.template');
 const SaitoImageOverlay = require('../../../lib/saito/ui/saito-image-overlay/saito-image-overlay');
@@ -14,6 +16,7 @@ class Manager {
     this.container = container;
 
     this.mode = 'timeline';
+    this.feed = 'foryou';
     this.active_signature = '';
     this.active_thread_id = '';
     this.active_profile_key = '';
@@ -61,7 +64,8 @@ class Manager {
       thread: { header: true },
       posts: { header: false },
       replies: { header: false },
-      likes: { header: false }
+      likes: { header: false },
+      settings: { header: false }
     };
   }
 
@@ -149,6 +153,53 @@ class Manager {
     this.pending_route_signature = '';
     this.replaceTweetLocation({ force: true });
     this.renderTimeline({ updateHistory: false, scrollToTop });
+  }
+
+  renderSettings() {
+    this.clearPermalinkState();
+    this.saveScrollPosition();
+    this.mod.settings_overlay?.close();
+    this.mode = 'settings';
+    this.active_signature = '';
+    this.active_thread_id = '';
+    this.active_profile_key = '';
+    this.mod.main?.showProfile?.(this.mod.publicKey);
+    this.replaceTweetLocation();
+    this.render();
+    this.restoreScrollPosition('settings');
+    this.syncScrollFooter();
+  }
+
+  ensureSettingsPanel() {
+    const body = document.querySelector(this.container)?.querySelector(':scope > .body');
+
+    if (!body || body.querySelector(':scope > .settings-page')) {
+      return;
+    }
+
+    body.insertAdjacentHTML(
+      'beforeend',
+      '<div class="settings-page" data-panel="settings" hidden></div>'
+    );
+  }
+
+  mountSettingsPage() {
+    this.ensureSettingsPanel();
+    const selector = `${this.container} .settings-page`;
+
+    if (!document.querySelector(selector)) {
+      return;
+    }
+
+    this.mod.settings_overlay?.renderInto(selector);
+  }
+
+  activateSettingsNavigation() {
+    const item = document.querySelector('.sidebar-left .menu [data-nav="settings"]');
+
+    if (item && this.mod.main?.menu) {
+      this.mod.main.menu.setActiveMenuItem(item);
+    }
   }
 
   renderNotifications() {
@@ -262,6 +313,7 @@ class Manager {
     }
 
     this.ensureShell();
+    this.ensureFeedChrome();
     this.updateModeVisibility();
 
     switch (this.mode) {
@@ -275,6 +327,9 @@ class Manager {
       case 'replies':
       case 'likes':
         this.paintProfileView();
+        break;
+      case 'settings':
+        this.mountSettingsPage();
         break;
       case 'timeline':
       default:
@@ -291,6 +346,8 @@ class Manager {
     // re-clear so user-content views never leave primary nav highlighted.
     if (this.isProfileMode()) {
       this.clearPrimaryNavigation();
+    } else if (this.mode === 'settings') {
+      this.activateSettingsNavigation();
     }
   }
 
@@ -303,6 +360,7 @@ class Manager {
       root.querySelector('.list[data-panel="timeline"]') &&
       root.querySelector('.list[data-panel="profile"]')
     ) {
+      this.ensureSettingsPanel();
       return;
     }
 
@@ -345,6 +403,12 @@ class Manager {
       profile.hidden = !profileModes;
     }
 
+    const settings = root.querySelector('.settings-page[data-panel="settings"]');
+
+    if (settings) {
+      settings.hidden = this.mode !== 'settings';
+    }
+
     if (this.mode !== 'timeline') {
       this.hideNewPostsBanner();
     } else if (this.pending_newer_tweets.length) {
@@ -352,6 +416,7 @@ class Manager {
     }
 
     this.syncFeedHeader();
+    this.syncFeedChrome();
   }
 
   /**
@@ -414,6 +479,528 @@ class Manager {
     }
 
     root.classList.toggle('has-header', showHeader);
+  }
+
+  headerCenter() {
+    return document.querySelector('#saito-header.redsquare > .redsquare-header-center');
+  }
+
+  feedNav() {
+    return (
+      this.headerCenter()?.querySelector(':scope > .feed-nav') ||
+      document.querySelector(`${this.container} > .feed-nav`)
+    );
+  }
+
+  ensureFeedChrome() {
+    const root = document.querySelector(this.container);
+    const body = root?.querySelector(':scope > .body');
+
+    if (!root || !body) {
+      return;
+    }
+
+    const slot = this.headerCenter();
+    const legacy = root.querySelector(':scope > .feed-nav');
+
+    if (slot && legacy) {
+      legacy.remove();
+    }
+
+    if (!this.feedNav()) {
+      const html = FeedNavTemplate(this.feed);
+
+      if (slot) {
+        slot.insertAdjacentHTML('beforeend', html);
+      } else if (!legacy) {
+        body.insertAdjacentHTML('beforebegin', html);
+      }
+
+      this.bindFeedNav();
+    }
+
+    if (!body.querySelector(':scope > .feed-composer')) {
+      const profile = this.mod.profile || {};
+      body.insertAdjacentHTML(
+        'afterbegin',
+        FeedComposerTemplate({
+          avatar: profile.avatar,
+          name: profile.name
+        })
+      );
+      this.bindFeedComposer();
+    }
+  }
+
+  bindFeedNav() {
+    const nav = this.feedNav();
+
+    if (!nav || nav.dataset.feedNavBound === '1') {
+      return;
+    }
+
+    nav.dataset.feedNavBound = '1';
+
+    nav.addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-feed]');
+
+      if (!tab || !nav.contains(tab)) {
+        return;
+      }
+
+      e.preventDefault();
+      this.setFeed(tab.getAttribute('data-feed'));
+    });
+
+    nav.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') {
+        return;
+      }
+
+      const tabs = [...nav.querySelectorAll('[data-feed]')];
+      const current = tabs.findIndex((tab) => tab.getAttribute('data-feed') === this.feed);
+      if (current < 0) {
+        return;
+      }
+
+      e.preventDefault();
+      const next =
+        e.key === 'ArrowRight'
+          ? tabs[(current + 1) % tabs.length]
+          : tabs[(current - 1 + tabs.length) % tabs.length];
+      next.focus();
+      this.setFeed(next.getAttribute('data-feed'));
+    });
+  }
+
+  bindFeedComposer() {
+    const composer = document.querySelector(`${this.container} .feed-composer`);
+    const draft = composer?.querySelector('.draft');
+    const post = composer?.querySelector('.post');
+    const attachments = composer?.querySelector('.attachments');
+    const fileInput = composer?.querySelector('.file-input');
+
+    if (!composer || !draft || !post || composer.dataset.feedComposerBound === '1') {
+      return;
+    }
+
+    composer.dataset.feedComposerBound = '1';
+
+    const images = [];
+    const maxImages = 4;
+
+    const maxDraftHeight = () => {
+      const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 12;
+      return root * 16;
+    };
+
+    const resizeDraft = () => {
+      // A hidden composer reports scrollHeight 0. Writing that locks the
+      // field shut, so the placeholder never appears after the row is shown.
+      if (composer.hidden) {
+        draft.style.height = '';
+        return;
+      }
+
+      const max = maxDraftHeight();
+      draft.style.height = 'auto';
+      const next = Math.min(draft.scrollHeight, max);
+
+      if (next > 0) {
+        draft.style.height = `${next}px`;
+      } else {
+        draft.style.height = '';
+      }
+
+      draft.style.overflowY = draft.scrollHeight > max ? 'auto' : 'hidden';
+    };
+
+    this.resizeFeedDraft = resizeDraft;
+
+    const renderAttachments = () => {
+      if (!attachments) {
+        return;
+      }
+
+      attachments.replaceChildren(
+        ...images.map((src, index) => {
+          const item = document.createElement('figure');
+          item.className = 'image-item';
+          item.dataset.index = String(index);
+
+          const img = document.createElement('img');
+          img.src = src;
+          img.alt = '';
+
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'image-remove';
+          remove.dataset.index = String(index);
+          remove.setAttribute('aria-label', 'Remove image');
+          remove.title = 'Remove image';
+          remove.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+
+          item.append(img, remove);
+          return item;
+        })
+      );
+    };
+
+    const syncPost = () => {
+      const hasText = draft.value.trim().length > 0;
+      post.disabled = draft.disabled || (!hasText && images.length === 0);
+    };
+
+    const overlay = () => this.mod.compose_overlay;
+
+    const publish = async () => {
+      const compose = overlay();
+      const text = draft.value;
+
+      if (!compose || post.disabled || (text.trim().length === 0 && images.length === 0)) {
+        return;
+      }
+
+      draft.disabled = true;
+      post.disabled = true;
+
+      try {
+        const tx = await compose.submitExternal(text, images.slice());
+
+        if (tx) {
+          draft.value = '';
+          images.length = 0;
+          renderAttachments();
+          resizeDraft();
+        }
+      } finally {
+        draft.disabled = false;
+        syncPost();
+      }
+    };
+
+    const readFile = (file) =>
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+
+    const addImageFile = async (file) => {
+      const compose = overlay();
+
+      if (!compose || !file || draft.disabled) {
+        return;
+      }
+
+      if (images.length >= maxImages) {
+        salert('Maximum 4 images allowed per tweet.');
+        return;
+      }
+
+      try {
+        const dataUrl = await readFile(file);
+        const src = await compose.prepareImageSource(dataUrl);
+
+        if (!src || images.length >= maxImages) {
+          return;
+        }
+
+        images.push(src);
+        renderAttachments();
+        syncPost();
+      } catch (err) {
+        console.error('RedSquare image attach failed:', err);
+        salert(`Could not attach ${file.name || 'that image'}.`);
+      }
+    };
+
+    const acceptedImageTypes = () => {
+      const configured = overlay()?.mod?.allowed_upload_types;
+      const types =
+        configured && configured.length
+          ? configured
+          : ['image/png', 'image/jpg', 'image/jpeg', 'image/gif', 'image/webp'];
+
+      return new Set(types.map((type) => String(type).toLowerCase()));
+    };
+
+    const addImageFiles = async (fileList) => {
+      const allowed = acceptedImageTypes();
+      const incoming = [...(fileList || [])];
+      const rejected = [];
+      const accepted = [];
+
+      incoming.forEach((file) => {
+        const type = String(file?.type || '').toLowerCase();
+
+        if (!file || !allowed.has(type)) {
+          rejected.push(file?.name || 'an unsupported file');
+        } else {
+          accepted.push(file);
+        }
+      });
+
+      const room = Math.max(0, maxImages - images.length);
+      const queued = accepted.slice(0, room);
+      const overflow = accepted.slice(room);
+      const notes = [];
+
+      if (rejected.length > 0) {
+        notes.push(
+          `Cannot attach ${rejected.join(', ')}. Use PNG, JPG, GIF, or WebP.`
+        );
+      }
+
+      if (overflow.length > 0) {
+        notes.push('Maximum 4 images allowed per tweet.');
+      }
+
+      if (notes.length > 0) {
+        salert(notes.join(' '));
+      }
+
+      for (const file of queued) {
+        await addImageFile(file);
+      }
+    };
+
+    const isFileDrag = (event) => {
+      const types = event.dataTransfer?.types;
+
+      if (!types) {
+        return false;
+      }
+
+      return [...types].includes('Files');
+    };
+
+    let dragDepth = 0;
+
+    const setDropReady = (ready) => {
+      composer.classList.toggle('drag-over', ready);
+    };
+
+    composer.addEventListener('dragenter', (e) => {
+      if (!isFileDrag(e) || draft.disabled) {
+        return;
+      }
+
+      e.preventDefault();
+      dragDepth += 1;
+      setDropReady(true);
+    });
+
+    composer.addEventListener('dragover', (e) => {
+      if (!isFileDrag(e) || draft.disabled) {
+        return;
+      }
+
+      e.preventDefault();
+
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    });
+
+    composer.addEventListener('dragleave', (e) => {
+      if (!isFileDrag(e)) {
+        return;
+      }
+
+      dragDepth = Math.max(0, dragDepth - 1);
+
+      if (dragDepth === 0) {
+        setDropReady(false);
+      }
+    });
+
+    composer.addEventListener('drop', (e) => {
+      if (!isFileDrag(e)) {
+        return;
+      }
+
+      e.preventDefault();
+      dragDepth = 0;
+      setDropReady(false);
+
+      if (!draft.disabled) {
+        addImageFiles(e.dataTransfer?.files);
+      }
+    });
+
+    document.addEventListener('dragend', () => {
+      dragDepth = 0;
+      setDropReady(false);
+    });
+
+    const openTool = (tool) => {
+      const compose = overlay();
+
+      if (!compose || draft.disabled) {
+        return;
+      }
+
+      if (tool === 'image') {
+        fileInput?.click();
+        return;
+      }
+
+      compose.open({
+        text: draft.value,
+        images: images.slice(),
+        onComplete: (result) => {
+          if (result) {
+            draft.value = '';
+            images.length = 0;
+          } else {
+            draft.value = compose.getText();
+            images.splice(0, images.length, ...compose.images);
+          }
+
+          renderAttachments();
+          resizeDraft();
+          syncPost();
+        }
+      });
+
+      if (tool === 'emoji') {
+        compose.showPicker('emoji');
+      } else if (tool === 'gif') {
+        compose.openGifPicker();
+      }
+    };
+
+    draft.addEventListener('input', () => {
+      resizeDraft();
+      syncPost();
+    });
+
+    draft.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        publish();
+      }
+    });
+
+    post.addEventListener('click', (e) => {
+      e.preventDefault();
+      publish();
+    });
+
+    fileInput?.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = '';
+
+      if (file) {
+        await addImageFile(file);
+      }
+    });
+
+    attachments?.addEventListener('click', (e) => {
+      const remove = e.target.closest('.image-remove');
+
+      if (!remove || !attachments.contains(remove)) {
+        return;
+      }
+
+      e.preventDefault();
+      const index = Number(remove.dataset.index);
+
+      if (Number.isInteger(index)) {
+        images.splice(index, 1);
+        renderAttachments();
+        syncPost();
+      }
+    });
+
+    composer.addEventListener('click', (e) => {
+      const control = e.target.closest('[data-compose]');
+
+      if (control && composer.contains(control) && !control.disabled) {
+        e.preventDefault();
+        openTool(control.getAttribute('data-compose'));
+        return;
+      }
+
+      if (e.target.closest('button, a, input, label, .image-remove, .attachments')) {
+        return;
+      }
+
+      if (e.target === draft) {
+        return;
+      }
+
+      draft.focus();
+      const end = draft.value.length;
+      draft.setSelectionRange(end, end);
+    });
+
+    resizeDraft();
+    syncPost();
+  }
+
+  syncFeedChrome() {
+    const root = document.querySelector(this.container);
+    const show = this.mode === 'timeline';
+    const nav = this.feedNav();
+    const composer = root?.querySelector(':scope > .body > .feed-composer');
+
+    if (nav) {
+      nav.hidden = !show;
+      nav.querySelectorAll('[data-feed]').forEach((tab) => {
+        const selected = tab.getAttribute('data-feed') === this.feed;
+        tab.classList.toggle('active', selected);
+        tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+        tab.tabIndex = selected ? 0 : -1;
+      });
+    }
+
+    if (composer) {
+      composer.hidden = !show;
+      if (show) {
+        this.resizeFeedDraft?.();
+      }
+      const profile = this.mod.profile || {};
+      const avatar = composer.querySelector('.avatar');
+
+      if (avatar && profile.avatar) {
+        avatar.src = profile.avatar;
+        avatar.alt = profile.name || 'You';
+      }
+    }
+  }
+
+  setFeed(feed) {
+    if (feed !== 'foryou' && feed !== 'following' && feed !== 'media') {
+      return;
+    }
+
+    const scroller = this.getScrollContainer();
+
+    if (this.feed === feed) {
+      if (scroller) {
+        scroller.scrollTop = 0;
+      }
+      return;
+    }
+
+    this.feed = feed;
+    this.syncFeedChrome();
+
+    const panel = document.querySelector(this.getActivePanelSelector('timeline'));
+    panel?.querySelectorAll(':scope > article.tweet').forEach((node) => node.remove());
+
+    if (scroller) {
+      scroller.scrollTop = 0;
+    }
+
+    this.fillTimelineToViewport();
+
+    if (this.mode === 'timeline' && this.isNearBottom()) {
+      this.loadMoreIfNeeded();
+    }
   }
 
   /**
@@ -706,7 +1293,7 @@ class Manager {
       timeline: {
         loading: 'Loading tweets...',
         error: 'All peer tweets displayed.',
-        empty: 'Peers have not returned any tweets',
+        empty: this.getTimelineEmptyMessage(),
         end: 'Peers have no more tweets.'
       },
       notifications: {
@@ -1288,6 +1875,51 @@ class Manager {
       .filter(Boolean);
   }
 
+  getTimelineEmptyMessage() {
+    if (this.feed === 'following') {
+      return 'No posts from people in your contacts yet.';
+    }
+
+    if (this.feed === 'media') {
+      return 'No posts with images yet.';
+    }
+
+    return 'Peers have not returned any tweets';
+  }
+
+  /**
+   * Home, Following, and Media are views of the loaded timeline.
+   * Following uses wallet contacts. Media uses posts that already carry images
+   * or a YouTube id. Neither view fetches a separate feed.
+   */
+  tweetMatchesFeed(tweet) {
+    if (!tweet) {
+      return false;
+    }
+
+    if (this.feed === 'media') {
+      const images = Array.isArray(tweet.images) ? tweet.images.filter(Boolean) : [];
+      return images.length > 0 || Boolean(tweet.youtube_id);
+    }
+
+    if (this.feed === 'following') {
+      return this.isKnownContact(tweet.publicKey);
+    }
+
+    return true;
+  }
+
+  isKnownContact(publicKey) {
+    const key = String(publicKey || '');
+
+    if (!key || key === this.mod.publicKey) {
+      return false;
+    }
+
+    const keys = this.app.keychain?.returnKeys?.() || [];
+    return keys.some((entry) => entry?.publicKey === key);
+  }
+
   getUnrenderedTimelineSignatures() {
     const rendered = this.getRenderedTimelineSignatures();
     const pending = new Set(this.pending_newer_tweets);
@@ -1295,6 +1927,7 @@ class Manager {
     return (this.mod.tweets_timeline || []).filter((signature) => {
       const tweet = this.mod.getTweet(signature);
       return tweet && !tweet.parent_id && !tweet.ephemeral &&
+        this.tweetMatchesFeed(tweet) &&
         !rendered.has(signature) && !pending.has(signature);
     });
   }
@@ -1674,7 +2307,7 @@ class Manager {
   }
 
   insertTimelineTweet(tweet) {
-    if (!tweet || tweet.parent_id) {
+    if (!tweet || tweet.parent_id || !this.tweetMatchesFeed(tweet)) {
       return;
     }
 
@@ -2919,6 +3552,10 @@ class Manager {
   }
 
   loadMoreIfNeeded() {
+    if (this.mode === 'settings') {
+      return;
+    }
+
     const state = this.getPaginationState();
 
     if (

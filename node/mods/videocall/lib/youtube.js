@@ -14,11 +14,8 @@ const RELAY_UNAVAILABLE = 'YouTube streaming is unavailable because no connected
 const MAX_RELAY_BYTES = 8 * 1024 * 1024;
 const RELAY_TIMEOUT_MS = 15000;
 
-function createId() {
-  const bytes = new Uint8Array(8);
-  const webcrypto = globalThis.crypto || require('crypto').webcrypto;
-  webcrypto.getRandomValues(bytes);
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+function createId(app) {
+  return app.crypto.hash(Math.random().toString(32)).substring(0, 16);
 }
 
 function endpoint(value) {
@@ -203,7 +200,7 @@ class YouTube {
       log('warn', this.attemptId, 'start ignored', { state: this.state, cleanupInProgress: !!this.releasePromise });
       return;
     }
-    this.attemptId = createId();
+    this.attemptId = createId(this.mod.app);
     log('info', this.attemptId, 'start action invoked');
     if (!this.relayPublicKey) {
       if (this.resuming) {
@@ -274,7 +271,7 @@ class YouTube {
 
   async prepare() {
     const generation = this.generation;
-    this.attemptId = this.attemptId || createId();
+    this.attemptId = this.attemptId || createId(this.mod.app);
     log('info', this.attemptId, 'setup started');
     this.setState('preparing', 'Checking this browser.', 'setup started');
     try {
@@ -541,7 +538,7 @@ class YouTube {
       this.fail('The broadcast has no audio.', 'missing audio track');
       return;
     }
-    const session = createId();
+    const session = createId(this.mod.app);
     this.segments = new library.ConcurrentRunner(5);
     this.playlist = Promise.resolve();
     this.outstanding = 0;
@@ -803,7 +800,7 @@ class YouTube {
   }
 
   async postToRelay(kind, name, buffer, generation) {
-    const id = createId();
+    const id = createId(this.mod.app);
     this.packageIds.add(id);
     const payload = {
       action: 'upload',
@@ -1143,4 +1140,5 @@ function httpFailure(status) {
   return `YouTube returned HTTP ${status}.`;
 }
 
+YouTube.createId = createId;
 module.exports = YouTube;

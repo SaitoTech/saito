@@ -12,6 +12,7 @@ const PeerService = require('saito-js/lib/peer_service').default;
 const ChatSettings = require('./lib/overlays/chat-manager-menu');
 const ChatSidebar = require('./lib/appspace/chat-sidebar');
 const HomePage = require('./index');
+const FileShare = require('./lib/fileshare');
 
 class Chat extends ModTemplate {
   constructor(app) {
@@ -73,13 +74,6 @@ class Chat extends ModTemplate {
     this.online = false;
     this.black_list = [];
 
-    this.app.connection.on('encrypt-key-exchange-confirm', (data) => {
-      let group = this.returnOrCreateChatGroupFromMembers(data?.members);
-      this.app.connection.emit('chat-manager-render-request');
-      //Refresh the chat app if you are in it
-      this.app.connection.emit('chat-manager-opens-group', group);
-    });
-
     this.app.connection.on('remove-user-from-chat-group', async (group_id, member_id) => {
       let group = this.returnGroup(group_id);
       if (group) {
@@ -123,6 +117,8 @@ class Chat extends ModTemplate {
     });
 
     this.postScripts = ['/saito/lib/emoji-picker/emoji-picker.js'];
+
+    this.fileshare = new FileShare(app, this);
 
     this.social = this.buildSocial({
       twitter: '@SaitoOfficial',
@@ -168,6 +164,7 @@ class Chat extends ModTemplate {
     //
 
     this.loadOptions();
+    this.attachFileShareStyles();
 
     this.chime = new Audio(`/saito/sound/${this.audio_chime}.mp3`);
 
@@ -863,6 +860,11 @@ class Chat extends ModTemplate {
       return 0;
     }
 
+    if (this.app.BROWSER && tx.isTo(this.publicKey) && this.fileshare?.handlesRequest(txmsg)) {
+      this.fileshare.handleRequest(tx, txmsg);
+      return 0;
+    }
+
     if (this.debug && txmsg.request.includes('chat ')) {
       console.log('Chat handlePeerTransaction: ' + txmsg.request);
     }
@@ -962,7 +964,7 @@ class Chat extends ModTemplate {
       }
 
       // Should be chat message if encrypted...
-      if (app.crypto.isAesEncrypted(inner_message) || inner_message.request == 'chat message') {
+      if (app.crypto.isEncrypted(inner_message) || inner_message.request == 'chat message') {
         if (app.BROWSER) {
           await this.receiveChatTransaction(inner_tx);
         } else {
@@ -1569,7 +1571,7 @@ class Chat extends ModTemplate {
     try {
       let pre_msg = tx.returnMessage ? tx.returnMessage() : tx.msg;
       if (typeof pre_msg === 'string') {
-        was_encrypted = this.app.crypto.isAesEncrypted(pre_msg);
+        was_encrypted = this.app.crypto.isEncrypted(pre_msg);
       } else if (pre_msg && typeof pre_msg === 'object' && pre_msg.ct) {
         was_encrypted = true;
       }
@@ -1587,8 +1589,7 @@ class Chat extends ModTemplate {
     }
 
     //
-    // Auto-recovery: encrypted DM could not be decrypted and we have no
-    // custom AES secret with the sender (typical after private-key reimport).
+    // An encrypted message that did not decrypt is not a chat message.
     //
     if (
       this.app.BROWSER &&
@@ -1597,24 +1598,6 @@ class Chat extends ModTemplate {
       tx.isTo(this.publicKey) &&
       !tx.isFrom(this.publicKey)
     ) {
-      let sender = tx.from[0]?.publicKey;
-      if (sender && !this.app.keychain.hasSharedSecret(sender)) {
-        let key = this.app.keychain.returnKey(sender, true);
-        let cooldown = 90000;
-        let recovering =
-          key?.aes_recovery_ts && Date.now() - key.aes_recovery_ts < cooldown;
-        let mid_exchange =
-          (key?.aes_privatekey || key?.aes_publicKey) && !key?.aes_secret;
-
-        if (!recovering && !mid_exchange) {
-          siteMessage(
-            `Requesting updated encryption key with ${this.app.keychain.returnUsername(sender)}....`,
-            5000
-          );
-          this.app.connection.emit('encrypt-regenerate-key-exchange', sender);
-        }
-      }
-
       return;
     }
 
@@ -1765,6 +1748,16 @@ class Chat extends ModTemplate {
           for (let z = 0; z < block.length; z++) {
             ts = ts || block[z].timestamp;
             sender = block[z].from[0];
+
+            if (block[z].file) {
+              const fileId = chat_self.app.browser.escapeHTML(block[z].file.id || '');
+              msg += `<div class="chat-message-line message-${block[z].signature}">`;
+              msg += `<div class="chat-fileshare-slot" data-file-id="${fileId}"></div>`;
+              msg += `<div class="saito-userline-reply"><div class="saito-chat-line-timestamp"><span>${this.app.browser.returnTime(
+                block[z].timestamp
+              )}</span></div></div></div>`;
+              continue;
+            }
 
             // replace @mentions with saito treated address
             block[z].msg = chat_self.app.browser.markupMentions(block[z].msg);
@@ -2094,6 +2087,73 @@ class Chat extends ModTemplate {
     }
 
     return 1;
+  }
+
+  insertFileMessage(group, file, fromKey, render = true) {
+    if (!group || !file?.id) {
+      return null;
+    }
+
+    const signature = `fileshare-${file.id}`;
+    for (const existing of group.txs) {
+      if (existing.signature === signature) {
+        return existing;
+      }
+    }
+
+    const entry = {
+      signature,
+      timestamp: new Date().getTime(),
+      from: [fromKey],
+      msg: '',
+      file,
+      mentioned: [],
+      likes: 0,
+      liked_by: {}
+    };
+
+    group.txs.push(entry);
+    group.last_update = Math.max(group.last_update || 0, entry.timestamp);
+
+    if (fromKey !== this.publicKey) {
+      group.unread++;
+      if (!group.muted) {
+        this.notification(group);
+        group.notification = true;
+      }
+      this.app.connection.emit('group-is-active', group);
+    } else {
+      group.last_read_message = signature;
+    }
+
+    if (this.app.BROWSER && this.loading <= 0) {
+      this.saveChatGroup(group);
+    }
+
+    if (render) {
+      this.app.connection.emit('chat-popup-render-request', group);
+      this.app.connection.emit('chat-manager-render-request');
+    }
+
+    return entry;
+  }
+
+  attachFileShareStyles() {
+    if (!this.app.BROWSER || typeof document === 'undefined') {
+      return;
+    }
+    const href = '/chat/css/chat-fileshare.css';
+    const existing = document.querySelectorAll('link');
+    for (const link of existing) {
+      if (link.rel === 'stylesheet' && link.href && link.href.includes(href)) {
+        return;
+      }
+    }
+    const sheet = document.createElement('link');
+    sheet.rel = 'stylesheet';
+    sheet.type = 'text/css';
+    sheet.href = `${href}?v=${this.app.build_number || ''}`;
+    document.head.appendChild(sheet);
   }
 
   // /**
@@ -2464,6 +2524,7 @@ class Chat extends ModTemplate {
       }
     }
     this.createDefaultChatsFromKeys();
+    this.fileshare.expireStaleTransfers();
   }
 
   saveChatGroup(group) {

@@ -28,6 +28,7 @@ const {
   openPdfs
 } = require('../document');
 const { addInitial, addSignature, userActionsSigned, userSignaturesUploaded, verifiedMethods, verifyActionSignature, commitmentIntact, documentFullyVerified, verificationSatisfied, createCreatorProof } = require('../auth');
+const { knownSigners, matchSigner, rememberSigner } = require('../known-signers');
 
 function walletKeys(app) {
   const raw = String(app.wallet?.publicKey || '').trim();
@@ -398,7 +399,8 @@ class Workspace {
       if (!doc || !name) {
         return;
       }
-      const decision = resolveSigner(doc, name);
+      const known = matchSigner(this.app, name);
+      const decision = resolveSigner(doc, known?.email || name, known ? known.name : undefined);
       if (decision.action === 'existing') {
         if (decision.conflict) {
           duplicateSignerNotice();
@@ -409,6 +411,16 @@ class Workspace {
         return;
       }
       this.arrived = addUser(doc, decision.name, this.app.wallet?.publicKey);
+      const added = doc.users[this.arrived];
+      if (added && known?.email) {
+        added.email = known.email;
+      } else if (added && isEmailAddress(name)) {
+        added.email = name;
+        added.name = nameFromEmail(name);
+      }
+      if (added) {
+        rememberSigner(this.app, added.name, added.email);
+      }
       this.adding_signer = false;
       this.update(root);
     });
@@ -592,6 +604,9 @@ class Workspace {
         user = addUser(doc, decision.name, this.app.wallet?.publicKey);
         if (intent.email && doc.users[user]) {
           doc.users[user].email = intent.email;
+        }
+        if (doc.users[user]) {
+          rememberSigner(this.app, doc.users[user].name, doc.users[user].email);
         }
       }
       this.arrived = user;
@@ -905,6 +920,18 @@ class Workspace {
   }
 
   leaveDocument() {
+    if (this.leavingHome) {
+      return;
+    }
+    this.leavingHome = true;
+    try {
+      this.leaveDocumentNow();
+    } finally {
+      this.leavingHome = false;
+    }
+  }
+
+  leaveDocumentNow() {
     this.cancelSignSequence();
     if (this.overlay && this.overlay.close) {
       this.overlay.close();
@@ -990,6 +1017,7 @@ class Workspace {
       user.email = fields.email;
       doc.edited = true;
     }
+    rememberSigner(this.app, user.name, user.email);
     this.overlay.close();
   }
 
@@ -1756,6 +1784,7 @@ class Workspace {
           return false;
         }
         doc.users[userIndex].email = email;
+        rememberSigner(this.app, doc.users[userIndex].name, email);
         this.arrived = userIndex;
       } else {
         return false;
@@ -1935,6 +1964,7 @@ class Workspace {
       can_sign,
       already_signed: Boolean(action && signer && verifyActionSignature(this.app, action, signer, doc)),
       sign_index: can_sign ? signer_index : null,
+      known_signers: knownSigners(this.app),
       signers: doc.users.map((user, index) => ({
         index,
         name: user.name
@@ -1981,6 +2011,7 @@ class Workspace {
         : this.guideText(doc),
       placing: this.placing,
       adding_signer: this.adding_signer,
+      known_signers: knownSigners(this.app),
       edited: doc.edited,
       zoom: this.zoom,
       zoom_min: this.zoom_floor || ZOOM_MIN,

@@ -17,19 +17,6 @@ html:has(body.redsquare-body) {
  * RS-authored feed typography and spacing stay on the 12px scale.
  */
 @media (max-width: 768px) {
-  html:has(body.redsquare-body) {
-    --saito-header-height: 5.85rem;
-  }
-
-  html:has(body.redsquare-body) #saito-header {
-    padding: calc(1rem * 10 / 12)
-      max(calc(2rem * 10 / 12), calc((100vw - var(--saito-width)) / 2 + 0.5rem * 10 / 12));
-  }
-
-  html:has(body.redsquare-body) .saito-header-logo {
-    width: calc(15rem * 10 / 12);
-  }
-
   html:has(body.redsquare-body) .saito-back-button {
     padding: calc(0.75rem * 10 / 12);
     background-position-x: min(
@@ -220,14 +207,6 @@ html:has(body.redsquare-body) {
 }
 
 @media (max-width: 620px) {
-  html:has(body.redsquare-body) #saito-header {
-    padding: calc(1.3rem * 10 / 12) calc(1rem * 10 / 12);
-  }
-
-  html:has(body.redsquare-body) .saito-header-logo {
-    width: calc(12rem * 10 / 12);
-  }
-
   html:has(body.redsquare-body) .saito-header-hamburger-contents {
     width: 100vw;
   }
@@ -324,13 +303,133 @@ body.redsquare-body .compose .input {
  * 600px: feed-only mobile layout above the bottom navigation.
  */
 body.redsquare-body {
-  --saito-width: 1200px;
+  /* 1320px fits 265 + 720 + 300 plus a 1.5rem gap. The old 1200px cap
+     locked the feed at 600px and left the spare width as outer margin. */
+  --saito-width: 1320px;
+  /* Same band as the Saito header. 5.85rem at RedSquare's 12px root is the
+     desktop compensation for the 7rem token authored at 10px (~70px), and it
+     is what RedSquare already used at ≤768px. The tabs sit in that band. */
+  --saito-header-height: 5.85rem;
+  --redsquare-columns: 265px minmax(0, 1fr) 300px;
+  --redsquare-column-gap: 1.5rem;
+  /* Tweet/composer inset ~22px; rail inset ~18px / ~16px at the 12px root. */
+  --redsquare-feed-pad-x: 1.85rem;
+  --redsquare-rail-pad-outer: 1.5rem;
+  --redsquare-rail-pad-inner: 1.35rem;
+  --redsquare-page-padding: max(10px, calc((100vw - var(--saito-width)) / 2));
+  --redsquare-logo-reserve: 0px;
+  --redsquare-account-reserve: 0px;
 }
 
 body.redsquare-body #saito-container {
-  grid-template-columns: 265px 600px 300px;
-  padding: 0 max(10px, calc((100vw - var(--saito-width)) / 2));
+  grid-template-columns: var(--redsquare-columns);
+  column-gap: var(--redsquare-column-gap);
+  padding: 0 var(--redsquare-page-padding);
   overflow: hidden;
+}
+
+/*
+ * One header band. Column tracks, gap, and horizontal padding are the same
+ * variables as #saito-container, so the logo, tabs, and account controls sit
+ * on the columns beneath them. Height is --saito-header-height, which also
+ * offsets the page, the wallet drawer, and the menu backdrop.
+ *
+ * These declarations have to beat #saito-header (fixed flex masthead) and the
+ * desktop compensation in saito-header.css (html:not(.game) #saito-header).
+ */
+body.redsquare-body #saito-header.redsquare {
+  display: grid;
+  grid-template-columns: var(--redsquare-columns);
+  grid-template-rows: var(--saito-header-height);
+  column-gap: var(--redsquare-column-gap);
+  align-items: stretch;
+  justify-content: start;
+  width: 100vw;
+  height: var(--saito-header-height);
+  margin: 0;
+  padding: 0 var(--redsquare-page-padding);
+  border: 0;
+  border-bottom: 1px solid var(--saito-border);
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+body.redsquare-body #saito-header.redsquare .redsquare-header-leading,
+body.redsquare-body #saito-header.redsquare .redsquare-header-center,
+body.redsquare-body #saito-header.redsquare .redsquare-header-account {
+  grid-row: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+body.redsquare-body #saito-header.redsquare .redsquare-header-leading {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding-left: var(--saito-space-md);
+}
+
+body.redsquare-body #saito-header.redsquare .redsquare-header-center {
+  grid-column: 2;
+  display: flex;
+  align-items: stretch;
+}
+
+body.redsquare-body #saito-header.redsquare .redsquare-header-account {
+  grid-column: 3;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: var(--saito-space-md);
+}
+
+body.redsquare-body #saito-header.redsquare .saito-header-logo-wrapper {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 12.5rem;
+  height: auto;
+}
+
+body.redsquare-body #saito-header.redsquare .saito-header-logo {
+  width: 100%;
+  height: auto;
+  max-height: calc(var(--saito-header-height) - 0.6rem);
+}
+
+body.redsquare-body #saito-header.redsquare .saito-header-logo-wordmark {
+  display: none;
+}
+
+/* Back-button treatment fades the cube (the full mark's first path). The
+   wordmark's first path is the letter S, so it stays opaque. */
+body.redsquare-body #saito-header.redsquare .saito-header-logo-back .saito-header-logo-wordmark path:first-of-type {
+  opacity: 1;
+}
+
+body.redsquare-body #saito-header.redsquare .hamburger-container {
+  width: 100%;
+  min-width: 0;
+  margin-left: 0;
+  justify-content: flex-end;
+}
+
+body.redsquare-body #saito-header.redsquare #saito-header-menu-toggle {
+  margin-right: 0;
+  flex: 0 0 auto;
+}
+
+body.redsquare-body #saito-header.redsquare #header-msg {
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+}
+
+body.redsquare-body #saito-header.redsquare .feed-nav {
+  padding-left: var(--redsquare-logo-reserve);
+  padding-right: var(--redsquare-account-reserve);
 }
 
 body.redsquare-body #saito-container > * {
@@ -347,11 +446,27 @@ body.redsquare-body #saito-container > .main {
   max-width: 100%;
   height: 100%;
   overflow: hidden;
+  /* Frame the feed only. The header sits above this container, so the
+     rules stop at the header underline. */
+  border-left: 1px solid color-mix(in srgb, var(--saito-foreground) 22%, var(--saito-border));
+  border-right: 1px solid color-mix(in srgb, var(--saito-foreground) 22%, var(--saito-border));
 }
 
-/* Keep the shared publish control pinned to the feed when its rail action is unavailable. */
+/* Publish control appears once the inline composer has left the feed. */
+body.redsquare-body .saito-floating-menu {
+  pointer-events: none;
+}
+
 body.redsquare-body .saito-floating-menu .saito-floating-plus-btn {
-  display: none;
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(0.6rem) scale(0.92);
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease,
+    visibility 160ms ease;
 }
 
 body.redsquare-body .saito-floating-menu.redsquare-post-offscreen {
@@ -361,28 +476,43 @@ body.redsquare-body .saito-floating-menu.redsquare-post-offscreen {
 }
 
 body.redsquare-body .saito-floating-menu.redsquare-post-offscreen .saito-floating-plus-btn {
-  display: flex;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
 }
 
 @media (max-width: 1200px) {
   body.redsquare-body {
-    --saito-width: 1000px;
+    --saito-width: 1080px;
+    --redsquare-columns: 80px minmax(0, 1fr) 300px;
   }
 
-  body.redsquare-body #saito-container {
-    grid-template-columns: 80px minmax(0, 1fr) 300px;
+  body.redsquare-body #saito-header.redsquare .redsquare-header-leading {
+    padding-left: var(--saito-space-xs);
   }
 }
 
 @media (max-width: 820px) {
   body.redsquare-body {
     --saito-width: 700px;
+    --redsquare-columns: 80px minmax(0, 1fr);
+    --redsquare-account-reserve: 22rem;
   }
 
   body.redsquare-body #saito-container {
     top: var(--redsquare-page-viewport-top, var(--saito-header-height));
     height: var(--redsquare-page-viewport-height, calc(100dvh - var(--saito-header-height)));
-    grid-template-columns: 80px minmax(0, 1fr);
+  }
+
+  /* The right rail is gone, so the account cluster shares the feed column. */
+  body.redsquare-body #saito-header.redsquare .redsquare-header-account {
+    grid-column: 2;
+    justify-self: end;
+    z-index: 2;
+    width: max-content;
+    max-width: min(22rem, 48%);
+    padding-left: var(--saito-space-sm);
   }
 }
 
@@ -390,14 +520,53 @@ body.redsquare-body .saito-floating-menu.redsquare-post-offscreen .saito-floatin
   body.redsquare-body {
     /* 6rem was sized against the legacy 10px mobile root (60px). */
     --redsquare-mobile-nav-height: calc(6rem * 10 / 12);
+    --redsquare-columns: minmax(0, 1fr);
+    --redsquare-column-gap: 0px;
+    --redsquare-page-padding: 0px;
+    --redsquare-feed-pad-x: var(--saito-space-sm);
+    --redsquare-logo-reserve: 5.4rem;
+    --redsquare-account-reserve: 11rem;
   }
 
   body.redsquare-body #saito-container {
-    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
-    column-gap: 0;
     padding: 0;
     padding-bottom: calc(var(--redsquare-mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+  }
+
+  body.redsquare-body #saito-header.redsquare .redsquare-header-leading,
+  body.redsquare-body #saito-header.redsquare .redsquare-header-center,
+  body.redsquare-body #saito-header.redsquare .redsquare-header-account {
+    grid-column: 1;
+  }
+
+  body.redsquare-body #saito-header.redsquare .redsquare-header-leading {
+    z-index: 2;
+    width: max-content;
+    max-width: var(--redsquare-logo-reserve);
+    padding-left: var(--saito-space-sm);
+  }
+
+  body.redsquare-body #saito-header.redsquare .saito-header-logo-wrapper {
+    width: auto;
+    max-width: none;
+  }
+
+  body.redsquare-body #saito-header.redsquare .saito-header-logo-full {
+    display: none;
+  }
+
+  body.redsquare-body #saito-header.redsquare .saito-header-logo-wordmark {
+    display: block;
+    width: auto;
+    height: 1.85rem;
+    max-width: none;
+    max-height: none;
+  }
+
+  body.redsquare-body #saito-header.redsquare .redsquare-header-account {
+    max-width: 11rem;
+    padding-right: var(--saito-space-sm);
   }
 
   body.redsquare-body #saito-container > .main {
@@ -406,6 +575,8 @@ body.redsquare-body .saito-floating-menu.redsquare-post-offscreen .saito-floatin
     min-height: 0;
     align-self: stretch;
     justify-self: stretch;
+    border-left: 0;
+    border-right: 0;
   }
 
   body.redsquare-body #saito-container > .main > [data-mobile-view][hidden] {

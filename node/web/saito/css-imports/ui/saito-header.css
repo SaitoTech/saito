@@ -238,7 +238,7 @@
   display: none;
   align-items: center;
   justify-content: center;
-  background: var(--saito-gray-900);
+  background: var(--saito-background);
   font-size: 3.2rem;
 }
 

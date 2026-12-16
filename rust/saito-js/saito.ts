@@ -509,7 +509,16 @@ export default class Saito {
         hash: wasm.hash?.bind(wasm),
         isPublicKey: wasm.isPublicKey?.bind(wasm),
         signBuffer: wasm.sign_buffer?.bind(wasm),
+        signHash: wasm.sign_hash?.bind(wasm),
         verifySignature: wasm.verify_signature?.bind(wasm),
+        encrypt: wasm.encrypt?.bind(wasm),
+        decrypt: wasm.decrypt?.bind(wasm),
+        generateRandomBytes: wasm.generate_random_bytes?.bind(wasm),
+        generateSecureRandomBytes: wasm.generate_secure_random_bytes?.bind(wasm),
+        compressPublicKey: wasm.compress_public_key?.bind(wasm),
+        verifyPrivateKey: wasm.verify_private_key?.bind(wasm),
+        convertPrivateKeyToBIP39Mnemonic: wasm.convert_private_key_to_bip39_mnemonic?.bind(wasm),
+        convertBIP39MnemonicToPrivateKey: wasm.convert_bip39_mnemonic_to_private_key?.bind(wasm),
       },
 
       //

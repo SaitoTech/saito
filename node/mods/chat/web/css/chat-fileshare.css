@@ -1,0 +1,136 @@
+.chat-fileshare-slot {
+  width: 100%;
+}
+
+.chat-fileshare {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 0.8rem;
+  row-gap: 0.45rem;
+  width: 100%;
+  margin: 0.2rem 0 0.35rem;
+  padding: 0.75rem 0.85rem;
+  overflow: hidden;
+  border: 1px solid var(--saito-border, rgba(255, 255, 255, 0.14));
+  border-radius: var(--saito-radius, 8px);
+  background: var(--saito-secondary, rgba(255, 255, 255, 0.04));
+  color: inherit;
+}
+
+.chat-fileshare-icon {
+  grid-row: 1 / span 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  z-index: 1;
+}
+
+.chat-fileshare-copy {
+  min-width: 0;
+  z-index: 1;
+}
+
+.chat-fileshare-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-fileshare-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.15rem;
+  opacity: 0.85;
+  font-size: 0.92em;
+}
+
+.chat-fileshare-speed {
+  margin-top: 0.15rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.chat-fileshare-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  z-index: 1;
+}
+
+.chat-fileshare-actions:empty {
+  display: none;
+}
+
+.chat-fileshare-button {
+  border: 1px solid var(--saito-border, rgba(255, 255, 255, 0.18));
+  border-radius: var(--saito-radius, 8px);
+  padding: 0.35rem 0.8rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.chat-fileshare-button.primary {
+  border-color: transparent;
+  background: var(--saito-primary, #f54900);
+  color: #fff;
+}
+
+.chat-fileshare-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.chat-fileshare-progress {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.chat-fileshare-progress > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: color-mix(in srgb, var(--saito-primary, #f54900) 28%, transparent);
+}
+
+.chat-fileshare.state-complete {
+  border-style: solid;
+}
+
+.chat-fileshare.state-failed,
+.chat-fileshare.state-unavailable,
+.chat-fileshare.state-expired {
+  opacity: 0.85;
+}
+
+.chat-popup.saito-dm-chat .chat-file-button {
+  position: absolute;
+  left: 0.35rem;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--saito-muted-foreground, #abaaae);
+  cursor: pointer;
+}
+
+.chat-popup.saito-dm-chat .chat-footer .saito-input .text-input {
+  padding-left: 2.6rem;
+}
+
+.chat-file-input {
+  display: none;
+}

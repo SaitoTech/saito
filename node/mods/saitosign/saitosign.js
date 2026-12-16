@@ -905,6 +905,13 @@ class SaitoSign extends ModTemplate {
     const webdir = `${__dirname}/web`;
     const slug = encodeURI(this.returnSlug());
     const mod_self = this;
+    const path = require('path');
+    const pdfRoot = path.dirname(require.resolve('pdfjs-dist/package.json'));
+    const pdfRoute = '/' + slug + '/pdfjs/';
+    expressapp.use(pdfRoute + 'build', express.static(path.join(pdfRoot, 'legacy', 'build')));
+    for (const dir of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
+      expressapp.use(pdfRoute + dir, express.static(path.join(pdfRoot, dir)));
+    }
 
     expressapp.get(['/' + slug, '/' + slug + '/'], function (req, res) {
       res.setHeader('Content-type', 'text/html');
