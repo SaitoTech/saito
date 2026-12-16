@@ -167,15 +167,12 @@ class SaitoNFTCard {
         if (toggle) {
           e.stopPropagation();
           const nft_type = this.nft.returnType();
-          if (
-            !(
-              this.nft.css ||
-              this.nft.js ||
-              nft_type === 'saito-app' ||
-              (nft_type &&
-                this.app.modules?.respondTo?.('saito-enable-nft', { nft_type })?.length)
-            )
-          ) {
+          if (!(
+            this.nft.css ||
+            this.nft.js ||
+            nft_type === 'saito-app' ||
+            (nft_type && this.app.modules?.respondTo?.('saito-enable-nft', { nft_type })?.length)
+          )) {
             return;
           }
           const option = e.target.closest('.saito-nft-card-toggle-option');

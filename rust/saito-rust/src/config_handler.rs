@@ -321,10 +321,7 @@ mod test {
 
         let sealed = saito_core::core::util::crypto::encrypt(&key, plaintext).unwrap();
         let wrapped = format!("ENC1:{}", super::BASE64.encode(&sealed));
-        assert_eq!(
-            super::decrypt_bytes(password, &wrapped).unwrap(),
-            plaintext
-        );
+        assert_eq!(super::decrypt_bytes(password, &wrapped).unwrap(), plaintext);
 
         let encoded = super::encrypt_bytes(password, plaintext).unwrap();
         let raw = super::BASE64

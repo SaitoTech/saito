@@ -1146,7 +1146,6 @@ class ModTemplate {
     }
   }
 
-
   activateModule() {
     if (!this.app.BROWSER) {
       console.error('Attempting to set browser_active on a non-browser node!');

@@ -11,22 +11,22 @@ crate-type = ["cdylib"]
 saito-core = { path = "../saito-core" }
 wasm-bindgen = { version = "=0.2.92" , features = ["serde-serialize"]}
 wasm-bindgen-futures = "=0.4.42"
-serde = { version = "=1.0.204", features = ["derive"] }
+serde = { version = "=1.0.228", features = ["derive"] }
 serde-wasm-bindgen = { version = "=0.6.5" }
 web-sys = "=0.3.69"
 async-trait = "=0.1.80"
 hex = "=0.4.3"
-tokio = "=1.51.0"
+tokio = "=1.51.7"
 js-sys = { version = "=0.3.69" }
 lazy_static = "=1.4.0"
 console_log = { version = "=1.0.0", features = ["color"] }
 log = "=0.4.21"
 getrandom = { version = "=0.2.15", features = ["js", "std"] }
-rand = { version = "=0.8.5", features = ["getrandom"] }
+rand = { version = "=0.8.6", features = ["getrandom"] }
 secp256k1 = { version = "=0.30.0", features = ["hashes", "global-context", "serde"] }
 bs58 = "=0.5.0"
 figment = { version = "=0.10.15", features = ["json"] }
-serde_json = { version = "=1.0.120" }
+serde_json = { version = "=1.0.157" }
 num-derive = { version = "=0.4.2" }
 num-traits = { version = "=0.2.19" }
 console_error_panic_hook = "=0.1.7"

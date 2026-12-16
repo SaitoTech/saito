@@ -582,9 +582,17 @@ mod tests {
     fn compress_public_key_matches_the_generator_point() {
         // secp256k1 generator, private scalar 1. Same bytes as publicKeyConvert(uncompressed, true).
         let uncompressed = hex::decode("0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8").unwrap();
-        let compressed = hex::decode("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798").unwrap();
-        assert_eq!(compress_public_key(&uncompressed).unwrap().to_vec(), compressed);
-        assert_eq!(compress_public_key(&compressed).unwrap().to_vec(), compressed);
+        let compressed =
+            hex::decode("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
+                .unwrap();
+        assert_eq!(
+            compress_public_key(&uncompressed).unwrap().to_vec(),
+            compressed
+        );
+        assert_eq!(
+            compress_public_key(&compressed).unwrap().to_vec(),
+            compressed
+        );
     }
 
     #[test]
@@ -638,8 +646,10 @@ mod tests {
             "baby mass dust captain ".repeat(5) + "baby mass dust cake"
         );
         assert_eq!(
-            convert_bip39_mnemonic_to_private_key(&convert_private_key_to_bip39_mnemonic(&repeated))
-                .unwrap(),
+            convert_bip39_mnemonic_to_private_key(&convert_private_key_to_bip39_mnemonic(
+                &repeated
+            ))
+            .unwrap(),
             repeated
         );
         assert_eq!(
@@ -675,7 +685,9 @@ mod tests {
             Err(super::super::bip39::Bip39Error::InvalidEntropyLength)
         );
         assert_eq!(
-            convert_bip39_mnemonic_to_private_key(&convert_private_key_to_bip39_mnemonic(&[0u8; 32])),
+            convert_bip39_mnemonic_to_private_key(&convert_private_key_to_bip39_mnemonic(
+                &[0u8; 32]
+            )),
             Err(super::super::bip39::Bip39Error::InvalidPrivateKey)
         );
 

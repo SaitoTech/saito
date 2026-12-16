@@ -109,7 +109,6 @@ class Crypto {
     return Buffer.from(this.app.core.crypto.decrypt(key, ciphertext));
   }
 
-
   public async generateRandomBytes(length: number = 32): Promise<Buffer> {
     const bytes = await this.app.core.crypto.generateRandomBytes(length);
     return Buffer.from(bytes);

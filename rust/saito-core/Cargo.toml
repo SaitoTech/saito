@@ -6,7 +6,7 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-tokio = { version = "=1.51.0", features = [
+tokio = { version = "=1.51.7", features = [
     "sync",
     "tokio-macros",
     "test-util",
@@ -20,7 +20,7 @@ secp256k1 = { version = "=0.30.0", features = [
     "serde",
 ] }
 aes-gcm = "=0.10.3"
-rand = { version = "=0.8.5", features = ["getrandom"] }
+rand = { version = "=0.8.6", features = ["getrandom"] }
 pretty_env_logger = "=0.5.0"
 byteorder = "=1.5.0"
 blake3 = { version = "=1.5.0", features = ["rayon"] }
@@ -29,7 +29,7 @@ unicode-normalization = "=0.1.24"
 aes = "=0.7.5"
 block-modes = "=0.8.1"
 merkle = "=1.11.0"
-serde = { version = "=1.0.204", features = ["derive"] }
+serde = { version = "=1.0.228", features = ["derive"] }
 serde_with = "=3.8.1"
 hex = "=0.4.3"
 ahash = "=0.8.11"
@@ -43,7 +43,7 @@ log = "=0.4.21"
 bs58 = "=0.5.0"
 chrono = "=0.4.35"
 lazy_static = "=1.4.0"
-serde_json = "=1.0.120"
+serde_json = "=1.0.157"
 base64 = "=0.21.5"
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "=0.3"
@@ -51,9 +51,9 @@ js-sys = "=0.3"
 
 [dev-dependencies]
 serial_test = "=3.0.0"
-tokio = { version = "=1.51.0", features = ["full"] }
+tokio = { version = "=1.51.7", features = ["full"] }
 criterion = { version = "=0.5.1", features = ["default", "html_reports"] }
-tracing-subscriber = { version = "=0.3.18", features = ["env-filter"] }
+tracing-subscriber = { version = "=0.3.24", features = ["env-filter"] }
 mockall = "=0.13.1"
 lazy_static = "=1.4.0"
 

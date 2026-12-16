@@ -735,10 +735,7 @@ class GameTemplate extends ModTemplate {
     }
     return (
       listed.find(
-        (nft) =>
-          nft &&
-          nft.nft_type === 'avatar-nft' &&
-          String(nft.owner) === String(publicKey)
+        (nft) => nft && nft.nft_type === 'avatar-nft' && String(nft.owner) === String(publicKey)
       ) || null
     );
   }

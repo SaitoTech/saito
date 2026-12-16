@@ -139,14 +139,20 @@ class StorageCore extends Storage {
       throw error;
     }
     if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
-      const error = new Error('Invalid SQLite data directory: symlinks and non-directories are rejected');
+      const error = new Error(
+        'Invalid SQLite data directory: symlinks and non-directories are rejected'
+      );
       (error as any).code = 'SQLITE_PATH_SECURITY';
       throw error;
     }
 
     const filename = path.resolve(dataDir, `${dbname}.sq3`);
     const relative = path.relative(dataDir, filename);
-    if (relative !== `${dbname}.sq3` || path.isAbsolute(relative) || relative.startsWith(`..${path.sep}`)) {
+    if (
+      relative !== `${dbname}.sq3` ||
+      path.isAbsolute(relative) ||
+      relative.startsWith(`..${path.sep}`)
+    ) {
       const error = new Error('SQLite database path escapes the configured data directory');
       (error as any).code = 'SQLITE_PATH_SECURITY';
       throw error;
@@ -706,10 +712,7 @@ class StorageCore extends Storage {
     const key = pbkdf2Sync(password, 'saito-wallet-key-v1', 100000, 32, 'sha256');
     for (const field of ['privateKey', 'privatekey']) {
       if (this.isValidPrivateKey(options.wallet[field])) {
-        const encrypted = this.app.crypto.encrypt(
-          key,
-          Buffer.from(options.wallet[field], 'utf8')
-        );
+        const encrypted = this.app.crypto.encrypt(key, Buffer.from(options.wallet[field], 'utf8'));
         options.wallet[field] = 'WK1:' + Buffer.from(encrypted).toString('base64');
       }
     }

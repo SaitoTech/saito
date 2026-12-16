@@ -54,9 +54,7 @@ class CryptoCore extends Crypto {
 
       // generateKeys() returns the Rust/WASM secp256k1 private key as 64 hex characters.
       const ephemeralPrivateKey = Buffer.from(this.generateKeys(), 'hex');
-      const ephemeralPublicKey = Buffer.from(
-        secp256k1.publicKeyCreate(ephemeralPrivateKey, false)
-      );
+      const ephemeralPublicKey = Buffer.from(secp256k1.publicKeyCreate(ephemeralPrivateKey, false));
 
       // Compute shared secret using ECDH
       const sharedPoint = Buffer.from(

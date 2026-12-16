@@ -290,7 +290,6 @@ class Keychain {
   }
 
   async encryptMessage(publicKey: string, msg) {
-
     //
     // prefer DH shared secret if exists
     //
