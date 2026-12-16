@@ -32,11 +32,11 @@
 }
 
 .vault-upload-overlay .key-step .key-artwork.jade {
-  background-image: url('/vault/img/jade_key.png');
+  background-image: url('/archive/img/jade_key.png');
 }
 
 .vault-upload-overlay .key-step .key-artwork.crystal {
-  background-image: url('/vault/img/crystal_key.png');
+  background-image: url('/archive/img/crystal_key.png');
 }
 
 .vault-upload-overlay .key-step .saito-button-row {

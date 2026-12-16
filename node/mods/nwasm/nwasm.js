@@ -278,20 +278,6 @@ class Nwasm extends OnePlayerGameTemplate {
     }
   }
 
-  async onPeerServiceUp(app, peer, service = {}) {
-    //
-    // Wire Vault peer connectivity when a Vault service peer is available.
-    // Required for existing Vault-backed ROM access; not a Library protocol.
-    //
-    if (service.service === 'vault') {
-      let vault_mod = app.modules.returnModule('Vault');
-      if (vault_mod) {
-        vault_mod.peer = peer;
-        vault_mod.peer_connected = true;
-      }
-    }
-  }
-
   //
   // when this game initializes it begins to monitor the console log. this is
   // used to provide feedback into the Saito module when the game has loaded

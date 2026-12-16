@@ -1,15 +1,10 @@
-const saito = require('./../../lib/saito/saito');
-const Transaction = require('../../lib/saito/transaction').default;
-const SaitoHeader = require('./../../lib/saito/ui/saito-header/saito-header');
-const ModTemplate = require('./../../lib/templates/modtemplate');
-const VaultMain = require('./lib/ui/main');
-const VaultHome = require('./index');
-const AccessFileOverlay = require('./lib/ui/overlays/load-nfts.js');
-const WitnessOverlay = require('./lib/ui/overlays/witness');
-const { buildDefaultAccessScript } = require('./lib/contracts');
-const loan = require('./lib/contracts/loan');
-const { receiveVaultAddFileTransaction } = require('./lib/transactions/add-file');
-const rentalCheckout = require('./lib/transactions/rental-checkout');
+const Transaction = require('../../../lib/saito/transaction').default;
+const AccessFileOverlay = require('./ui/overlays/load-nfts.js');
+const WitnessOverlay = require('./ui/overlays/witness');
+const { buildDefaultAccessScript } = require('./contracts');
+const loan = require('./contracts/loan');
+const { receiveVaultAddFileTransaction } = require('./transactions/add-file');
+const rentalCheckout = require('./transactions/rental-checkout');
 
 function findCheckPathHop(node) {
   if (!node || typeof node !== 'object') {
@@ -86,41 +81,20 @@ function formatVaultScriptForLog(script) {
   }
 }
 
-class Vault extends ModTemplate {
-  constructor(app) {
-    super(app);
-
-    this.appname = 'Vault';
-    this.name = 'Vault';
-    this.slug = 'vault';
-    this.dependencies = ['Archive'];
-    this.description = 'Storage Vault regulated by NFT Keys';
-    this.categories = 'Utility Cryptography Programming';
-    this.status = 'prod';
-    this.class = 'app';
+class Vault {
+  constructor(app, mod) {
+    this.app = app;
+    this.mod = mod;
     this.icon = 'fas fa-vault';
-
     this.peer_connected = false;
     this.peer = null;
 
     Object.assign(this, rentalCheckout);
 
-    //
-    // vars for users / uploads
-    //
     this.file = null;
     this.filename = '';
     this.file_id = null;
     this.mode = 'private';
-    this.styles = ['/vault/style.css'];
-
-    this.social = this.buildSocial({
-      twitter: '@SaitoOfficial',
-      title: 'Vault - Secure Storage',
-      url: '/vault',
-      description: 'NFT-based cloud storage',
-      image: '/vault/img/splash.png'
-    });
 
     this.access_file_overlay = new AccessFileOverlay(this.app, this);
   }
@@ -129,28 +103,17 @@ class Vault extends ModTemplate {
     return firstUndelegatedHopFromRental(file_access_script, path);
   }
 
-  async initialize(app) {
+  attachStyleSheets() {
+    return this.mod.attachStyleSheets();
+  }
+
+  initialize() {
     if (this.app.BROWSER) {
-      const SaitoTransactionMonitor = require('../../lib/saito/ui/saito-transaction-monitor/saito-transaction-monitor');
+      const SaitoTransactionMonitor = require('../../../lib/saito/ui/saito-transaction-monitor/saito-transaction-monitor');
       this.transaction_monitor = new SaitoTransactionMonitor(this.app, this);
     }
-
-    if (this.browser_active) {
-      this.main = new VaultMain(app, this, '.saito-container');
-      this.addComponent(this.main);
-      this.header = new SaitoHeader(app, this);
-      await this.header.initialize(app);
-      this.addComponent(this.header);
-    }
   }
 
-  async render() {
-    await super.render();
-  }
-
-  /////////////////////////////////
-  // inter-module communications //
-  /////////////////////////////////
   respondTo(type = '', obj) {
     let this_mod = this;
 
@@ -232,7 +195,7 @@ class Vault extends ModTemplate {
 
     if (type === 'saito-header') {
       let x = [];
-      if (!this.browser_active) {
+      if (!this.mod.browser_active) {
         this_mod.attachStyleSheets();
         x.push({
           text: 'Vault',
@@ -272,8 +235,8 @@ class Vault extends ModTemplate {
           try {
             const obj = JSON.parse(nft.json);
             const backgroundImage = obj.file_access_script
-              ? '/vault/img/crystal_key_min.png'
-              : '/vault/img/jade_key_min.png';
+              ? '/archive/img/crystal_key_min.png'
+              : '/archive/img/jade_key_min.png';
             const jsonText = vault_app.browser.escapeHTML(String(nft.json));
             return {
               backgroundImage,
@@ -357,24 +320,6 @@ class Vault extends ModTemplate {
     }
 
     return null;
-  }
-
-  returnServices() {
-    let services = [];
-    if (!this.app.BROWSER || this.offerService) {
-      services.push(this.app.network.createPeerService(null, 'vault', 'Secure File Vault'));
-    }
-    return services;
-  }
-
-  async onPeerServiceUp(app, peer, service = {}) {
-    if (!this.browser_active) {
-      return;
-    }
-    if (service.service === 'vault') {
-      this.peer = peer;
-      this.peer_connected = true;
-    }
   }
 
   async handlePeerTransaction(app, tx = null, peer, mycallback) {
@@ -983,27 +928,6 @@ class Vault extends ModTemplate {
 
     siteMessage('Transferring File...', 3000);
     return null;
-  }
-
-  webServer(app, expressapp, express) {
-    let webdir = `${__dirname}/../../mods/${this.dirname}/web`;
-    let vault_self = this;
-
-    expressapp.get('/' + encodeURI(this.returnSlug()), async function (req, res) {
-      let reqBaseURL = req.protocol + '://' + req.headers.host + '/';
-
-      let updatedSocial = Object.assign({}, vault_self.social);
-
-      let html = VaultHome(app, vault_self, app.build_number, updatedSocial);
-      if (!res.finished) {
-        res.setHeader('Content-type', 'text/html');
-        res.charset = 'UTF-8';
-        return res.send(html);
-      }
-      return;
-    });
-
-    expressapp.use('/' + encodeURI(this.returnSlug()), express.static(webdir));
   }
 }
 

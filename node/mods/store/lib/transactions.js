@@ -280,7 +280,8 @@ module.exports = {
         return;
       }
 
-      const vault_mod = this.app.modules.returnModule('Vault');
+      const archive_mod = this.app.modules.returnModule('Archive');
+      const vault_mod = archive_mod?.vault;
       if (!vault_mod || typeof vault_mod.createCheckOutRentalTransaction !== 'function') {
         return;
       }

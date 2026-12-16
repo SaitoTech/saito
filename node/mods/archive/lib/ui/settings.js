@@ -1,4 +1,4 @@
-const SettingsTemplate = require('./archive-settings.template');
+const SettingsTemplate = require('./settings.template');
 
 class ArchiveSettings {
   constructor(app, mod, container = '.saito-module-settings') {
@@ -21,10 +21,14 @@ class ArchiveSettings {
     input.addEventListener('change', () => {
       let days = Number(input.value);
       if (!Number.isInteger(days) || days < 1) {
-        input.value = String(this.mod.returnPrunePublicDays());
+        let current = Math.round(this.mod.prune_public_ts / (24 * 60 * 60 * 1000));
+        input.value = String(current > 0 ? current : 1);
         return;
       }
-      this.mod.setPrunePublicDays(days);
+      let ms = days * 24 * 60 * 60 * 1000;
+      this.mod.prune_public_ts = ms;
+      this.mod.archive.prune_public_ts = ms;
+      this.mod.save();
     });
   }
 }

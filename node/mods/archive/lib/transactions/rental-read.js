@@ -17,38 +17,6 @@
 const Transaction = require('../../../../lib/saito/transaction').default;
 
 /**
- * Build vault_data for sendAccessFileRequest from a rental NFT (or explicit
- * fields). Requires current wallet slip utxokeys — sendAccessFileRequest
- * still validates them even when a full rental script is provided.
- *
- * @param {object} nft SaitoNFT carrying txmsg.data Vault fields
- * @returns {object} vault_data
- */
-function vaultDataFromRentalNft(nft) {
-  if (!nft) {
-    throw new Error('Vault rental read requires an NFT');
-  }
-
-  const data = nft.tx?.returnMessage?.()?.data || nft.data || {};
-  const file_id = data.file_id ? String(data.file_id) : '';
-  if (!file_id) {
-    throw new Error('Vault rental read requires file_id on the NFT');
-  }
-
-  return {
-    nft_id: nft.id || '',
-    file_id,
-    filename: data.filename || '',
-    link: data.link || '',
-    nft_type: data.nft_type || (typeof nft.returnType === 'function' ? nft.returnType() : ''),
-    file_access_script: data.file_access_script || null,
-    slip1_utxokey: nft.slip1?.utxo_key || nft.slip1?.utxoKey || '',
-    slip2_utxokey: nft.slip2?.utxo_key || nft.slip2?.utxoKey || '',
-    slip3_utxokey: nft.slip3?.utxo_key || nft.slip3?.utxoKey || ''
-  };
-}
-
-/**
  * Request the protected file from Vault using rental authorization.
  *
  * Delegates entirely to Vault.sendAccessFileRequest. Does not create a new
@@ -79,7 +47,26 @@ async function createRentalReadTransaction(app, mod, opts = {}) {
 
   let vault_data = opts.vault_data || null;
   if (!vault_data) {
-    vault_data = vaultDataFromRentalNft(opts.nft);
+    const nft = opts.nft;
+    if (!nft) {
+      throw new Error('Vault rental read requires an NFT');
+    }
+    const data = nft.tx?.returnMessage?.()?.data || nft.data || {};
+    const file_id = data.file_id ? String(data.file_id) : '';
+    if (!file_id) {
+      throw new Error('Vault rental read requires file_id on the NFT');
+    }
+    vault_data = {
+      nft_id: nft.id || '',
+      file_id,
+      filename: data.filename || '',
+      link: data.link || '',
+      nft_type: data.nft_type || (typeof nft.returnType === 'function' ? nft.returnType() : ''),
+      file_access_script: data.file_access_script || null,
+      slip1_utxokey: nft.slip1?.utxo_key || nft.slip1?.utxoKey || '',
+      slip2_utxokey: nft.slip2?.utxo_key || nft.slip2?.utxoKey || '',
+      slip3_utxokey: nft.slip3?.utxo_key || nft.slip3?.utxoKey || ''
+    };
   }
 
   if (!vault_data.file_id) {
@@ -191,6 +178,5 @@ function receiveRentalReadTransaction(app, mod, opts = {}) {
 
 module.exports = {
   createRentalReadTransaction,
-  receiveRentalReadTransaction,
-  vaultDataFromRentalNft
+  receiveRentalReadTransaction
 };

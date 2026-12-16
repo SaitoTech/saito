@@ -1,0 +1,131 @@
+.archive-home,
+.archive-page {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+.archive-title,
+.archive-page h1 {
+  font-size: 2rem;
+  font-weight: 560;
+  letter-spacing: 0.01em;
+  margin: 0 0 0.35rem;
+}
+
+.archive-subtitle,
+.archive-page > p,
+.archive-summary-note,
+.archive-records-note {
+  color: var(--saito-muted, #8b97a8);
+  line-height: 1.45;
+}
+
+.archive-globe {
+  width: min(280px, 70vw);
+  margin: 1.5rem auto 1.75rem;
+}
+
+.archive-globe svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.archive-destinations {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.archive-destination {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1rem;
+  border: 1px solid rgba(140, 160, 190, 0.28);
+  border-radius: 10px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.archive-destination-title {
+  font-weight: 600;
+}
+
+.archive-destination-copy,
+.archive-more {
+  color: var(--saito-muted, #8b97a8);
+  font-size: 0.92rem;
+}
+
+.archive-summary {
+  margin-top: 1.75rem;
+}
+
+.archive-summary h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+
+.archive-more {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.archive-search-form {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.archive-search-form .saito-input {
+  flex: 1;
+}
+
+.archive-pre {
+  overflow: auto;
+  max-height: 24rem;
+  font-size: 0.78rem;
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.archive-stats {
+  display: grid;
+  grid-template-columns: 16rem 1fr;
+  gap: 0.35rem 1rem;
+}
+
+.archive-stats dt {
+  color: var(--saito-muted, #8b97a8);
+}
+
+.archive-record {
+  border-top: 1px solid rgba(140, 160, 190, 0.2);
+  padding: 0.75rem 0;
+}
+
+.archive-record code {
+  word-break: break-all;
+}
+
+#archive-records-source {
+  display: block;
+  margin: 0.5rem 0 1rem;
+  max-width: 24rem;
+}
+
+@media (max-width: 720px) {
+  .archive-destinations,
+  .archive-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .archive-search-form {
+    flex-direction: column;
+  }
+}

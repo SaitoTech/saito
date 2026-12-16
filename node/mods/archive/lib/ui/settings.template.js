@@ -1,5 +1,8 @@
 module.exports = (app, mod) => {
-  let days = mod.returnPrunePublicDays();
+  let days = Math.round(mod.prune_public_ts / (24 * 60 * 60 * 1000));
+  if (!(days > 0)) {
+    days = 1;
+  }
 
   return `
     <fieldset class="saito-grid archive-settings">

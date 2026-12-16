@@ -198,7 +198,7 @@ class LoadNFTs {
           <div class="vault-nft-item" data-vault-index="${i}">
             <img
               class="vault-nft-img"
-              src="/vault/img/${keyImage}"
+              src="/archive/img/${keyImage}"
             />
 
             <div class="vault-nft-footer">

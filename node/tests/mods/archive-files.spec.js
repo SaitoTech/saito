@@ -2,17 +2,21 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {
-  resolveArchiveFilePath,
-  writeArchiveFile,
-  readArchiveFile,
-  deleteArchiveFile
-} = require('../../mods/archive/lib/archive-files');
+const Files = require('../../mods/archive/lib/files');
+const Database = require('../../mods/archive/lib/database');
 const Archive = require('../../mods/archive/archive');
 const StorageCore = require('../../lib/saito/core/storage-core').default;
 
 const validSignature = 'a'.repeat(128);
 const archiveNonce = '0123456789abcdef01234567';
+
+function bindArchive(archive) {
+  archive.database = new Database(archive.app, archive);
+  if (!archive.files) {
+    archive.files = new Files(archive.directory || os.tmpdir());
+  }
+  return archive;
+}
 
 function withArchiveDirectory(callback) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'saito-archive-test-'));
@@ -27,22 +31,25 @@ function withArchiveDirectory(callback) {
 
 test('archive file paths accept canonical signatures and reject path-like identifiers', () => {
   withArchiveDirectory(({ archiveDir }) => {
-    assert.equal(resolveArchiveFilePath(archiveDir, validSignature), path.join(archiveDir, validSignature));
+    const files = new Files(archiveDir);
+    files.write(fs, validSignature, 'x', archiveNonce);
+    assert.equal(fs.existsSync(path.join(archiveDir, validSignature)), true);
     for (const invalid of [
       '', '../outside', '/tmp/outside', 'C:\\outside', 'a/b', 'a\\b', '%2e%2e%2f',
       'a'.repeat(127), `${'a'.repeat(127)}\0`, 'g'.repeat(128)
     ]) {
-      assert.throws(() => resolveArchiveFilePath(archiveDir, invalid));
+      assert.throws(() => files.assertSignature(invalid));
     }
   });
 });
 
 test('archive writes, reads, and deletes preserve large transaction files', () => {
   withArchiveDirectory(({ root, archiveDir }) => {
+    const files = new Files(archiveDir);
     const body = 'serialized transaction'.repeat(3000);
-    writeArchiveFile(fs, archiveDir, validSignature, body, archiveNonce);
-    assert.equal(readArchiveFile(fs, archiveDir, validSignature), body);
-    assert.equal(deleteArchiveFile(fs, archiveDir, validSignature), true);
+    files.write(fs, validSignature, body, archiveNonce);
+    assert.equal(files.read(fs, validSignature), body);
+    assert.equal(files.delete(fs, validSignature), true);
     assert.equal(fs.existsSync(path.join(root, validSignature)), false);
   });
 });
@@ -52,6 +59,7 @@ test('Archive stores and retrieves large transactions beside the configured SQLi
   const databaseDir = path.join(root, 'databases');
   const app = {
     BROWSER: 0,
+    connection: { on() {} },
     wallet: { getPublicKey: () => 'server' },
     options: { archive: { last_prune: Date.now() } },
     crypto: { generateRandomBytes: async (length) => Buffer.alloc(length, 7) }
@@ -114,9 +122,10 @@ test('archive writes and reads refuse symlinks', () => {
       }
       throw err;
     }
-    assert.throws(() => writeArchiveFile(fs, archiveDir, validSignature, 'overwrite', archiveNonce));
-    assert.throws(() => readArchiveFile(fs, archiveDir, validSignature));
-    assert.throws(() => deleteArchiveFile(fs, archiveDir, validSignature));
+    const files = new Files(archiveDir);
+    assert.throws(() => files.write(fs, validSignature, 'overwrite', archiveNonce));
+    assert.throws(() => files.read(fs, validSignature));
+    assert.throws(() => files.delete(fs, validSignature));
     assert.equal(fs.readFileSync(outside, 'utf8'), 'keep');
   });
 });
@@ -139,6 +148,7 @@ test('saveTransaction ignores peer signature overrides and uses the transaction 
     optional: {},
     serialize_to_web: () => 'small transaction'
   };
+  bindArchive(archive);
   await archive.saveTransaction(tx, { signature: '../outside', sig: '../other' });
   assert.equal(savedParams.$sig, validSignature);
 });
@@ -159,6 +169,7 @@ test('updateTransaction does not write when the database row is missing', async 
     optional: {},
     serialize_to_web: () => 'x'.repeat(50001)
   };
+  bindArchive(archive);
   assert.equal(await archive.updateTransaction(tx, { signature: validSignature }), 0);
   assert.equal(databaseWrites, 0);
 });
@@ -177,6 +188,7 @@ test('an authorized local metadata update still updates an existing row', async 
       }
     }
   };
+  bindArchive(archive);
   assert.equal(await archive.updateTransaction(null, { sig: validSignature, field1: 'updated' }), 1);
   assert.equal(databaseWrites, 1);
 });
@@ -198,6 +210,7 @@ test('duplicate saves do not overwrite an existing archive file', async () => {
     optional: {},
     serialize_to_web: () => 'x'.repeat(50001)
   };
+  bindArchive(archive);
   await archive.saveTransaction(tx, {});
   assert.equal(databaseWrites, 1);
 });
@@ -223,6 +236,7 @@ test('peer updates to unowned rows fail before filesystem or database writes', a
     optional: {},
     serialize_to_web: () => 'x'.repeat(50001)
   };
+  bindArchive(archive);
   assert.equal(await archive.updateTransaction(
     tx,
     { signature: '../outside', sig: '../also-outside' },
@@ -236,6 +250,7 @@ test('peer multidelete is rejected before database access', async () => {
   const archive = Object.create(Archive.prototype);
   let databaseWrites = 0;
   archive.app = { storage: { runDatabase: async () => { databaseWrites++; } } };
+  bindArchive(archive);
   assert.equal(await archive.deleteTransactions({}, { publicKey: 'peer' }), 0);
   assert.equal(databaseWrites, 0);
 });
@@ -255,6 +270,7 @@ test('database rows with invalid signatures cannot trigger archive file reads', 
       returnFileSystem: () => fsProbe
     }
   };
+  bindArchive(archive);
   const rows = await archive.loadTransactions({ field1: 'moves' });
   assert.equal(rows[0].tx, '');
   assert.deepEqual(filesystemPaths, []);
@@ -270,7 +286,7 @@ test('archive temporary names keep the signature, pid, and nonce', () => {
         return fs.openSync(file, ...args);
       }
     };
-    writeArchiveFile(wrapped, archiveDir, validSignature, 'body', archiveNonce);
+    new Files(archiveDir).write(wrapped, validSignature, 'body', archiveNonce);
     assert.match(
       path.basename(opened[0]),
       new RegExp(`^\\.${validSignature}\\.\\d+\\.${archiveNonce}\\.tmp$`)
@@ -289,7 +305,7 @@ test('a pre-created archive temporary path does not replace the destination', ()
     );
     fs.writeFileSync(destination, 'original');
     fs.writeFileSync(temporary, 'occupied');
-    assert.throws(() => writeArchiveFile(fs, archiveDir, validSignature, 'replacement', archiveNonce));
+    assert.throws(() => new Files(archiveDir).write(fs, validSignature, 'replacement', archiveNonce));
     assert.equal(fs.readFileSync(destination, 'utf8'), 'original');
   });
 });
