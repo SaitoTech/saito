@@ -10,6 +10,38 @@ const Transactions = require('./lib/transactions');
 const Files = require('./lib/files');
 const Vault = require('./lib/vault');
 const ArchiveMain = require('./lib/ui/main');
+const ArchiveAdmin = require('./lib/admin/archive-admin');
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_RETENTION_DAYS = 21;
+const MIN_RETENTION_DAYS = 1;
+const MAX_RETENTION_DAYS = 3650;
+
+function savedRetentionMs(value) {
+  const ms = Number(value);
+  if (!Number.isFinite(ms) || ms <= 0 || ms % DAY_MS !== 0) {
+    return null;
+  }
+  const days = ms / DAY_MS;
+  if (!Number.isInteger(days) || days < MIN_RETENTION_DAYS) {
+    return null;
+  }
+  return ms;
+}
+
+function retentionDaysFromInput(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') {
+    return null;
+  }
+  if (typeof value === 'string' && value.trim() === '') {
+    return null;
+  }
+  const days = typeof value === 'string' ? Number(value.trim()) : value;
+  if (!Number.isInteger(days) || days < MIN_RETENTION_DAYS || days > MAX_RETENTION_DAYS) {
+    return null;
+  }
+  return days;
+}
 
 //
 // HOW THE ARCHIVE SAVES TXS
@@ -80,8 +112,8 @@ class Archive extends ModTemplate {
     //
     //
     //
-    this.prune_public_ts = 21 * 24 * 60 * 60 * 1000;
-    this.prune_private_ts = 450000000; // about 5 days
+    this.prune_public_ts = DEFAULT_RETENTION_DAYS * DAY_MS;
+    this.prune_private_ts = DEFAULT_RETENTION_DAYS * DAY_MS;
 
     //
     // settings saved and loaded from app.options
@@ -223,6 +255,29 @@ class Archive extends ModTemplate {
   }
 
   respondTo(type = '', obj) {
+    if (type === 'admin-config') {
+      return {
+        id: this.returnSlug(),
+        name: 'Archive',
+        getConfig: () => this.adminGetConfig(),
+        updateConfig: (data) => this.adminUpdateConfig(data)
+      };
+    }
+    if (type === 'admin-sidebar') {
+      if (!this.app.BROWSER) {
+        return null;
+      }
+      return {
+        id: 'archive',
+        name: 'Archive',
+        render: () => {
+          if (!this.admin_ui) {
+            this.admin_ui = new ArchiveAdmin(this.app, this);
+          }
+          this.admin_ui.render();
+        }
+      };
+    }
     if (!this.vault) {
       return null;
     }
@@ -383,9 +438,6 @@ class Archive extends ModTemplate {
   load() {
     if (this.app.options.archive) {
       this.archive = this.app.options.archive;
-      if (Number.isFinite(this.archive.prune_public_ts) && this.archive.prune_public_ts > 0) {
-        this.prune_public_ts = this.archive.prune_public_ts;
-      }
     } else {
       this.archive = {};
       this.archive.index_blockchain = 0;
@@ -394,6 +446,158 @@ class Archive extends ModTemplate {
       }
       this.save();
     }
+    this.prune_public_ts = savedRetentionMs(this.archive.prune_public_ts) || DEFAULT_RETENTION_DAYS * DAY_MS;
+    this.prune_private_ts = savedRetentionMs(this.archive.prune_private_ts) || DEFAULT_RETENTION_DAYS * DAY_MS;
+  }
+
+  // Server options.archive is the only retention store. Values are whole days.
+  // A missing or non-day value uses the 21-day default, including older installs
+  // that never saved a private retention and previously kept ~5.2 days in memory.
+  async adminGetConfig() {
+    const summary = await this.archiveSummary();
+    return {
+      public_days: Math.round(this.prune_public_ts / DAY_MS),
+      private_days: Math.round(this.prune_private_ts / DAY_MS),
+      directory: this.directory || '',
+      last_prune: this.archive?.last_prune || 0,
+      prune_frequency: 'Once per day',
+      summary,
+      database: this.databaseFileUsage(),
+      files: this.archiveDirectoryUsage()
+    };
+  }
+
+  async adminUpdateConfig(data = {}) {
+    if (data.action !== 'save-retention') {
+      throw new Error('Unknown archive administration action.');
+    }
+    const publicDays = retentionDaysFromInput(data.public_days);
+    const privateDays = retentionDaysFromInput(data.private_days);
+    if (publicDays == null || privateDays == null) {
+      throw new Error('Retention must be a whole number of days between 1 and 3650.');
+    }
+    this.prune_public_ts = publicDays * DAY_MS;
+    this.prune_private_ts = privateDays * DAY_MS;
+    this.archive.prune_public_ts = this.prune_public_ts;
+    this.archive.prune_private_ts = this.prune_private_ts;
+    this.save();
+    return this.adminGetConfig();
+  }
+
+  async archiveSummary() {
+    try {
+      const summary = await this.database.returnSummary();
+      if (summary?.err) {
+        return { available: false, reason: String(summary.err) };
+      }
+      return {
+        available: true,
+        tx_count: summary.tx_count,
+        database_rows: summary.tx_count,
+        preserved_count: summary.preserved_count,
+        private_count: summary.private_count,
+        flagged_count: summary.flagged_count,
+        payload_bytes: summary.payload_bytes
+      };
+    } catch (err) {
+      return { available: false, reason: err.message || 'Archive summary is unavailable.' };
+    }
+  }
+
+  databaseFileUsage() {
+    const storage = this.app.storage;
+    const fs = storage?.returnFileSystem?.();
+    if (!fs || typeof storage.resolveDatabaseFilename !== 'function') {
+      return { available: false, reason: 'Database path is not available on this process.' };
+    }
+    const dbname = this.dbname || this.returnSlug();
+    let main;
+    try {
+      main = storage.resolveDatabaseFilename(dbname);
+    } catch (err) {
+      return { available: false, reason: err.message || 'Database path is unavailable.' };
+    }
+    return this.sumRegularFiles(fs, main, [`${main}-wal`, `${main}-shm`, `${main}-journal`], true);
+  }
+
+  archiveDirectoryUsage() {
+    const fs = this.app.storage?.returnFileSystem?.();
+    const dir = this.directory;
+    if (!fs || !dir) {
+      return { available: false, reason: 'Archive directory is not configured.', path: dir || '' };
+    }
+    let dirStat;
+    try {
+      dirStat = fs.lstatSync(dir);
+    } catch (err) {
+      return {
+        available: false,
+        reason: err.code === 'ENOENT' ? 'Archive directory does not exist.' : err.message,
+        path: dir
+      };
+    }
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+      return { available: false, reason: 'Archive directory is not a regular directory.', path: dir };
+    }
+    let names;
+    try {
+      names = fs.readdirSync(dir);
+    } catch (err) {
+      return { available: false, reason: err.message || 'Archive directory could not be read.', path: dir };
+    }
+    let bytes = 0;
+    let files = 0;
+    for (const name of names) {
+      const full = path.join(dir, name);
+      let stat;
+      try {
+        stat = fs.lstatSync(full);
+      } catch (err) {
+        if (err.code === 'ENOENT') {
+          continue;
+        }
+        return { available: false, reason: err.message || 'Archive file could not be measured.', path: dir };
+      }
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        continue;
+      }
+      bytes += stat.size;
+      files += 1;
+    }
+    return { available: true, bytes, files, path: dir };
+  }
+
+  sumRegularFiles(fs, main, companions, requireMain) {
+    const paths = [main, ...companions];
+    let bytes = 0;
+    const files = [];
+    let mainExists = false;
+    for (const file of paths) {
+      let stat;
+      try {
+        stat = fs.lstatSync(file);
+      } catch (err) {
+        if (err.code === 'ENOENT') {
+          continue;
+        }
+        return { available: false, reason: err.message || 'Database file could not be measured.', path: main };
+      }
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        if (file === main) {
+          return { available: false, reason: 'Archive database is not a regular file.', path: main };
+        }
+        continue;
+      }
+      if (file === main) {
+        mainExists = true;
+      }
+      bytes += stat.size;
+      files.push(path.basename(file));
+    }
+    if (requireMain && !mainExists) {
+      return { available: false, reason: 'Archive database file was not found.', path: main };
+    }
+    return { available: true, bytes, files, path: main };
   }
 
   save() {
