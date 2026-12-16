@@ -644,6 +644,141 @@ class GameTemplate extends ModTemplate {
     return false;
   }
 
+  // Types a creating module has opted to attach without the wizard.
+  // Manual invite selection stays the default: no game-nft-share response
+  // means nothing is added.
+  autoSharePolicies() {
+    const supported = Array.isArray(this.supported_nft_types) ? this.supported_nft_types : [];
+    const policies = [];
+    if (!supported.length || !this.app?.modules?.respondTo) {
+      return policies;
+    }
+
+    for (const mod of this.app.modules.respondTo('game-nft-share')) {
+      const policy = mod.respondTo('game-nft-share');
+      if (!policy?.auto_share || typeof policy.nft_type !== 'string' || !policy.nft_type) {
+        continue;
+      }
+      if (!supported.includes(policy.nft_type)) {
+        continue;
+      }
+      const max = Number(policy.max);
+      if (!Number.isFinite(max) || max <= 0) {
+        continue;
+      }
+      policies.push({
+        nft_type: policy.nft_type,
+        max,
+        require_enabled: !!policy.require_enabled
+      });
+    }
+    return policies;
+  }
+
+  acceptsAutoSharedNft(nft_type) {
+    return this.autoSharePolicies().some((policy) => policy.nft_type === nft_type);
+  }
+
+  // Image is loaded later by REQUEST_AVAILABLE_NFTS.
+  returnAutoSharedNfts() {
+    const policies = this.autoSharePolicies();
+    if (!policies.length) {
+      return [];
+    }
+
+    const wallet = this.app.options?.wallet?.nfts || [];
+    const enabled = this.app.options?.permissions?.nfts || [];
+    const chosen = [];
+
+    for (const policy of policies) {
+      let kept = 0;
+      for (const rec of wallet) {
+        if (kept >= policy.max) {
+          break;
+        }
+        let nft_type = '';
+        try {
+          nft_type = this.app.wallet.extractNFTType(rec?.slip3?.utxo_key || '') || '';
+        } catch (_) {
+          nft_type = '';
+        }
+        if (nft_type !== policy.nft_type || rec?.id == null || rec.id === '') {
+          continue;
+        }
+        if (policy.require_enabled && !enabled.includes(rec.tx_sig)) {
+          continue;
+        }
+        const id = String(rec.id);
+        if (chosen.some((nft) => nft.id === id)) {
+          continue;
+        }
+        chosen.push({
+          title: rec.title || '',
+          id,
+          owner: this.publicKey,
+          nft_type,
+          auto: 1
+        });
+        kept += 1;
+      }
+    }
+
+    return chosen;
+  }
+
+  // First avatar-nft in game.options.nfts owned by this key. Invite metadata
+  // only; the image arrives later in options.nfts[].data.image.
+  findAvatarNft(publicKey) {
+    const listed = this.game?.options?.nfts;
+    if (!Array.isArray(listed) || !publicKey) {
+      return null;
+    }
+    return (
+      listed.find(
+        (nft) => nft && nft.nft_type === 'avatar-nft' && String(nft.owner) === String(publicKey)
+      ) || null
+    );
+  }
+
+  avatarImageFromRecord(rec) {
+    const image = rec?.data?.image;
+    if (typeof image === 'string' && this.app?.browser?.isSafeMediaUrl?.(image)) {
+      return image;
+    }
+    return '';
+  }
+
+  // Image already stored on this player's avatar-nft in game.options.nfts.
+  listedAvatarImage(publicKey) {
+    return this.avatarImageFromRecord(this.findAvatarNft(publicKey));
+  }
+
+  // Shared image already on the game, or the owner's local Archive copy
+  // before REQUEST_AVAILABLE_NFTS has expanded it for everyone else.
+  async returnPlayerAvatarImage(publicKey) {
+    const rec = this.findAvatarNft(publicKey);
+    if (!rec) {
+      return '';
+    }
+    const ready = this.avatarImageFromRecord(rec);
+    if (ready) {
+      return ready;
+    }
+    if (String(publicKey) !== String(this.publicKey) || !rec.id) {
+      return '';
+    }
+    try {
+      const txs = await this.app.storage.loadNFTTransactions(String(rec.id));
+      const image = txs?.[0]?.returnMessage?.()?.data?.image;
+      if (typeof image === 'string' && this.app.browser.isSafeMediaUrl(image)) {
+        return image;
+      }
+    } catch (err) {
+      console.error('avatar nft image', err);
+    }
+    return '';
+  }
+
   async attachEvents(app) {
     if (this?.game?.id) {
       await this.initializeGameQueue(this.game.id);

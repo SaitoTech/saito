@@ -27,8 +27,11 @@ class Menu {
     this.app.browser.replaceElementContentBySelector(MenuTemplate(this), this.container);
     this.attachEvents();
 
-    // Template defaults Home to .active; clear when user-content is the active view.
-    if (this.mod.manager?.isProfileMode?.()) {
+    // Template defaults Home to .active; restore the view that is actually showing.
+    if (this.mod.manager?.mode === 'settings') {
+      const settingsItem = document.querySelector(`${this.container} .menu [data-nav="settings"]`);
+      this.setActiveMenuItem(settingsItem);
+    } else if (this.mod.manager?.isProfileMode?.()) {
       this.clearActiveMenuItem();
     }
   }
@@ -104,7 +107,8 @@ class Menu {
           if (this.mod.main?.showMobileView('settings')) {
             this.setActiveMenuItem(item);
           } else {
-            this.mod.settings_overlay?.open();
+            this.mod.manager?.renderSettings();
+            this.setActiveMenuItem(item);
           }
           break;
       }

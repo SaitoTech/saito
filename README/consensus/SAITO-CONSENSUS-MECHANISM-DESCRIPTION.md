@@ -645,21 +645,19 @@ For each transaction in the lookback block, scan its outputs:
 
 `slips_spent_this_block` during validation is the map `generate` built from this block's non-fee inputs (§8). During `Block::create` it is built from the golden ticket and mempool transactions before ATR transactions exist.
 
-**NFT tuples of one lookback transaction** are merged into one ATR transaction. `tx_size` is that lookback transaction's serialized size. `atr_fee = tx_size * parent.avg_fee_per_byte`. Sum the first-slip amounts and the middle-slip amounts across tuples. Clone the first tuple's three slips and overwrite amounts with those sums; the third amount is `0`.
+**NFT tuples of one lookback transaction** are grouped by middle-slip public key (owner) and third-slip public key (NFT ID). Tuples with a positive middle-slip deposit are eligible. A zero-deposit tuple is retained only when it shares an owner and NFT ID with a positive-deposit tuple. Within each group, sum the first-slip amounts and middle-slip deposits; the third amount remains `0`. `tx_size` is the lookback transaction's serialized size, and `atr_fee = tx_size * parent.avg_fee_per_byte`.
 
-```
-atr_payout = middle_amount * multiplier
-```
+For each owner/NFT ID group, calculate `atr_payout = group_deposit * multiplier`. If `atr_payout > atr_fee`, that group is rebroadcast; otherwise its deposit is counted as a non-rebroadcast ATR fee. All surviving groups from one source transaction are placed in one ATR transaction:
 
-If `atr_payout > atr_fee`:
+- Its inputs contain the original three slips for every candidate tuple in each surviving group, preserving their source UTXO identities.
+- Its outputs contain one merged NFT tuple per surviving owner/NFT ID group. The first-slip amount is the group's summed NFT amount; the middle slip is type `ATR` and has amount `atr_payout - atr_fee`; the third slip has amount `0`.
+- Each surviving group adds one to `total_rebroadcast_slips`, adds its deposit to `total_rebroadcast_nolan`, adds `atr_payout - group_deposit` to `total_payout_atr`, and adds `atr_fee` to `total_fees_atr`.
 
-- Add `middle_amount` to `total_rebroadcast_nolan` and `1` to `total_rebroadcast_slips`.
-- Input tuple: middle amount becomes `atr_payout`. Output tuple: middle type becomes `ATR`, middle amount becomes `atr_payout - atr_fee`.
-- `total_payout_atr += atr_payout - middle_amount`. `total_fees_atr += atr_fee`.
-- Append `hash(previous_rebroadcast_hash || rebroadcast_tx.serialize_for_signature())` into `rebroadcast_hash`, starting from 32 zero bytes.
-- The ATR transaction's type is `ATR`. Its `data` is the lookback transaction's `data` if that transaction is already `ATR`, otherwise the lookback transaction's full network encoding. Its signature bytes are copied from the lookback transaction. Its timestamp stays `0`. `generate_total_fees(0, 0)` is called at construction.
+For a group that does not cover the fee, add its deposit to `total_rebroadcast_nolan`, `total_fees_atr`, and `total_fees_paid_by_nonrebroadcast_atr_transactions`; do not add its tuples to the ATR inputs or outputs.
 
-If `atr_payout <= atr_fee`: do not create a transaction. Add `middle_amount` to `total_rebroadcast_nolan`, to `total_fees_atr`, and to `total_fees_paid_by_nonrebroadcast_atr_transactions`.
+The ATR transaction hash is appended once after all surviving groups have been assembled.
+
+The ATR transaction's type is `ATR`. Its `data` is the lookback transaction's `data` if that transaction is already `ATR`, otherwise the lookback transaction's full network encoding. Its signature bytes are copied from the lookback transaction. Its timestamp stays `0`. `generate_total_fees(0, 0)` is called at construction.
 
 **Regular slips** use the same `atr_fee` (the lookback transaction's size times the parent's `avg_fee_per_byte`, computed again). For each slip, `atr_payout = amount * multiplier`. If `atr_payout > atr_fee`, one ATR transaction is created whose single input amount is `atr_payout` and whose single output is type `ATR` with amount `atr_payout - atr_fee`. Accounting matches the NFT branch with `middle_amount = slip.amount`. If `atr_payout <= atr_fee`, the same non-rebroadcast accounting is applied to `slip.amount` and no transaction is created.
 
@@ -677,11 +675,11 @@ total_fees_cumulative = total_fees_new + total_fees_atr
 - `max_payout = threshold`.
 - `adjusted = floor(max_payout / total_rebroadcast_nolan)`. A zero `total_rebroadcast_nolan` aborts. A positive `total_payout_atr` is produced only from a positive slip amount in the branches above, which also add that amount into `total_rebroadcast_nolan`, unless a wrapping multiply produced a non-zero payout from a zero amount.
 - `out_mult = 1 + adjusted`.
-- For each already built rebroadcast transaction: if it has 3 inputs and 3 outputs and the input types are `Bound`, not `Bound`, `Bound`, then `input_amount = from[1].amount` and `to[1].amount = input_amount * out_mult`, and `total_payout_atr` (reset to `0` first) gains `to[1].amount - input_amount`. Otherwise `input_amount = from[0].amount`, `to[0].amount = input_amount * out_mult`, and the same gain. The `from` amount on these transactions was set to `atr_payout` (the gross payout), not the original slip amount.
+- For each already built rebroadcast transaction, an NFT ATR is recognized by its tuple structure (input count may exceed output count). For each output tuple, sum the original middle-slip amounts of its matching owner/NFT ID input tuples, set the output middle amount to `input_amount * out_mult`, and add `output_amount - input_amount` to `total_payout_atr`. A regular single-slip ATR still updates its one output from its one input. The fee is waived in this cap branch.
 - Then `total_fees_atr = 0`.
 - `rebroadcast_hash` is not recomputed after these amount changes.
 
-`from[1].amount` on an NFT ATR transaction is the gross `atr_payout` of the summed middle slips. The surplus added into `total_payout_atr` on this branch is `input_amount * out_mult - input_amount`, which is `0` when `out_mult` is `1`.
+For an NFT ATR output group, the input amount for this branch is the sum of its original candidate deposits. The surplus added into `total_payout_atr` is `input_amount * out_mult - input_amount`, which is `0` when `out_mult` is `1`.
 
 **Which treasury the 5% test sees.**
 
@@ -690,7 +688,7 @@ total_fees_cumulative = total_fees_new + total_fees_atr
 
 Validity compares the hash and the slip count produced by this function with the hash and slip count `generate` computed from the ATR transactions actually in the block. `generate`'s hash is the chain of `hash(previous || serialize_for_signature)` over ATR transactions in block order, after `generate` has rewritten output `slip_index`. The consensus-value hash is the chain built at construction time, before the 5% amount rewrite and before that `slip_index` rewrite. Both use `serialize_for_signature`, which includes `slip_index` and amount.
 
-`generate` counts `total_rebroadcast_slips` as the number of outputs of type `ATR` on ATR transactions. The consensus-value counter adds one per rebroadcast NFT batch and one per rebroadcast regular slip, and does not add for the non-rebroadcast branch.
+`generate` counts `total_rebroadcast_slips` as the number of outputs of type `ATR` on ATR transactions. The consensus-value counter adds one per surviving NFT owner/NFT ID output group and one per rebroadcast regular slip, and does not add for the non-rebroadcast branch.
 
 ---
 

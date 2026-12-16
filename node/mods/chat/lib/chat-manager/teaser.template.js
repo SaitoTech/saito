@@ -7,7 +7,10 @@ module.exports = (app, mod, group, chat_open) => {
   if (group.txs.length > 0) {
     let tx = group.txs[group.txs.length - 1];
 
-    if (typeof tx.msg === 'string' && tx.msg.indexOf('<img') == 0) {
+    if (tx.file) {
+      const fileName = app.browser.escapeHTML(tx.file.name || 'file');
+      last_msg = `<em>[file] ${fileName}</em>`;
+    } else if (typeof tx.msg === 'string' && tx.msg.indexOf('<img') == 0) {
       last_msg = '<em>[image]</em>';
     } else {
       last_msg = app.browser.sanitize(tx.msg);
@@ -62,6 +65,14 @@ module.exports = (app, mod, group, chat_open) => {
     </div>
     <div class="saito-address saito-address-long">
     	<div class="chat-group-name">${app.browser.escapeHTML(display_name)}</div>
+    	${
+        group.members.length == 2 &&
+        !group?.member_ids &&
+        group.name !== mod.communityGroupName &&
+        group.id !== mod.communityGroup?.id
+          ? `<i class="fa-solid fa-lock chat-encrypted-icon" title="Encrypted" aria-label="Encrypted"></i>`
+          : ''
+      }
     	${group?.muted ? `<i class="fa-solid fa-volume-xmark"></i>` : ''}
     </div>
     <div class="saito-userline">${last_msg}</div>

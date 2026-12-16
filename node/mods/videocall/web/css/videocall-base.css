@@ -229,3 +229,45 @@ html[data-theme='noir'] .stun-settings-shell {
   outline: 3px solid var(--saito-destructive);
   outline-offset: -3px;
 }
+
+/* Tiles and call controls are not text. Selection paints them orange. */
+.videobox,
+.videobox *,
+.videocall-popup,
+.videocall-popup *,
+.stun-toolbar-shell,
+.stun-toolbar-shell *,
+.videocall-full .minimizer,
+.videocall-full .minimizer * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.videobox ::selection,
+.videobox *::selection,
+.videocall-popup ::selection,
+.videocall-popup *::selection,
+.stun-toolbar-shell ::selection,
+.stun-toolbar-shell *::selection,
+.videocall-full .minimizer ::selection,
+.videocall-full .minimizer *::selection {
+  background: transparent;
+  color: inherit;
+}
+
+.videobox video:focus {
+  outline: none;
+}
+
+.videobox .videocall-diagnostics,
+.videobox .videocall-diagnostics * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.videobox .videocall-diagnostics ::selection,
+.videobox .videocall-diagnostics *::selection {
+  background: var(--saito-primary);
+  color: var(--saito-primary-foreground);
+}

@@ -167,7 +167,7 @@
   width: 100%;
   padding: 0.833rem;
   font-size: 1.5rem;
-  border-top: 1px solid var(--saito-gray-200);
+  border-top: 1px solid #c9c9c9;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -225,7 +225,7 @@
   align-items: center;
   justify-content: center;
   list-style: none;
-  border-top: 1px solid var(--saito-gray-200);
+  border-top: 1px solid #c9c9c9;
 }
 
 .zoom-overlay .controls .option:first-child,

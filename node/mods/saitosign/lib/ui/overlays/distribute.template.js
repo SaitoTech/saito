@@ -167,12 +167,14 @@ function shareFlowSlide(state) {
         <div class="share-step share-result">
           <div class="share-confirm">
             <i class="fa-solid fa-circle-check share-mark" aria-hidden="true"></i>
-            <p class="share-status">Your document is safely uploaded and ready to share.</p>
+            <p class="share-status">Your document is ready to share</p>
             <p class="share-instruction">${escapeHTML(sent
               ? 'Invitation emails have been sent to your recipients.'
-              : 'SaitoSign could not send the invitation emails. You can still share the document using the link below.')}</p>
+              : 'SaitoSign could not send the invitation emails.')}</p>
             ${link}
-            <p class="share-instruction">The server copy will be available for ${escapeHTML(retentionPhrase(SHARE_RETENTION_MS))}, then deleted.</p>
+            <p class="share-instruction">${sent
+              ? 'You may also send others the above link (valid for two days).'
+              : 'Share this link instead (valid for two days)'}</p>
           </div>
         </div>
       `

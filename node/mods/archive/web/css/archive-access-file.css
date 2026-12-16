@@ -1,0 +1,57 @@
+.vault-nfts .send-nft-list {
+  align-content: flex-start;
+  align-items: stretch;
+  justify-content: flex-start;
+  width: 100%;
+  max-width: 100%;
+  padding: 0.5rem;
+}
+
+.vault-nfts .vault-nft-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--saito-muted-foreground);
+  font-size: 1.25rem;
+  line-height: 1.2;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-nfts .vault-nft-rental-tag {
+  flex: 0 0 auto;
+  color: var(--saito-muted-foreground);
+  font-size: 1.1rem;
+}
+
+.vault-nfts .vault-nft-download {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--saito-muted-foreground);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vault-nfts .vault-nft-download:hover {
+  color: var(--saito-primary);
+}
+
+.vault-nfts .vault-nft-download:focus-visible {
+  box-shadow: var(--saito-focus-ring);
+}
+
+@media (max-width: 768px) {
+  .vault-nfts .send-nft-list {
+    width: 100%;
+  }
+}

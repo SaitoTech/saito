@@ -52,9 +52,20 @@ class RegisterUsername {
         }
 
         let domain = this.mod.domain;
+        const fullIdentifier = `${identifier}${domain}`;
+        if (
+          typeof domain !== 'string' ||
+          !/^@[^@\s]+$/.test(domain) ||
+          fullIdentifier.length > 51 ||
+          !/^[0-9A-Za-z]+@[^@\s]+$/.test(fullIdentifier)
+        ) {
+          salert('Identifier must be 51 characters or fewer and contain only alphanumeric characters');
+          this.render();
+          return;
+        }
 
         let data = {
-          identifier: identifier + domain,
+          identifier: fullIdentifier,
           request: 'registry namecheck'
         };
 
@@ -64,6 +75,11 @@ class RegisterUsername {
           'registry query',
           data,
           async (results) => {
+            if (!Array.isArray(results)) {
+              salert('Registry lookup failed. Please try again.');
+              this.render();
+              return;
+            }
             if (results.length > 0) {
               salert('Identifier already in use. Please select another');
               this.render();

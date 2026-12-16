@@ -13,8 +13,6 @@ jest.mock('@mixin.dev/mixin-node-sdk', () => ({
   blake3Hash: jest.fn()
 }));
 
-jest.mock('canvas', () => ({}), { virtual: true });
-
 const { JSDOM } = require('jsdom');
 const { EventEmitter } = require('events');
 

@@ -1,5 +1,6 @@
 import Server from '../../lib/saito/core/server';
 import StorageCore from '../../lib/saito/core/storage-core';
+import CryptoCore from '../../lib/saito/core/crypto';
 import { Saito, parseLogLevel } from '../export/index';
 import S, { initialize as initS } from 'saito-js/index.node';
 import { ServerSharedMethods } from 'saito-js/shared_methods.server';
@@ -24,6 +25,7 @@ export async function startServer() {
   // eslint-disable-next-line @typescript-eslint/ban-ts-comment
   // @ts-ignore
   app.storage = new StorageCore(app);
+  app.crypto = new CryptoCore(app);
 
   app.BROWSER = 0;
   app.SPVMODE = 0;

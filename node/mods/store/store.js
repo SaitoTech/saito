@@ -10,6 +10,8 @@ const { parseStorePath, isCategoryId } = require('./lib/navigation');
 const index = require('./index');
 const StoreWithdrawals = require('./lib/withdrawal');
 const StoreAdmin = require('./lib/admin/store-admin');
+const Transaction = require('../../lib/saito/transaction').default;
+const { TransactionType } = require('saito-js/lib/transaction');
 
 class Store extends ModTemplate {
   constructor(app) {
@@ -67,6 +69,7 @@ class Store extends ModTemplate {
       this.store_public_key = this.publicKey;
       this.loadWeb3PaymentOptions();
       await this.warehouse.initialize();
+      await this.recoverRecentAtrListings();
     }
 
     if (this.app.BROWSER) {
@@ -1395,6 +1398,11 @@ class Store extends ModTemplate {
       return;
     }
 
+    if (Number(tx?.type) === TransactionType.ATR) {
+      await this.receiveATRListAssetTransaction(blk, tx);
+      return;
+    }
+
     const txmsg = tx.returnMessage();
     if (txmsg.module !== 'Store') {
       return;
@@ -1447,7 +1455,55 @@ class Store extends ModTemplate {
       return;
     }
 
+    if (lc) {
+      for (const tx of blk?.transactions || []) {
+        if (Number(tx?.type) === TransactionType.ATR) {
+          await this.onConfirmation(blk, tx, 0);
+        }
+      }
+    }
+
     await this.warehouse.onNewBlock(blk, lc);
+  }
+
+  async recoverRecentAtrListings() {
+    const chain = this.app?.blockchain;
+    if (
+      !chain ||
+      typeof chain.getLatestBlockId !== 'function' ||
+      typeof chain.getLongestChainHashAtId !== 'function' ||
+      typeof chain.getBlock !== 'function'
+    ) {
+      return;
+    }
+
+    const stored = await this.warehouse.db.returnListingRowsForSpendMatch();
+    const signatures = new Set(
+      (stored || []).map((row) => String(row.signature || '')).filter(Boolean)
+    );
+    if (!signatures.size) {
+      return;
+    }
+
+    const latest = Number(await chain.getLatestBlockId()) || 0;
+    const lookback = Math.max(1, Number(this.fulfillment_reconcile_blocks) || 512);
+    for (let id = Math.max(1, latest - lookback + 1); id <= latest; id++) {
+      try {
+        const hash = await chain.getLongestChainHashAtId(id);
+        if (!hash) continue;
+        const blk = await chain.getBlock(hash, true);
+        for (const tx of blk?.transactions || []) {
+          if (
+            Number(tx?.type) === TransactionType.ATR &&
+            signatures.has(String(tx.signature || ''))
+          ) {
+            await this.onConfirmation(blk, tx, 0);
+          }
+        }
+      } catch (err) {
+        console.warn('Store: could not replay recent ATR block', id, err?.message || err);
+      }
+    }
   }
 
   async onChainReorganization(block_id, block_hash, lc) {

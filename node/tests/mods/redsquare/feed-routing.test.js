@@ -16,6 +16,43 @@ function createManager(tweets, children = {}, parents = {}) {
   return new Manager({}, mod);
 }
 
+test('home feed shows every root, following uses contacts, media uses images', () => {
+  const tweets = {
+    text: { signature: 'text', publicKey: 'alice', parent_id: '', images: [], youtube_id: null },
+    photo: {
+      signature: 'photo',
+      publicKey: 'bob',
+      parent_id: '',
+      images: ['/photo.png'],
+      youtube_id: null
+    },
+    video: { signature: 'video', publicKey: 'alice', parent_id: '', images: [], youtube_id: 'abc' },
+    mine: { signature: 'mine', publicKey: 'me', parent_id: '', images: ['/me.png'], youtube_id: null }
+  };
+  const manager = createManager(tweets);
+  manager.app = { keychain: { returnKeys: () => [{ publicKey: 'alice' }] } };
+  manager.mod.publicKey = 'me';
+  manager.mod.tweets_timeline = ['text', 'photo', 'video', 'mine'];
+
+  manager.feed = 'foryou';
+  assert.deepEqual(
+    ['text', 'photo', 'video', 'mine'].filter((id) => manager.tweetMatchesFeed(tweets[id])),
+    ['text', 'photo', 'video', 'mine']
+  );
+
+  manager.feed = 'following';
+  assert.deepEqual(
+    ['text', 'photo', 'video', 'mine'].filter((id) => manager.tweetMatchesFeed(tweets[id])),
+    ['text', 'video']
+  );
+
+  manager.feed = 'media';
+  assert.deepEqual(
+    ['text', 'photo', 'video', 'mine'].filter((id) => manager.tweetMatchesFeed(tweets[id])),
+    ['photo', 'video', 'mine']
+  );
+});
+
 test('home resets an active main feed to the top', () => {
   const manager = createManager({});
   let restoredScroll = null;

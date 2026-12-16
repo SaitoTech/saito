@@ -8,6 +8,7 @@ const IdentityPrompt = require('./identity');
 const WhoTemplate = require('./who.template');
 const flow = require('./publish.flow');
 const { requirementLines, signatureUploadOutcome, holdProgress, EMAIL_DELIVERY_NOTICE, inspectableSignerStep } = require('./publish.share');
+const { knownSigners, matchSigner, rememberSigner } = require('../../known-signers');
 const {
   verifyEmailSignature,
   verifyPhoto,
@@ -86,6 +87,7 @@ class PublishOverlay {
       this.state.entry = 'status';
       this.state = this.summaryState(this.state);
     }
+    this.stampKnownSigners();
     this.overlay.show(PublishTemplate(this.state));
     this.attachEvents();
   }
@@ -628,15 +630,43 @@ class PublishOverlay {
     this.overlay.close();
   }
 
+  returnsHomeOnClose() {
+    return this.state.step === 'signature-uploaded' || this.state.step === 'share-sent';
+  }
+
+  syncOverlayClose() {
+    if (!this.overlay) {
+      return;
+    }
+    this.overlay.callback_on_close = this.returnsHomeOnClose()
+      ? () => this.returnToHome()
+      : null;
+  }
+
+  returnToHome() {
+    const workspace = this.mod.main?.workspace;
+    if (workspace?.leaveDocument) {
+      workspace.leaveDocument();
+      return;
+    }
+    this.close();
+    this.mod.main?.showSplash?.();
+  }
+
   reset() {
     this.state = flow.initialState();
     this.close();
+  }
+
+  stampKnownSigners() {
+    this.state.knownSigners = knownSigners(this.app);
   }
 
   async showStep(direction) {
     if (this.sliding) {
       return;
     }
+    this.stampKnownSigners();
     this.sliding = true;
 
     const panel = document.querySelector('#saitosign-publish-step');
@@ -686,6 +716,7 @@ class PublishOverlay {
   }
 
   attachEvents() {
+    this.syncOverlayClose();
     const root = document.querySelector('.saitosign-publish');
     if (!root) {
       return;
@@ -920,6 +951,11 @@ class PublishOverlay {
         return;
       }
 
+      if (action.dataset.publishAction === 'return-home') {
+        this.returnToHome();
+        return;
+      }
+
       if (action.dataset.publishAction === 'copy-uploaded-link') {
         this.copyUploadedLink();
         return;
@@ -1109,9 +1145,10 @@ class PublishOverlay {
     if (!value) {
       return;
     }
-    const email = isEmailAddress(value) ? value : '';
-    const name = email ? nameFromEmail(email) : value;
-    const decision = resolveSigner(this.mod.document, value, email ? name : undefined);
+    const known = matchSigner(this.app, value);
+    const email = known?.email || (isEmailAddress(value) ? value : '');
+    const name = known?.name || (email ? nameFromEmail(email) : value);
+    const decision = resolveSigner(this.mod.document, email || value, name);
     if (decision.action === 'existing') {
       if (decision.conflict) {
         duplicateSignerNotice();
@@ -1136,6 +1173,7 @@ class PublishOverlay {
     if (email) {
       this.mod.document.users[index].email = email;
     }
+    rememberSigner(this.app, this.mod.document.users[index].name, email);
     this.state.signers = readUsers(this.mod);
     const added = this.state.signers.find((candidate) => candidate.index === index);
     if (!added) {
@@ -1665,6 +1703,7 @@ class PublishOverlay {
   }
 
   paintSlide() {
+    this.stampKnownSigners();
     if (this.state.step === 'signer' && this.state.audit) {
       this.state.auditView = signerAudit(this.app, this.mod.document, this.state.audit.index);
     }
@@ -1673,18 +1712,8 @@ class PublishOverlay {
     }
     const previous = document.querySelector('.saitosign-publish .actions [data-publish-action="advance"]');
     const wasDisabled = !previous || previous.disabled;
-    const panel = document.querySelector('#saitosign-publish-step');
-    const actionBar = document.querySelector('.saitosign-publish .actions');
-    const temp = document.createElement('div');
-    temp.innerHTML = PublishTemplate(this.state).trim();
-    const next = temp.querySelector('#saitosign-publish-step');
-    const nextActions = temp.querySelector('.saitosign-publish .actions');
-    if (next && panel) {
-      panel.replaceWith(next);
-    }
-    if (nextActions && actionBar) {
-      actionBar.replaceWith(nextActions);
-    }
+    PublishTemplate.refreshPublishDom(document, this.state);
+    this.syncOverlayClose();
     const button = document.querySelector('.saitosign-publish .actions [data-publish-action="advance"]');
     if (button && wasDisabled && !button.disabled) {
       button.classList.add('continue-activate');

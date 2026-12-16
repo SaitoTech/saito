@@ -71,9 +71,10 @@ function signedTx(who, data) {
     async sign() {
       raw.data = Buffer.from(JSON.stringify(this.msg));
       raw.generate_hash_for_signature();
-      this.signature = secp256k1
-        .sign(Buffer.from(raw.get_hash_for_signature()), who.privateKey)
-        .signature.toString('hex');
+      this.signature = wasm.sign_hash(
+        Buffer.from(raw.get_hash_for_signature()),
+        who.privateKey.toString('hex')
+      );
     }
   };
   return tx;
@@ -94,7 +95,10 @@ test('signed store navigation and featured updates use the verified sender', asy
     CREATE TABLE store_categories (
       store_key TEXT NOT NULL, category_id TEXT NOT NULL, name TEXT NOT NULL,
       sort_order INTEGER NOT NULL, listing_order TEXT NOT NULL DEFAULT 'newest',
+<<<<<<< HEAD
+=======
       visible INTEGER NOT NULL DEFAULT 1,
+>>>>>>> staging
       PRIMARY KEY (store_key, category_id)
     );
     CREATE TABLE store_featured (
@@ -116,11 +120,14 @@ test('signed store navigation and featured updates use the verified sender', asy
   const admin = identity(9);
   const outsider = identity(2);
   const mod = {
+<<<<<<< HEAD
+=======
     app: {
       crypto: {
         fromBase58: (key) => Buffer.from(base58.decode(key)).toString('hex')
       }
     },
+>>>>>>> staging
     warehouse: { db },
     isStoreAdmin: (tx) => tx.isFrom(admin.publicKey),
     returnMarketplaceWhitelist: () => []
@@ -149,6 +156,8 @@ test('signed store navigation and featured updates use the verified sender', asy
     (await db.returnStoreCategories('')).map((row) => row.category_id),
     ['apps-and-games']
   );
+<<<<<<< HEAD
+=======
   assert.deepEqual(await db.returnFeaturedConfig(''), { name: 'Featured', visible: 1 });
 
   await db.replaceStoreFeatured('', ['aa'.repeat(33)]);
@@ -167,6 +176,7 @@ test('signed store navigation and featured updates use the verified sender', asy
     (await db.returnStoreCategories('')).map((row) => row.category_id),
     ['apps-and-games']
   );
+>>>>>>> staging
 
   const denied = signedTx(outsider, {
     module: 'Store',

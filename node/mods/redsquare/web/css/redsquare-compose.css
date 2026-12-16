@@ -60,8 +60,12 @@
 }
 
 .compose .composer > .avatar {
+  /* Same box as .saito-identicon in saito-user.css. align-self stops the
+     stretched compose row from growing this one image. */
+  align-self: start;
   width: 3.5rem;
   height: 3.5rem;
+  object-fit: cover;
 }
 
 .compose .main {

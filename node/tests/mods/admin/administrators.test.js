@@ -19,6 +19,7 @@ const identities = [1, 2, 3, 4, 5].map((n) => {
 });
 const [alice, bob, carol, dave, server] = identities;
 const crypto = {
+  hash: (value) => require('crypto').createHash('sha256').update(String(value)).digest('hex'),
   fromBase58: (key) => Buffer.from(base58.decode(key)).toString('hex'),
   isPublicKey: (key) => {
     try {
@@ -50,9 +51,10 @@ function transaction(identity, message) {
     async sign() {
       raw.data = Buffer.from(JSON.stringify(this.msg));
       raw.generate_hash_for_signature();
-      this.signature = secp256k1
-        .sign(Buffer.from(raw.get_hash_for_signature()), identity.privateKey)
-        .signature.toString('hex');
+      this.signature = wasm.sign_hash(
+        Buffer.from(raw.get_hash_for_signature()),
+        identity.privateKey.toString('hex')
+      );
     }
   };
   return tx;
@@ -72,6 +74,7 @@ function fixture(t, admins = [alice.publicKey, bob.publicKey, carol.publicKey]) 
     BROWSER: 0,
     options: JSON.parse(original),
     crypto,
+    core: { crypto: { verifySignature: wasm.verify_signature } },
     storage: {
       config_dir: dir,
       returnPath: () => path,
@@ -461,4 +464,21 @@ test('DOM controls submit additions and transfer primary status through signed r
   await new Promise(setImmediate);
   assert.equal(ui.busy, false);
   assert.equal(ui.permissions.is_primary, false);
+});
+
+test('administrator saves stay synchronous and use a 24-hex temporary suffix', (t) => {
+  const { mod, app } = fixture(t);
+  let temporary = '';
+  app.storage.returnFileSystem = () => ({
+    ...fs,
+    openSync(file, flags, mode) {
+      if (String(file).includes('.admin-')) temporary = String(file);
+      return fs.openSync(file, flags, mode);
+    }
+  });
+  const result = mod.saveAdministrators([...app.options.admin]);
+  assert.equal(result, undefined);
+  assert.equal(result instanceof Promise, false);
+  assert.match(path.basename(temporary), /^options\.admin-[0-9a-f]{24}\.tmp$/);
+  assert.deepEqual(fs.readdirSync(path.dirname(temporary)), ['options']);
 });

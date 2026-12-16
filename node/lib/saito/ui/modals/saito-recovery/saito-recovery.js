@@ -50,7 +50,12 @@ class SaitoRecover {
     if (document.getElementById('seed-phrase-submit')) {
       document.getElementById('seed-phrase-submit').onclick = (e) => {
         let seedPhrase = document.getElementById('seed-phrase-input').value;
-        let privatekey = this.app.crypto.getPrivateKeyFromSeed(seedPhrase);
+        let privatekey = null;
+        try {
+          privatekey = this.app.crypto.convertBIP39MnemonicToPrivateKey(seedPhrase);
+        } catch (error) {
+          console.error('Error getting private key from seed:', error);
+        }
         this.loadPrivateKey(privatekey);
       };
     }
@@ -66,6 +71,24 @@ class SaitoRecover {
         this.render('key');
       };
     }
+  }
+
+  legacyBackupMessage() {
+    return (
+      'Legacy encryption format detected\n\n' +
+      'This backup uses an older encryption format that cannot be restored directly by this version of Saito. ' +
+      'To restore access, you need to use the Legacy Recovery application.\n\n' +
+      'Choose OK to continue.'
+    );
+  }
+
+  async offerLegacyDownload(ciphertext) {
+    let confirmed = await sconfirm(this.legacyBackupMessage());
+    if (!confirmed) {
+      return;
+    }
+    sessionStorage.setItem('saito.legacyCiphertext', ciphertext);
+    window.location.assign('/recovery/recover.html');
   }
 
   loadFile() {
@@ -86,29 +109,46 @@ class SaitoRecover {
         wallet_reader.readAsBinaryString(file);
         wallet_reader.onloadend = async () => {
           let wallet = wallet_reader.result.toString();
+          let recovery = this_self.app.modules?.returnModule?.('Recovery');
+          if (!recovery) {
+            salert('Recovery is not available.');
+            return;
+          }
 
-          if (this_self.app.crypto.isAesEncrypted(wallet)) {
+          let kind = recovery.backupKind(wallet);
+          if (kind === 'legacy') {
+            await this_self.offerLegacyDownload(wallet, file?.name || 'saito-wallet-backup.aes');
+            return;
+          }
+          if (kind === 'plain') {
+            await this_self.installWallet(wallet);
+            return;
+          }
+          if (kind === 'rc1') {
             this_self.modal_overlay.show(PasswordTemplate());
             document.querySelector('#wallet-decryption-submit').onclick = (e) => {
+              e.preventDefault();
               let email = document.querySelector('.saito-overlay-form-email').value;
               let password = document.querySelector('.saito-overlay-form-password').value;
-
-              let hash1 = 'WHENINDISGRACEWITHFORTUNEANDMENSEYESIALLALONEBEWEEPMYOUTCASTSTATE';
-              let hash2 = 'ANDTROUBLEDEAFHEAVENWITHMYBOOTLESSCRIESANDLOOKUPONMYSELFANDCURSEMYFATE';
-
-              let decryption_secret = this_self.app.crypto.hash(
-                this_self.app.crypto.hash(email + password) + hash1
-              );
-              try {
-                let decrypted_wallet = this_self.app.crypto.aesDecrypt(wallet, decryption_secret);
-                this_self.installWallet(decrypted_wallet);
-              } catch (err) {
+              let decryption_secret = recovery.returnDecryptionSecret(email, password);
+              let decrypted = recovery.decryptBackup(wallet, decryption_secret);
+              if (decrypted.error === 'password') {
                 salert('Invalid email and/or password');
+                return;
               }
+              if (decrypted.error) {
+                salert('This backup is invalid or damaged.');
+                return;
+              }
+              this_self.installWallet(decrypted.wallet);
             };
-          } else {
-            await this_self.installWallet(wallet);
+            return;
           }
+          salert(
+            kind === 'damaged'
+              ? 'This backup is invalid or damaged.'
+              : 'This backup format is unsupported.'
+          );
         };
       },
       { once: true }

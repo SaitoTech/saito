@@ -169,7 +169,7 @@ class Menu {
     } else if (storeMode === 'active') {
       this.dashboardView = dashboardView === 'active' ? 'active' : 'store-admin';
     } else if (dashboardView) {
-      this.dashboardView = ['store-admin', 'active', 'sold', 'withdrawals'].includes(dashboardView)
+      this.dashboardView = ['store-admin', 'active', 'sold', 'withdrawals', 'settings'].includes(dashboardView)
         ? dashboardView
         : 'store-admin';
     }
@@ -177,7 +177,7 @@ class Menu {
   }
 
   setDashboardView(dashboardView = 'store-admin') {
-    this.dashboardView = ['store-admin', 'active', 'sold', 'withdrawals'].includes(dashboardView)
+    this.dashboardView = ['store-admin', 'active', 'sold', 'withdrawals', 'settings'].includes(dashboardView)
       ? dashboardView
       : 'store-admin';
     if (this.mode !== 'dashboard' || !this.container) {
@@ -212,7 +212,7 @@ class Menu {
 
   setActive(view = '') {
     if (this.mode === 'dashboard') {
-      this.dashboardView = ['store-admin', 'active', 'sold', 'withdrawals'].includes(view)
+      this.dashboardView = ['store-admin', 'active', 'sold', 'withdrawals', 'settings'].includes(view)
         ? view
         : this.dashboardView;
     } else {
@@ -229,12 +229,14 @@ class Menu {
     }
     const current = this.dashboardView;
     root.querySelectorAll('.item').forEach((item) => {
-      if (item.dataset.action) {
+      if (item.dataset.action && item.dataset.action !== 'settings') {
         item.classList.remove('active');
         item.removeAttribute('aria-current');
         return;
       }
-      const on = item.dataset.view === current;
+      const on = item.dataset.action === 'settings'
+        ? current === 'settings'
+        : item.dataset.view === current;
       item.classList.toggle('active', on);
       item.setAttribute('aria-current', on ? 'page' : 'false');
     });
@@ -249,6 +251,7 @@ class Menu {
     }
 
     if (item.dataset.action === 'settings') {
+      this.setActive('settings');
       if (typeof this.onSettings === 'function') {
         this.onSettings();
       }

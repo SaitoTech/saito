@@ -4,7 +4,7 @@ module.exports = (app, contacts, keylist = null) => {
                 <div class="saito-modal-content saito-menu-select-heavy">
               `;
 
-  const userTemplate = (public_key, shared) => {
+  const userTemplate = (public_key) => {
     let imgsrc = app.keychain.returnIdenticon(public_key);
     let name = app.keychain.returnIdentifierByPublicKey(public_key, true);
 
@@ -19,9 +19,6 @@ module.exports = (app, contacts, keylist = null) => {
     }
 
     html += `<div class="saito-user">`;
-    if (shared) {
-      html += `<i class="fa-solid fa-lock secure-contact-notice"></i>`;
-    }
     html += `<div class="saito-identicon-box"><img class="saito-identicon" src="${imgsrc}"></div>
 	                  ${name}
 	                <div class="saito-userline">${public_key}</div>
@@ -33,8 +30,7 @@ module.exports = (app, contacts, keylist = null) => {
 
   if (keylist) {
     for (let publicKey of keylist) {
-      let key = app.keychain.returnKey(publicKey, true);
-      html += userTemplate(publicKey, key?.aes_publicKey);
+      html += userTemplate(publicKey);
     }
   } else {
     let keys = app.keychain.returnKeys();
@@ -43,7 +39,7 @@ module.exports = (app, contacts, keylist = null) => {
       //filter out group keys
       if (!keys[i]?.group) {
         let publicKey = keys[i].publicKey;
-        html += userTemplate(publicKey, keys[i]?.aes_publicKey);
+        html += userTemplate(publicKey);
       }
     }
   }

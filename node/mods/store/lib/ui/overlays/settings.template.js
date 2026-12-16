@@ -13,7 +13,7 @@ module.exports = ({ profileLinkChecked = false, autoSubmitListings = false } = {
   return `
     <div class="store-settings">
       <header>
-        <h2>Settings</h2>
+        <h2 class="store-admin-page-title">Settings</h2>
       </header>
       <div class="body">
         <label class="setting">

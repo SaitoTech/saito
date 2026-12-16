@@ -116,12 +116,14 @@
   flex: 0 0 auto;
 }
 
-.chat-main-container .chat-manager-list {
+.chat-main-container .chat-manager .chat-manager-list {
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
   margin-top: 0;
   padding-top: 0;
+  border: 0;
+  border-radius: 0;
   background: transparent;
 }
 

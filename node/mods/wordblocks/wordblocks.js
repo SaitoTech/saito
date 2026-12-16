@@ -27,6 +27,7 @@ class Wordblocks extends GameTemplate {
 		//
 		this.minPlayers = 2;
 		this.maxPlayers = 4;
+		this.supported_nft_types = ['avatar-nft'];
 
 		this.boardWidth = 1000;
 		this.tileHeight = 163;
@@ -50,6 +51,23 @@ class Wordblocks extends GameTemplate {
 		this.defaultMsg = 'Select a tile, place it on the board, then press Play word.';
 
 		this.clock.container = '#clock_';
+
+		this.refreshPlayerAvatars = () => {
+			if (!this.game?.players || typeof document === 'undefined') {
+				return;
+			}
+			for (let i = 0; i < this.game.players.length; i++) {
+				const img = document.querySelector(
+					`.game-playerbox-${i + 1} .playerbox-character-img`
+				);
+				this.returnPlayerAvatarImage(this.game.players[i]).then((src) => {
+					if (src && img?.isConnected) {
+						img.src = src;
+						img.classList.add('is-nft-avatar');
+					}
+				});
+			}
+		};
 
 		this.hud = new WordblocksHUD(app, this);
 		this.players = new WordblocksPlayers(app, this);

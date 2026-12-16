@@ -1,0 +1,368 @@
+/*
+ * Saito Lite
+ *
+ * Standalone light theme for the shared Saito component library.
+ * Load it after /saito/saito.css. Do not concatenate it into saito.css:
+ * the dark theme stays the default wherever this file is not linked.
+ *
+ * Tokens that are defined on :root are overridden here, on :root, so
+ * derived var() values recompute. Hardcoded colours in the component
+ * CSS get a more specific override below.
+ */
+
+:root {
+  --saito-background: #fbfaf7;
+  --saito-foreground: #2a2a2a;
+
+  --saito-card: #ffffff;
+  --saito-popover: #ffffff;
+  --saito-popover-foreground: #2a2a2a;
+
+  --saito-primary: #8f1d1d;
+  --saito-primary-foreground: #ffffff;
+
+  --saito-secondary: #f7f4ef;
+  --saito-secondary-foreground: #2a2a2a;
+
+  --saito-muted: #f3efe8;
+  --saito-muted-foreground: #5a534c;
+
+  /* Accent is a surface in Saito, not the brand colour. */
+  --saito-accent: #f3efe8;
+  --saito-accent-foreground: #2a2a2a;
+
+  --saito-destructive: #b42318;
+
+  --saito-border: #7f6f60;
+  --saito-ring: #8f1d1d;
+
+  --saito-chart-1: #e7c3c3;
+  --saito-chart-2: #8f1d1d;
+  --saito-chart-4: #9c1c1c;
+
+  --saito-highlight: color-mix(in srgb, #2a2a2a 6%, transparent);
+  --saito-focus-ring: 0 0 0 2px color-mix(in srgb, #8f1d1d 35%, transparent);
+
+  --saito-overlay-backdrop: color-mix(in srgb, #2a2a2a 32%, transparent);
+  --saito-overlay-backdrop-stacked: color-mix(in srgb, #2a2a2a 18%, transparent);
+
+  --saito-elevation-0: none;
+  --saito-elevation-1: 0 1px 2px rgba(44, 44, 44, 0.06);
+  --saito-elevation-2: 0 8px 18px rgba(44, 44, 44, 0.08);
+  --saito-elevation-3: 0 16px 40px rgba(44, 44, 44, 0.12);
+
+  --saito-notification-background: #8f1d1d;
+  --saito-notification-foreground: #ffffff;
+  --saito-notification-online-background: #1f7a4d;
+  --saito-notification-busy-background: #5a534c;
+
+  --saito-card-wash: #f7f4ef;
+  --saito-popover-wash: linear-gradient(180deg, #ffffff 0%, #fbfaf7 100%);
+  --saito-canvas-wash: #fbfaf7;
+
+  --saito-button-primary-background: #8f1d1d;
+  --saito-button-primary-background-hover: #9c1c1c;
+  --saito-button-primary-foreground: #ffffff;
+  --saito-button-secondary-background: #ffffff;
+  --saito-button-secondary-background-hover: #f3efe8;
+  --saito-button-secondary-foreground: #2a2a2a;
+  --saito-button-disabled-background: #e4dbd1;
+  --saito-button-disabled-foreground: #5a534c;
+
+  --saito-chat-background: #ffffff;
+  --saito-chat-background-image: none;
+  --saito-chat-shell-background: #fbfaf7;
+  --saito-bubble-background: #ffffff;
+  --saito-bubble-shadow: 0 1px 2px rgba(44, 44, 44, 0.06);
+  --saito-chat-active-background: #f3efe8;
+  --saito-chat-notification-gradient: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, #8f1d1d 28%, transparent),
+    transparent
+  );
+
+  --saito-floating-action-background: #8f1d1d;
+  --saito-floating-action-foreground: #ffffff;
+  --saito-floating-action-shadow: var(--saito-elevation-2);
+  --saito-floating-menu-background: #ffffff;
+  --saito-floating-menu-border: var(--saito-border);
+
+  --saito-cta-logo: #8f1d1d;
+  --saito-cta-action-background: #8f1d1d;
+  --saito-cta-action-shadow: 0 8px 24px rgba(143, 29, 29, 0.18);
+}
+
+html {
+  color-scheme: light;
+  scrollbar-color: #cfc6bb #fbfaf7;
+}
+
+html select option {
+  background-color: #ffffff;
+  color: #2a2a2a;
+}
+
+html ::selection {
+  background: #8f1d1d;
+  color: #ffffff;
+}
+
+html ::-webkit-scrollbar-track {
+  background: #fbfaf7;
+}
+
+html ::-webkit-scrollbar-thumb {
+  background: #cfc6bb;
+}
+
+html ::-webkit-scrollbar-thumb:hover {
+  background: #8f1d1d;
+}
+
+html .saito-container {
+  background: var(--saito-background);
+  color: var(--saito-foreground);
+}
+
+html .saito-main,
+html .saito-sidebar {
+  color: var(--saito-foreground);
+}
+
+html #saito-header {
+  background: var(--saito-background);
+  color: var(--saito-foreground);
+  border-bottom: 1px solid #e6dfd6;
+  box-shadow: none;
+}
+
+html .saito-header-logo {
+  filter: brightness(0);
+}
+
+html #header-msg,
+html #saito-header-menu-toggle,
+html #saito-header-menu-toggle i {
+  color: var(--saito-foreground);
+}
+
+html .saito-menu > ul > li:hover {
+  background-color: var(--saito-muted);
+  color: var(--saito-foreground);
+}
+
+/* Brightness filters assume a dark fill and wash light surfaces out. */
+html .saito-button-primary:hover,
+html .saito-button-secondary:hover {
+  filter: none;
+}
+
+html .saito-button-square {
+  background: var(--saito-card);
+  color: var(--saito-foreground);
+  border-color: var(--saito-border);
+}
+
+html .saito-button-square:hover,
+html .saito-button-square:active {
+  background: var(--saito-muted);
+  color: var(--saito-foreground);
+  border-color: var(--saito-border);
+}
+
+/*
+ * Slide-in menu icons are white-stroke SVGs drawn for the dark theme.
+ * Font Awesome entries use a hairline stroke that disappears on white.
+ */
+html .saito-header-menu-section .saito-module-menu-icon {
+  filter: brightness(0) opacity(0.84);
+}
+
+html .saito-menu i::before,
+html .saito-menu li:hover i::before,
+html .utilities-menu li:hover i::before {
+  -webkit-text-stroke-width: 0;
+  color: currentColor;
+}
+
+html .saito-header-menu-section hr,
+html .wallet-controls-separator {
+  border-color: var(--saito-border);
+  opacity: 1;
+}
+
+html select.saito-form-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%235a534c' d='M1.4 0.6L6 5.2 10.6 0.6 12 2 6 8 0 2z'/%3E%3C/svg%3E");
+}
+
+html .chat-container .chat-body {
+  background-color: var(--saito-card);
+  background-image: none;
+}
+
+html #saito-alert-shim {
+  background-color: color-mix(in srgb, #2a2a2a 32%, transparent);
+}
+
+html #saito-alert-box {
+  background-color: var(--saito-card);
+  color: var(--saito-foreground);
+}
+
+/*
+ * Overlay titles sit on the burgundy gradient. An application heading
+ * rule can otherwise paint them charcoal.
+ */
+html .saito-overlay-form-header,
+html .saito-overlay-form-header .saito-overlay-form-header-title,
+html .saito-sync > .saito-overlay-form-header,
+html .saito-sync .saito-overlay-form-header-title {
+  color: var(--saito-primary-foreground);
+}
+
+html .saito-overlay-closebox::before,
+html .saito-overlay-closebox::after {
+  background: #6e1616;
+}
+
+html .saito-overlay-closebox:hover::before,
+html .saito-overlay-closebox:hover::after {
+  background: #ffffff;
+}
+
+html .saito-button-primary:disabled,
+html .saito-button-primary.disabled,
+html .saito-button-secondary:disabled,
+html .saito-button-secondary.disabled,
+html button:disabled.saito-button-primary,
+html button:disabled.saito-button-secondary {
+  background: var(--saito-button-disabled-background);
+  color: var(--saito-button-disabled-foreground);
+  border-color: var(--saito-border);
+  opacity: 1;
+}
+
+html .saito-nft-list > .saito-overlay-form-header .nft-list-type-button {
+  background: var(--saito-card);
+  color: var(--saito-foreground);
+  border-color: var(--saito-border);
+  opacity: 1;
+}
+
+html .saito-nft-list > .saito-overlay-form-header .nft-list-type-button:hover,
+html .saito-nft-list > .saito-overlay-form-header .nft-list-type.is-open .nft-list-type-button {
+  background: var(--saito-muted);
+  color: var(--saito-foreground);
+}
+
+html .saito-nft-list > .saito-overlay-form-header .nft-list-type-button:focus-visible {
+  outline-color: var(--saito-primary);
+}
+
+html .saito-nft-list > .saito-overlay-form-header .nft-list-type-caret {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%232a2a2a' d='M1.4 0.6L6 5.2 10.6 0.6 12 2 6 8 0 2z'/%3E%3C/svg%3E");
+}
+
+html .saito-nft-list > .saito-overlay-form-header .nft-list-type-menu {
+  background: var(--saito-card);
+  color: var(--saito-foreground);
+  border-color: var(--saito-border);
+  box-shadow: 0 0.8rem 2.4rem rgba(44, 44, 44, 0.16);
+}
+
+html .saito-nft-list > .saito-overlay-form-header .nft-list-type-option {
+  color: var(--saito-foreground);
+}
+
+html .saito-nft-list > .saito-overlay-form-header .nft-list-type-option:hover {
+  background: #f3e4e4;
+  color: var(--saito-foreground);
+}
+
+html .saito-nft-list > .saito-overlay-form-header .nft-list-type-option[aria-selected='true'],
+html .saito-nft-list > .saito-overlay-form-header .nft-list-type-option[aria-selected='true']:hover {
+  background: var(--saito-primary);
+  color: #ffffff;
+}
+
+/* Card title sits on the artwork. A black veil with charcoal type fails on a light page. */
+html .saito-nft-card-title {
+  color: var(--saito-foreground);
+  background-color: color-mix(in srgb, var(--saito-card) 92%, var(--saito-muted));
+}
+
+html .saito-nft-overlay.header {
+  border-bottom: 1px solid var(--saito-border);
+}
+
+html .saito-nft-boundary {
+  background: var(--saito-border);
+}
+
+/*
+ * The three squares on an NFT are action buttons, not preview images.
+ * Their fill is hardcoded dark, which hides the charcoal icon.
+ */
+html .saito-nft-panel-view .saito-nft-capability.saito-large-square-button {
+  background: var(--saito-card);
+  color: var(--saito-foreground);
+  border: 1px solid var(--saito-border);
+  box-shadow: none;
+}
+
+html .saito-nft-panel-view .saito-nft-capability.saito-large-square-button:hover,
+html .saito-nft-panel-view .saito-nft-capability.saito-large-square-button:focus-visible {
+  background: var(--saito-muted);
+  color: var(--saito-foreground);
+  border-color: var(--saito-border);
+}
+
+/* Keep the code face. Let long lines scroll instead of clipping inside the card. */
+html .saito-nft-card-text {
+  display: block;
+  -webkit-line-clamp: unset;
+  -webkit-box-orient: unset;
+  overflow: auto;
+  white-space: pre;
+  background: var(--saito-background);
+  color: var(--saito-status-code-foreground);
+}
+
+html .saito-nft-text {
+  display: block;
+  -webkit-line-clamp: unset;
+  -webkit-box-orient: unset;
+  overflow: auto;
+  white-space: pre-wrap;
+  box-sizing: border-box;
+  padding-right: min(26rem, 42%);
+  background: var(--saito-background);
+  color: var(--saito-status-code-foreground);
+}
+
+html .saito-identicon,
+html .saito-identicon-box {
+  background: #ffffff;
+  border: 1px solid #d9d0c6;
+  box-sizing: border-box;
+}
+
+html .saito-identicon-box .saito-identicon {
+  padding: 2px;
+  background: #ffffff;
+  border-color: transparent;
+}
+
+html img.saito-identicon {
+  padding: 2px;
+  background: #ffffff;
+  border: 1px solid #d9d0c6;
+}
+
+/* Generic site toast. Success banners stay green in the app that owns them. */
+html #site-message-wrapper {
+  background: var(--saito-card);
+  color: var(--saito-foreground);
+  border: 1px solid var(--saito-primary);
+}

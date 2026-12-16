@@ -43,7 +43,14 @@ use saito_core::core::routing_thread::{RoutingEvent, RoutingThread};
 use saito_core::core::storage::storage::Storage;
 use saito_core::core::util::configuration::Configuration;
 use saito_core::core::util::crypto::{
-    generate_keypair_from_private_key, generate_shared_secret as generate_shared_secret_core, sign,
+    compress_public_key as compress_public_key_core,
+    convert_bip39_mnemonic_to_private_key as convert_bip39_mnemonic_to_private_key_core,
+    convert_private_key_to_bip39_mnemonic as convert_private_key_to_bip39_mnemonic_core,
+    decrypt as decrypt_core, encrypt as encrypt_core, generate_keypair_from_private_key,
+    generate_random_bytes as generate_random_bytes_core,
+    generate_secure_random_bytes as generate_secure_random_bytes_core,
+    generate_shared_secret as generate_shared_secret_core, sign, sign_hash as sign_hash_core,
+    verify_private_key as verify_private_key_core,
 };
 use saito_core::core::verification_thread::{VerificationThread, VerifyRequest};
 use secp256k1::SECP256K1;
@@ -802,7 +809,24 @@ pub fn sign_buffer(buffer: Uint8Array, private_key: JsString) -> Result<JsString
 }
 
 #[wasm_bindgen]
-pub fn verify_signature(buffer: Uint8Array, signature: JsString, public_key: JsString) -> bool {
+pub fn sign_hash(hash: Uint8Array, private_key: JsString) -> Result<JsString, JsValue> {
+    let hash: [u8; 32] = match hash.to_vec().try_into() {
+        Ok(hash) => hash,
+        Err(_) => return Err(JsValue::from("Signature hash must be exactly 32 bytes")),
+    };
+    let key = string_to_hex(private_key).or(Err(JsValue::from(
+        "Failed parsing private key string to key",
+    )))?;
+    let signature = sign_hash_core(&hash, &key);
+    Ok(signature.to_hex().into())
+}
+
+#[wasm_bindgen]
+pub fn verify_signature(hash: Uint8Array, signature: JsString, public_key: JsString) -> bool {
+    let hash: [u8; 32] = match hash.to_vec().try_into() {
+        Ok(hash) => hash,
+        Err(_) => return false,
+    };
     let sig = string_to_hex(signature);
     if sig.is_err() {
         error!("signature is invalid");
@@ -817,9 +841,7 @@ pub fn verify_signature(buffer: Uint8Array, signature: JsString, public_key: JsS
         );
         return false;
     }
-    let buffer = buffer.to_vec();
-    let h = saito_core::core::util::crypto::hash(&buffer);
-    saito_core::core::util::crypto::verify_signature(&h, &sig, &key.unwrap())
+    saito_core::core::util::crypto::verify_signature(&hash, &sig, &key.unwrap())
 }
 
 #[wasm_bindgen]
@@ -1041,6 +1063,46 @@ pub fn generate_shared_secret(
     let secret = generate_shared_secret_core(&private_key, &public_key)
         .map_err(|e| JsValue::from(format!("Failed generating shared secret: {:?}", e)))?;
     Ok(secret.to_hex().into())
+}
+
+#[wasm_bindgen]
+pub fn compress_public_key(public_key: JsString) -> Result<JsString, JsValue> {
+    let text = public_key
+        .as_string()
+        .ok_or_else(|| JsValue::from("Failed parsing public key string"))?;
+    let bytes = hex::decode(text).map_err(|_| JsValue::from("Failed parsing public key hex"))?;
+    let compressed = compress_public_key_core(&bytes)
+        .map_err(|err| JsValue::from(format!("Failed compressing public key: {:?}", err)))?;
+    Ok(compressed.to_hex().into())
+}
+
+#[wasm_bindgen]
+pub fn convert_private_key_to_bip39_mnemonic(private_key: JsString) -> Result<JsString, JsValue> {
+    let private_key: SaitoPrivateKey = string_to_hex(private_key).or(Err(JsValue::from(
+        "Failed parsing private key string to key",
+    )))?;
+    Ok(convert_private_key_to_bip39_mnemonic_core(&private_key).into())
+}
+
+#[wasm_bindgen]
+pub fn convert_bip39_mnemonic_to_private_key(mnemonic: JsString) -> Result<JsString, JsValue> {
+    let text = mnemonic
+        .as_string()
+        .ok_or_else(|| JsValue::from("Failed parsing mnemonic string"))?;
+    let private_key = convert_bip39_mnemonic_to_private_key_core(&text)
+        .map_err(|err| JsValue::from(format!("Failed decoding BIP39 mnemonic: {:?}", err)))?;
+    Ok(private_key.to_hex().into())
+}
+
+#[wasm_bindgen]
+pub fn verify_private_key(private_key: JsString) -> bool {
+    let Some(text) = private_key.as_string() else {
+        return false;
+    };
+    let Ok(bytes) = hex::decode(text) else {
+        return false;
+    };
+    verify_private_key_core(&bytes)
 }
 
 #[wasm_bindgen]
@@ -1355,6 +1417,45 @@ pub async fn produce_block_without_gt(extra_txs: Option<Vec<Uint8Array>>) -> boo
     }
     warn!("couldn't produce block");
     false
+}
+
+#[wasm_bindgen]
+pub fn encrypt(key: Uint8Array, plaintext: Uint8Array) -> Result<Uint8Array, JsValue> {
+    let key: [u8; 32] = key
+        .to_vec()
+        .try_into()
+        .map_err(|_| JsValue::from("Encryption key must be exactly 32 bytes"))?;
+
+    let encrypted =
+        encrypt_core(&key, &plaintext.to_vec()).map_err(|err| JsValue::from(err.to_string()))?;
+
+    Ok(Uint8Array::from(encrypted.as_slice()))
+}
+
+#[wasm_bindgen]
+pub fn decrypt(key: Uint8Array, ciphertext: Uint8Array) -> Result<Uint8Array, JsValue> {
+    let key: [u8; 32] = key
+        .to_vec()
+        .try_into()
+        .map_err(|_| JsValue::from("Decryption key must be exactly 32 bytes"))?;
+
+    let plaintext =
+        decrypt_core(&key, &ciphertext.to_vec()).map_err(|err| JsValue::from(err.to_string()))?;
+
+    Ok(Uint8Array::from(plaintext.as_slice()))
+}
+
+#[wasm_bindgen]
+pub async fn generate_random_bytes(len: u32) -> Uint8Array {
+    let bytes = generate_random_bytes_core(u64::from(len)).await;
+    Uint8Array::from(bytes.as_slice())
+}
+
+#[wasm_bindgen]
+pub fn generate_secure_random_bytes(len: u32) -> Result<Uint8Array, JsValue> {
+    let bytes = generate_secure_random_bytes_core(u64::from(len))
+        .map_err(|err| JsValue::from(err.to_string()))?;
+    Ok(Uint8Array::from(bytes.as_slice()))
 }
 
 pub fn generate_keys_wasm() -> (SaitoPublicKey, SaitoPrivateKey) {

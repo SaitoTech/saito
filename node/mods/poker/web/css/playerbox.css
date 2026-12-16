@@ -27,6 +27,7 @@
   overflow: hidden;
   border-radius: var(--saito-radius-full);
   border: 2px solid color-mix(in srgb, var(--saito-foreground) 50%, transparent);
+  background: transparent;
 }
 
 .game.poker .playerbox-character-img {
@@ -34,6 +35,13 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center center;
+  background: transparent;
+}
+
+.game.poker .playerbox-character-img.is-nft-avatar {
+  transform: scale(1.18);
+  transform-origin: center 42%;
 }
 
 .game.poker .playerbox-info {

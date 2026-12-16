@@ -45,7 +45,7 @@ module.exports = {
       : '';
 
     const inventory = Number(view.inventory);
-    const inventoryLabel = `only ${inventory} available`;
+    const inventoryLabel = `${inventory} available`;
     const quantity =
       view.showQuantity
         ? `<div class="quantity">
@@ -71,7 +71,7 @@ module.exports = {
       : '';
     const unitPrice =
       view.showQuantity && view.primaryDisplay && view.primaryDisplay !== 'N/A'
-        ? `${view.primaryDisplay}<span class="unit-suffix"> / unit</span>`
+        ? `<span class="price-value">${view.primaryDisplay}</span><span class="unit-suffix">per unit</span>`
         : view.primaryDisplay;
 
     return `

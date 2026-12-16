@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS listing_sales (
   web3_amount TEXT NOT NULL DEFAULT '',
   inbound_payment_uuid TEXT NOT NULL DEFAULT '',
   transfer_uuid TEXT NOT NULL DEFAULT '',
+  event_type TEXT NOT NULL DEFAULT 'sale',
 
   -- Filled together when this sale is included in a Mixin payout.
   web3_payment_withdrawal_processed INTEGER NOT NULL DEFAULT 0,

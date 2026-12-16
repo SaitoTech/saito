@@ -31,12 +31,14 @@
 /* --- Chat manager (conversation list) --- */
 
 .chat-manager {
-  min-height: 25%;
-  /*flex: 1;*/
   position: relative;
   display: grid;
-  /* Content-sized header — avoid empty band under CHATS before the list */
-  grid-template-rows: auto 1fr;
+  /* Content-sized header — avoid empty band under the title before the list */
+  grid-template-rows: auto minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   user-select: none;
   background-color: var(--saito-chat-background);
   background-image: var(--saito-chat-background-image);
@@ -113,15 +115,25 @@
   color: inherit;
 }
 
-.chat-manager-list {
+.chat-manager .saito-user:hover > .saito-address,
+.chat-manager .saito-user:focus-visible > .saito-address {
+  color: var(--saito-primary-foreground);
+}
+
+.chat-manager .chat-manager-list {
   gap: 0.2rem;
   display: flex;
   flex-direction: column;
-  min-height: 22rem;
-  max-height: 100%; /*calc(100% - 5rem);*/
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
   position: relative;
   margin-top: 0;
   padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: var(--saito-card-wash);
 }
 
 .chat-manager-list .saito-address {
@@ -352,6 +364,12 @@
   margin-left: var(--saito-space-md);
 }
 
+.chat-encrypted-icon {
+  flex: 0 0 auto;
+  color: var(--saito-muted-foreground);
+  font-size: 0.85em;
+}
+
 .chat-header-nav {
   display: flex;
   flex: 0 0 auto;
@@ -376,10 +394,6 @@
 .chat-header-nav > i:hover {
   background-color: var(--saito-primary);
   color: var(--saito-primary-foreground);
-}
-
-.fix-me {
-  cursor: pointer;
 }
 
 .chat-actions {
@@ -801,6 +815,7 @@
 /* --- Manager overlay / mobile menu (reusable outside /chat page) --- */
 
 .chat-manager-options {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -809,6 +824,18 @@
   transition:
     background-color 0.2s,
     color 0.2s;
+}
+
+/* 40px hit target, centered on the glyph. Out of flow so the icon
+   and the Contacts header keep their current size and position. */
+.chat-manager-options::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  transform: translate(-50%, -50%);
 }
 
 .chat-manager-options:hover {
@@ -872,9 +899,10 @@
   width: 30px;
 }
 
-.chat-manager-overlay .chat-manager-list.saito-sidebar-element {
+.chat-manager-overlay .chat-manager-list {
   padding: 0;
   border: 0;
+  border-radius: 0;
   background: transparent;
 }
 
@@ -1311,11 +1339,6 @@
   white-space: nowrap;
 }
 
-.chat-settings-contact-secure {
-  color: var(--saito-primary);
-  font-size: 0.85em;
-}
-
 .chat-settings-contact-chevron {
   color: var(--saito-muted-foreground);
 }
@@ -1329,8 +1352,7 @@
   padding-top: var(--saito-space-sm);
 }
 
-.chat-settings-prefs-heading,
-.chat-settings-section-heading {
+.chat-settings-prefs-heading {
   margin: 0;
   font-family: var(--saito-font-medium);
   font-size: 1.67rem;
@@ -1460,8 +1482,7 @@
   border-top: 1px solid var(--saito-border);
 }
 
-.chat-settings-options-block,
-.chat-settings-encryption-block {
+.chat-settings-options-block {
   display: flex;
   flex-direction: column;
   gap: var(--saito-space-sm);
@@ -1507,17 +1528,6 @@
 
 .chat-settings-option-danger:hover .saito-modal-menu-option-icon {
   background: var(--saito-primary-foreground, #fff);
-}
-
-.chat-settings-encryption-note {
-  color: var(--saito-muted-foreground);
-  font-size: 0.92em;
-  line-height: 1.4;
-}
-
-.chat-settings-encryption-block .saito-button-secondary {
-  margin: var(--saito-space-xs) 0 0;
-  align-self: start;
 }
 
 @media (max-width: 600px) {

@@ -312,25 +312,62 @@ class Main {
     }
   }
 
+  attachFloatingPostButton() {
+    const button = document.querySelector('#saito-floating-plus-btn');
+
+    if (!button || button.dataset.redsquarePostBound === '1') {
+      return;
+    }
+
+    button.dataset.redsquarePostBound = '1';
+    button.setAttribute('role', 'button');
+    button.tabIndex = 0;
+    button.setAttribute('aria-label', 'New post');
+
+    const openPost = (event) => {
+      if (!document.body.classList.contains('redsquare-body')) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      this.mod.compose_overlay?.open();
+    };
+
+    button.addEventListener('click', openPost, true);
+    button.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        openPost(event);
+      }
+    });
+  }
+
   attachFloatingPostVisibility() {
     const root = document.querySelector(this.container);
-    const postControl = root?.querySelector('.sidebar-right > .redsquare-create');
+    const postControl = root?.querySelector('.manager .feed-composer');
+    const scroller = root?.querySelector('.manager .body');
     const menu = document.querySelector('#saito-floating-menu');
 
+    this.attachFloatingPostButton();
     this.post_visibility_observer?.disconnect();
 
     if (this.floating_post_resize_handler) {
       window.removeEventListener('resize', this.floating_post_resize_handler);
     }
 
-    if (!postControl || !menu || typeof IntersectionObserver === 'undefined') {
+    if (!postControl || !scroller || !menu || typeof IntersectionObserver === 'undefined') {
+      this.post_control_visible = false;
+      this.syncFloatingPostMenu();
       return;
     }
 
-    this.post_visibility_observer = new IntersectionObserver(([entry]) => {
-      this.post_control_visible = entry.isIntersecting;
-      this.syncFloatingPostMenu();
-    });
+    this.post_visibility_observer = new IntersectionObserver(
+      ([entry]) => {
+        this.post_control_visible = Boolean(entry?.isIntersecting);
+        this.syncFloatingPostMenu();
+      },
+      { root: scroller, threshold: 0 }
+    );
     this.post_visibility_observer.observe(postControl);
 
     this.floating_post_resize_handler = () => {

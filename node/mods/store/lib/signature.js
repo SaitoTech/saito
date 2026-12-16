@@ -1,5 +1,3 @@
-const secp256k1 = require('secp256k1');
-
 /**
  * Confirm the transaction was signed by its from-slip.
  *
@@ -31,7 +29,7 @@ function verifyTransactionSender(app, tx) {
     if (hash.length !== 32 || signature.length !== 64 || publicKey.length !== 33) {
       return '';
     }
-    if (secp256k1.verify(hash, signature, publicKey) !== true) {
+    if (app.core.crypto.verifySignature(hash, signature.toString('hex'), signer) !== true) {
       return '';
     }
     if (typeof tx.isFrom === 'function' && tx.isFrom(signer) !== true) {

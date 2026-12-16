@@ -258,8 +258,7 @@ class ShareFlow {
     view.filename = filename;
     view.startedAt = Date.now();
     if (!view.clientKey) {
-      const bytes = crypto.getRandomValues(new Uint8Array(16));
-      view.clientKey = Array.from(bytes, (item) => item.toString(16).padStart(2, '0')).join('');
+      view.clientKey = this.app.crypto.generateSecureRandomBytes(16).toString('hex');
     }
     this.setWorking('Preparing your document...');
     await this.pause();

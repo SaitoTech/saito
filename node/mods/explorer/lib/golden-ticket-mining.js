@@ -1,4 +1,3 @@
-const crypto = require('crypto');
 const { fromBase58 } = require('saito-js/lib/util');
 const { TransactionType } = require('saito-js/lib/transaction');
 const Transaction = require('saito-js/lib/transaction').default;
@@ -84,8 +83,7 @@ async function mineAndSubmitOneGoldenTicket(app, deadlineMs = Date.now() + 600_0
   let attempts = 0;
 
   while (Date.now() < deadlineMs) {
-    const randomBytes = crypto.randomBytes(32);
-    const randomHex = app.crypto.hash(randomBytes);
+    const randomHex = Math.random().toString(16).slice(2).padEnd(64, '0').slice(0, 64);
     const goldenTicketBytes = serializeGoldenTicket(targetHex, randomHex, publicKey);
     const solutionHash = app.crypto.hash(goldenTicketBytes);
 

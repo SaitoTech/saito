@@ -1150,7 +1150,7 @@
 
   @media screen and (orientation: portrait) and (max-width: 600px) {
     #game-hexgrid {
-      margin-top: 40px;
+      margin-top: calc(40px + 0.833rem);
       padding: 100px 45px 125px;
       border-radius: 300px;
     }

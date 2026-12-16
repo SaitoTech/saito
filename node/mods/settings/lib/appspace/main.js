@@ -18,7 +18,7 @@ class SettingsAppspace {
 
   async render() {
     this.privateKey = await this.app.wallet.getPrivateKey();
-    this.seed_phrase = this.app.crypto.generateSeedFromPrivateKey(this.privateKey);
+    this.seed_phrase = this.app.crypto.convertPrivateKeyToBIP39Mnemonic(this.privateKey);
 
     this.overlay.show(SettingsAppspaceTemplate(this.app, this.mod, this));
 

@@ -488,8 +488,8 @@ class StorefrontView {
         footer.hidden = true;
         footer.innerHTML = '';
       }
-      this.empty.title = 'Nothing listed yet';
-      this.empty.body = 'Add a listing and it will show up here.';
+      this.empty.title = '';
+      this.empty.body = "You haven't added any listings yet.";
       this.empty.actionLabel = '+ Add New Listing';
       this.empty.onAction = () => this.onSell?.();
       this.empty.render(`${this.container} .storefront-empty`);
