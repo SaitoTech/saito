@@ -51,7 +51,7 @@ class Actions {
   // The same entry is not clicked again on the next observation while it
   // remains, so a click that does not change the menu does not loop.
   async handleSingleMenuOption(context) {
-    if (context?.decision === 'strategic_move') {
+    if (context?.decision) {
       return [];
     }
     const menu = context?.menu;
@@ -78,8 +78,16 @@ class Actions {
     if (!context || typeof context !== 'object' || Array.isArray(context)) {
       return false;
     }
+    if (context.decision === 'opponent_turn') {
+      context.menu = [];
+      context.instructions = 'This decision belongs to the other player. GameBot will not act.';
+      return true;
+    }
     const menu = context.menu;
     if (Array.isArray(menu) && menu.length > 0) {
+      return false;
+    }
+    if (context.decision) {
       return false;
     }
     context.instructions = 'The AI is halted until another move is received.';
