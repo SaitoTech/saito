@@ -28,8 +28,12 @@ class Crypto {
   }
 
   public verifySignature(buffer: Uint8Array, sig: string, publicKey: string): boolean {
-    const digest = Buffer.from(this.hash(buffer), 'hex');
-    return this.app.core.crypto.verifySignature(digest, sig, publicKey);
+    // 0.3.18 hashes the message internally. 0.3.19 added signHash and
+    // changed verifySignature to take a digest instead.
+    const core = this.app.core.crypto;
+    const input =
+      typeof core.signHash === 'function' ? Buffer.from(this.hash(buffer), 'hex') : buffer;
+    return core.verifySignature(input, sig, publicKey);
   }
 
   public signMessage(msg: string, privateKey: string): string {
