@@ -1507,6 +1507,18 @@ impl Block {
             self.id,
             self.hash.to_hex()
         );
+
+	//
+	// sanity check that executes the non-upgraded version if the
+	// software has not yet hit the transition block_id
+	//
+        if self.id < CONSENSUS_TRANSITION_V1V2_BLOCK_ID {
+            return self
+                .generate_consensus_values_v1(blockchain, storage, configs)
+                .await;
+        }
+
+
         //
         // we will reference these variables
         //
