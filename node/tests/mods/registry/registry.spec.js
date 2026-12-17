@@ -1,6 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const sqlite3 = require('sqlite3');
+const Base58 = require('base-58');
+const secp256k1 = require('secp256k1');
 const { open } = require('sqlite');
 
 jest.mock(
@@ -24,7 +26,6 @@ function registry(db) {
     crypto: {
       signMessage: jest.fn(),
       verifyMessage: jest.fn(),
-      verifySignature: jest.fn(() => true),
       isPublicKey: (key) => typeof key === 'string' && /^[A-Za-z0-9]{1,128}$/.test(key)
     },
     wallet: {
@@ -385,6 +386,14 @@ describe('registry pure transaction protocol', () => {
     expect(await db.get('SELECT COUNT(*) AS count FROM records')).toEqual({ count: 1 });
   });
 
+  test('browser reorganization skips the server database', async () => {
+    const mod = registry(db);
+    mod.app.BROWSER = 1;
+    const update = jest.spyOn(mod.database, 'updateChainStatus');
+    await mod.onChainReorganization(7, 'BlockHash', false);
+    expect(update).not.toHaveBeenCalled();
+  });
+
   test('answers a taken name from the local registry before asking the registrar', async () => {
     const mod = registry(db);
     await mod.addRecord(
@@ -409,6 +418,36 @@ describe('registry pure transaction protocol', () => {
     );
   });
 
+  test('verifies a signed peer digest once and recognizes the unsigned WASM placeholder', async () => {
+    const mod = registry(db);
+    const privateKey = Buffer.alloc(32, 1);
+    const peer = { publicKey: Base58.encode(secp256k1.publicKeyCreate(privateKey)) };
+    const digest = Buffer.alloc(32, 7);
+    const callback = jest.fn();
+    const tx = {
+      from: [peer],
+      signature: secp256k1.sign(digest, privateKey).signature.toString('hex'),
+      generateHashForSignature: jest.fn(),
+      getHashForSignature: () => digest,
+      returnMessage: () => ({ request: 'registry', data: { request: 'cached keys' } })
+    };
+
+    expect(await mod.handlePeerTransaction(mod.app, tx, peer, callback)).toBe(1);
+    expect(callback).toHaveBeenCalledWith({});
+    expect(tx.generateHashForSignature).toHaveBeenCalledTimes(1);
+
+    callback.mockClear();
+    digest[0] ^= 1;
+    expect(await mod.handlePeerTransaction(mod.app, tx, peer, callback)).toBe(0);
+    expect(callback).not.toHaveBeenCalled();
+
+    tx.generateHashForSignature.mockClear();
+    tx.signature = '0'.repeat(128);
+    expect(await mod.handlePeerTransaction(mod.app, tx, peer, callback)).toBe(1);
+    expect(callback).toHaveBeenCalledWith({});
+    expect(tx.generateHashForSignature).not.toHaveBeenCalled();
+  });
+
   test('rejects spoofed senders, invalid signatures, extra fields, oversized lookups, and SQL payloads', async () => {
     const mod = registry(db);
     const peer = { publicKey: 'RemotePeer' };
@@ -424,36 +463,10 @@ describe('registry pure transaction protocol', () => {
     expect(await mod.handlePeerTransaction(mod.app, tx(request, 'SpoofedPeer'), peer, callback)).toBe(0);
     expect(callback).not.toHaveBeenCalled();
 
-    const digest = Buffer.alloc(32, 7);
-    const signature = 'ab'.repeat(32);
-    mod.app.core = { crypto: { verifySignature: jest.fn(() => false) } };
-    const signed = tx(request, peer.publicKey, signature);
-    signed.generateHashForSignature = jest.fn();
-    signed.getHashForSignature = () => digest;
-    expect(await mod.handlePeerTransaction(mod.app, signed, peer, callback)).toBe(0);
-    expect(callback).not.toHaveBeenCalled();
-    expect(signed.generateHashForSignature).toHaveBeenCalledTimes(1);
-    expect(mod.app.core.crypto.verifySignature).toHaveBeenCalledWith(digest, signature, peer.publicKey);
-
-    const cachedKeys = {
-      from: [{ publicKey: peer.publicKey }],
-      signature,
-      generateHashForSignature: jest.fn(),
-      getHashForSignature: () => digest,
-      returnMessage: () => ({ request: 'registry', data: { request: 'cached keys' } })
-    };
-    mod.app.core.crypto.verifySignature.mockReturnValue(true);
-    callback.mockClear();
-    expect(await mod.handlePeerTransaction(mod.app, cachedKeys, peer, callback)).toBe(1);
-    expect(callback).toHaveBeenCalledWith({});
-
-    callback.mockClear();
-    mod.app.core.crypto.verifySignature.mockClear();
-    cachedKeys.signature = '0'.repeat(128);
-    expect(await mod.handlePeerTransaction(mod.app, cachedKeys, peer, callback)).toBe(1);
-    expect(callback).toHaveBeenCalledWith({});
-    expect(mod.app.core.crypto.verifySignature).not.toHaveBeenCalled();
-    callback.mockClear();
+    for (const signature of ['bad-signature', '0', '0'.repeat(127)]) {
+      expect(await mod.handlePeerTransaction(mod.app, tx(request, peer.publicKey, signature), peer, callback)).toBe(0);
+      expect(callback).not.toHaveBeenCalled();
+    }
 
     for (const data of [
       { ...request, sql: 'SELECT * FROM records' },

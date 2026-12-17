@@ -3,6 +3,8 @@ const RegisterUsernameOverlay = require('./lib/register-username');
 const PeerService = require('saito-js/lib/peer_service').default;
 const AppSettings = require('./lib/registry-settings');
 const RegistryDatabase = require('./lib/database');
+const Base58 = require('base-58');
+const secp256k1 = require('secp256k1');
 
 class Registry extends ModTemplate {
   constructor(app) {
@@ -1105,28 +1107,24 @@ class Registry extends ModTemplate {
     return 1;
   }
 
-  // Unsigned peer requests carry a 128-zero placeholder, which is truthy.
-  // getHashForSignature() is empty until generated, and app.crypto.verifySignature
-  // hashes that digest again, so a real signature is checked directly.
   acceptsPeerSignature(newtx, sender) {
     const signature = newtx?.signature;
-    if (!signature || (typeof signature === 'string' && /^0+$/.test(signature))) {
+    // Unsigned peer requests can carry the WASM placeholder for an empty signature.
+    if (signature == null || signature === '' || signature === '0'.repeat(128)) {
       return true;
     }
-    if (typeof signature !== 'string') {
+    if (typeof signature !== 'string' || !/^[0-9a-fA-F]{128}$/.test(signature)) {
       return false;
     }
     try {
-      if (typeof newtx.generateHashForSignature === 'function') {
-        newtx.generateHashForSignature();
-      }
-      const hash = typeof newtx.getHashForSignature === 'function' ? newtx.getHashForSignature() : null;
-      const digest = hash ? Buffer.from(hash) : null;
-      const verify = this.app.core?.crypto?.verifySignature;
-      if (typeof verify !== 'function' || !digest || digest.length !== 32) {
+      // WASM 0.3.18 hashes its input. Verify the transaction digest directly.
+      newtx.generateHashForSignature();
+      const digest = newtx.getHashForSignature();
+      const publicKey = Buffer.from(Base58.decode(sender));
+      if (!(digest instanceof Uint8Array) || digest.length !== 32 || publicKey.length !== 33) {
         return false;
       }
-      return verify(digest, signature, sender) === true;
+      return secp256k1.verify(Buffer.from(digest), Buffer.from(signature, 'hex'), publicKey);
     } catch (err) {
       return false;
     }
