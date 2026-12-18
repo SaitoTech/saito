@@ -191,6 +191,7 @@ class Videocall extends ModTemplate {
   }
 
   destroy(app) {
+    this.cancelRestoredPresentation();
     this.stopBroadcast();
     this.swarmcastView?.destroy();
     this.swarmcastView = null;
@@ -309,6 +310,20 @@ class Videocall extends ModTemplate {
     this.streams.active = true;
 
     console.debug('TALK [initializeCallInterface]: UI settings ', settings);
+    this.saveCallToKeychain();
+    this.persistCallState();
+
+    // A restored call mounts after saito-render-complete. The game page
+    // replaces document.body during render, and an earlier tile is discarded.
+    if (this.deferCallInterface) {
+      this.pendingInterface = settings;
+      return;
+    }
+    this.mountCallInterface(settings);
+  }
+
+  mountCallInterface(settings) {
+    if (this.CallInterface) return;
 
     // browser_active is 1 only when this page was loaded as /videocall.
     // The landing screen can pass presentation and that choice wins.
@@ -323,8 +338,12 @@ class Videocall extends ModTemplate {
       ? new VideoCallPopup(this.app, this, settings?.container)
       : new VideoCallFull(this.app, this, true);
 
-    this.saveCallToKeychain();
-    this.persistCallState();
+    if (presentation === 'standalone' && !document.querySelector('#stun-chatbox')) {
+      this.CallInterface.render(this.streams?.videoEnabled !== false, this.streams?.audioEnabled !== false);
+    }
+    for (const entry of this.streams?.list?.({ session: 'call' }) || []) {
+      this.CallInterface.showEntry?.(entry);
+    }
   }
 
   // Embedded is the floating interface. Standalone is the full-screen interface.
@@ -355,6 +374,7 @@ class Videocall extends ModTemplate {
 
   resetCall() {
     console.log('Reset Stun');
+    this.cancelRestoredPresentation();
     this.recorder?.close();
     this.recorder = null;
     this.stopBroadcast();
@@ -1608,17 +1628,53 @@ class Videocall extends ModTemplate {
 
     this.call_reconnect = true;
     this.youtubeResumeUrl = typeof session.youtube === 'string' ? session.youtube.trim() : '';
+    this.deferCallInterface = true;
     this.initializeCallInterface({
       ui: this.room_obj.ui,
       audio,
       video
     });
+    this.deferCallInterface = false;
     this.local_media_ready = Promise.resolve(this.streams?.start?.()).catch((err) => {
       console.error(err);
     });
-    this.confirmRestoredPlayback();
+    this.scheduleRestoredPresentation();
     if (this.isRelayConnected) this.reconnectRestoredCall();
     return this.room_obj;
+  }
+
+  scheduleRestoredPresentation() {
+    if (this.restoredPresentationScheduled) return;
+    this.restoredPresentationScheduled = true;
+    const connection = this.app?.connection;
+    if (typeof connection?.on !== 'function') {
+      this.presentRestoredInterface();
+      this.confirmRestoredPlayback();
+      return;
+    }
+    this.onRestoredPresentation = () => {
+      connection.removeListener('saito-render-complete', this.onRestoredPresentation);
+      this.onRestoredPresentation = null;
+      this.presentRestoredInterface();
+      this.confirmRestoredPlayback();
+    };
+    connection.on('saito-render-complete', this.onRestoredPresentation);
+  }
+
+  presentRestoredInterface() {
+    const settings = this.pendingInterface;
+    this.pendingInterface = null;
+    if (!settings || this.CallInterface || !this.streams?.active) return;
+    this.mountCallInterface(settings);
+  }
+
+  cancelRestoredPresentation() {
+    this.pendingInterface = null;
+    this.restoredPresentationScheduled = false;
+    if (this.onRestoredPresentation) {
+      this.app?.connection?.removeListener?.('saito-render-complete', this.onRestoredPresentation);
+      this.onRestoredPresentation = null;
+    }
   }
 
   confirmRestoredPlayback() {
@@ -1807,7 +1863,7 @@ class Videocall extends ModTemplate {
     else if (publication.broadcaster && publication.broadcaster !== publication.selfKey()) {
       publication.joinNewParent(publication.broadcaster).catch((err) => console.error(err));
     }
-    this.confirmRestoredPlayback();
+    this.scheduleRestoredPresentation();
     return publication;
   }
 

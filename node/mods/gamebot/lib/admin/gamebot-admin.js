@@ -7,9 +7,9 @@ class GameBotAdmin {
     this.container = container;
     this.config = null;
     this.error = '';
-    this.notice = '';
     this.loading = false;
     this.saving = false;
+    this.queued = false;
   }
 
   admin() {
@@ -18,9 +18,9 @@ class GameBotAdmin {
 
   render() {
     this.error = '';
-    this.notice = '';
     this.loading = true;
     this.saving = false;
+    this.queued = false;
     this.config = null;
     if (!this.admin()?.server_info) {
       this.app.browser.replaceElementContentBySelector(
@@ -37,9 +37,7 @@ class GameBotAdmin {
     this.app.browser.replaceElementContentBySelector(
       GameBotAdminTemplate({
         config: this.config,
-        error: this.error,
-        notice: this.loading ? 'Loading GameBot administration…' : this.notice,
-        saving: this.saving
+        error: this.error
       }),
       this.container
     );
@@ -47,19 +45,105 @@ class GameBotAdmin {
   }
 
   attachEvents() {
-    const save = document.getElementById('gamebot-provider-save');
-    if (!save) {
+    const fields = document.querySelectorAll(
+      '#gamebot-provider, #gamebot-executable, #gamebot-model, #gamebot-timeout, #gamebot-review, #gamebot-expose'
+    );
+    fields.forEach((field) => {
+      field.addEventListener('change', () => {
+        if (this.applying) {
+          return;
+        }
+        this.requestSave();
+      });
+    });
+  }
+
+  showError(message) {
+    this.error = message || '';
+    const note = document.getElementById('gamebot-admin-error');
+    if (note) {
+      note.textContent = this.error;
       return;
     }
-    save.onclick = (event) => {
-      event.preventDefault();
-      this.save();
+    if (this.error) {
+      this.refresh();
+    }
+  }
+
+  readForm() {
+    const provider = document.getElementById('gamebot-provider');
+    if (!provider) {
+      return null;
+    }
+    return {
+      provider: provider.value || 'codex',
+      executable: document.getElementById('gamebot-executable')?.value || 'codex',
+      model: document.getElementById('gamebot-model')?.value || '',
+      timeout: Number(document.getElementById('gamebot-timeout')?.value),
+      review: document.getElementById('gamebot-review')?.checked !== false,
+      expose: document.getElementById('gamebot-expose')?.checked === true
     };
+  }
+
+  savedForm() {
+    const config = this.config || {};
+    const codex = config.codex || {};
+    return {
+      provider: config.provider || 'codex',
+      executable: codex.executable || 'codex',
+      model: codex.model || '',
+      timeout: Number(codex.timeout ?? 120000),
+      review: config.review !== false,
+      expose: config.expose !== false
+    };
+  }
+
+  sameForm(form) {
+    const saved = this.savedForm();
+    return (
+      form.provider === saved.provider &&
+      form.executable === saved.executable &&
+      form.model === saved.model &&
+      form.timeout === saved.timeout &&
+      form.review === saved.review &&
+      form.expose === saved.expose
+    );
+  }
+
+  applyForm(form) {
+    const provider = document.getElementById('gamebot-provider');
+    if (!provider) {
+      return;
+    }
+    this.applying = true;
+    provider.value = form.provider;
+    const executable = document.getElementById('gamebot-executable');
+    const model = document.getElementById('gamebot-model');
+    const timeout = document.getElementById('gamebot-timeout');
+    const review = document.getElementById('gamebot-review');
+    const expose = document.getElementById('gamebot-expose');
+    if (executable) {
+      executable.value = form.executable;
+    }
+    if (model) {
+      model.value = form.model;
+    }
+    if (timeout) {
+      timeout.value = String(form.timeout);
+    }
+    if (review) {
+      review.checked = form.review;
+    }
+    if (expose) {
+      expose.checked = form.expose;
+    }
+    this.applying = false;
   }
 
   async sendAdminRequest(request, data, callback) {
     const admin = this.admin();
     if (!admin?.server_publickey) {
+      callback({ err: 'The administration server is not connected.' });
       return;
     }
     const tx = await this.app.wallet.createUnsignedTransactionWithDefaultFee(admin.server_publickey);
@@ -79,45 +163,90 @@ class GameBotAdmin {
   async load() {
     this.loading = true;
     this.error = '';
-    this.refresh();
     await this.sendAdminRequest('get-admin-config', { module_id: 'gamebot' }, (res) => {
       this.loading = false;
       if (res?.err) {
         this.error = res.err;
       } else {
         this.config = res?.result || null;
+        this.error = '';
       }
       this.refresh();
     });
   }
 
-  async save() {
-    const provider = document.getElementById('gamebot-provider')?.value || 'manual';
-    const executable = document.getElementById('gamebot-executable')?.value || 'codex';
-    const model = document.getElementById('gamebot-model')?.value || '';
-    const timeout = Number(document.getElementById('gamebot-timeout')?.value);
-    const review = document.getElementById('gamebot-review')?.checked !== false;
-    const expose = document.getElementById('gamebot-expose')?.checked === true;
+  requestSave() {
+    if (this.loading) {
+      return;
+    }
+    if (this.saving) {
+      this.queued = true;
+      return;
+    }
+    const form = this.readForm();
+    if (!form || this.sameForm(form)) {
+      return;
+    }
     this.saving = true;
-    this.error = '';
-    this.notice = '';
-    this.refresh();
-    await this.sendAdminRequest(
+    this.showError('');
+    this.sendAdminRequest(
       'update-admin-config',
       {
         module_id: 'gamebot',
-        data: { action: 'save-provider', provider, executable, model, timeout, review, expose }
+        data: {
+          action: 'save-provider',
+          provider: form.provider,
+          executable: form.executable,
+          model: form.model,
+          timeout: form.timeout,
+          review: form.review,
+          expose: form.expose
+        }
       },
       (res) => {
         this.saving = false;
+        const current = this.readForm();
         if (res?.err) {
-          this.error = res.err;
-        } else {
-          this.config = res?.result || this.config;
-          this.notice = 'Inference provider saved.';
+          this.showError(res.err);
+          if (current && this.formsEqual(current, form)) {
+            this.applyForm(this.savedForm());
+          }
+        } else if (res?.result) {
+          this.config = res.result;
+          this.showError('');
         }
-        this.refresh();
+        this.finishSave();
       }
+    ).catch((err) => {
+      this.saving = false;
+      this.showError(err?.message || 'The configuration could not be saved.');
+      if (this.formsEqual(this.readForm() || form, form)) {
+        this.applyForm(this.savedForm());
+      }
+      this.finishSave();
+    });
+  }
+
+  finishSave() {
+    if (this.queued) {
+      this.queued = false;
+      this.requestSave();
+      return;
+    }
+    const latest = this.readForm();
+    if (latest && !this.sameForm(latest)) {
+      this.requestSave();
+    }
+  }
+
+  formsEqual(left, right) {
+    return (
+      left.provider === right.provider &&
+      left.executable === right.executable &&
+      left.model === right.model &&
+      left.timeout === right.timeout &&
+      left.review === right.review &&
+      left.expose === right.expose
     );
   }
 }

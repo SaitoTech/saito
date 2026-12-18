@@ -157,9 +157,9 @@ class GameBot extends ModTemplate {
     const codex = providers.codex && typeof providers.codex === 'object' ? providers.codex : {};
     const timeout = Number(codex.timeout);
     return {
-      provider: String(options.provider || 'manual').toLowerCase(),
+      provider: String(options.provider || 'codex').toLowerCase(),
       review: options.review !== false,
-      expose: options.expose === true,
+      expose: options.expose !== false,
       providers: {
         codex: {
           executable: String(codex.executable || 'codex'),
@@ -200,7 +200,7 @@ class GameBot extends ModTemplate {
     if (data.action !== 'save-provider') {
       throw new Error('Unknown GameBot administration action.');
     }
-    const provider = String(data.provider || 'manual').trim().toLowerCase();
+    const provider = String(data.provider || 'codex').trim().toLowerCase();
     if (!this.availableProviders().includes(provider)) {
       throw new Error('Unknown inference provider.');
     }
@@ -216,7 +216,7 @@ class GameBot extends ModTemplate {
     const options = this.gamebotOptions();
     options.provider = provider;
     options.review = data.review === false || data.review === 'false' ? false : true;
-    options.expose = data.expose === true || data.expose === 'true';
+    options.expose = !(data.expose === false || data.expose === 'false');
     options.providers.codex = { executable, model, timeout };
     this.app.options.gamebot = options;
     this.app.storage.saveOptions();

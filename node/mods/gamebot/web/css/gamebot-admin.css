@@ -1,0 +1,54 @@
+.admin-gamebot-panel h2 {
+  margin: 0 0 1.25rem;
+  font-size: 1.7rem;
+  line-height: 1.3;
+}
+
+.admin-gamebot-panel .admin-gamebot-error {
+  margin: 0 0 1rem;
+  color: #b42318;
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+
+.admin-gamebot-panel .admin-gamebot-error:empty {
+  display: none;
+}
+
+.admin-gamebot-panel .admin-server-fields {
+  gap: 1.35rem;
+}
+
+.admin-gamebot-panel .server-stat {
+  grid-template-columns: minmax(16rem, 38%) minmax(0, 1fr);
+  align-items: center;
+  gap: 1.25rem;
+  min-height: 3.25rem;
+}
+
+.admin-gamebot-panel .server-stat label {
+  font-size: 1.2rem;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--admin-heading, #111827);
+}
+
+.admin-gamebot-panel .server-stat .admin-input,
+.admin-gamebot-panel select.admin-input,
+.admin-gamebot-panel select.admin-input option {
+  font-size: 1.2rem;
+  line-height: 1.35;
+}
+
+.admin-gamebot-panel .admin-input {
+  min-height: 3.25rem;
+  padding: 0.8rem 1rem;
+}
+
+.admin-gamebot-panel input[type='checkbox'] {
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: 0;
+  justify-self: start;
+  cursor: pointer;
+}
