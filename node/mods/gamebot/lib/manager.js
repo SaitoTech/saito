@@ -394,8 +394,8 @@ class Manager {
     }
 
     const overlay = await this.actions.handleInformationalOverlay(context);
-    const planned = this.games[game_id]?.plan;
-    const automatic = overlay?.length || planned ? overlay : await this.actions.handleSingleMenuOption(context);
+    const pending = this.games[game_id]?.response;
+    const automatic = overlay?.length || pending ? overlay : await this.actions.handleSingleMenuOption(context);
     if (automatic?.length) {
       await this.executeMoves(game_id, automatic, timestamp, true);
       if ((this.games[game_id]?.last_queue_stable ?? 0) !== timestamp) {
@@ -404,7 +404,7 @@ class Manager {
       }
       return this.examineGameState(game_id, timestamp);
     }
-    const resumed = await this.resumePlan(game_id, timestamp, context);
+    const resumed = await this.resumeResponse(game_id, timestamp, context);
     if (resumed === 'again') {
       if ((this.games[game_id]?.last_queue_stable ?? 0) !== timestamp) {
         this.on_context?.(game_id);
@@ -418,8 +418,9 @@ class Manager {
     }
     if (resumed === 'abort') {
       const record = this.returnGame(game_id);
-      delete record.plan;
+      delete record.response;
       record.ordinary = true;
+      this.actions.single = null;
       return this.examineGameState(game_id, timestamp);
     }
     if ((this.games[game_id]?.last_queue_stable ?? 0) !== timestamp) {
@@ -524,8 +525,11 @@ class Manager {
         }
       }
     }
-    if (body && typeof body === 'object' && !Array.isArray(body) && body.type === 'strategic_move') {
-      return this.beginPlan(game_id, body, timestamp);
+    if (body && typeof body === 'object' && !Array.isArray(body) && typeof hooks?.executeResponse === 'function') {
+      const step = hooks.executeResponse(this.view?.context, body);
+      if (step) {
+        return this.beginResponse(game_id, step, timestamp);
+      }
     }
     if (typeof hooks?.handleResponse === 'function' && (await hooks.handleResponse(response)) === 1) {
       if ((this.games[game_id]?.last_queue_stable ?? 0) !== timestamp) {
@@ -657,43 +661,50 @@ class Manager {
     return moves;
   }
 
-  // A strategic plan is one decision. Execution is still one click at a time.
-  // An unusable plan is dropped and this stable queue is examined again with
-  // ordinary clicks. It is not sent back to the AI as the same plan.
-  async beginPlan(game_id, body, timestamp) {
-    const hooks = this.gameHooks(this.active_game_mod);
+  // A game response is one decision. Execution is still one click at a time.
+  // An unusable response is dropped and this stable queue is examined again
+  // with ordinary clicks. It is not sent back to the AI as the same response.
+  async beginResponse(game_id, step, timestamp) {
     const record = this.returnGame(game_id);
-    const plan = typeof hooks?.acceptPlan === 'function' ? hooks.acceptPlan(body, this.view?.context) : null;
-    if (!plan) {
-      delete record.plan;
+    if (!step || step.abort || !step.pending) {
+      delete record.response;
       record.ordinary = true;
       await this.examineGameState(game_id, timestamp);
       return [];
     }
-    record.plan = plan;
+    record.response = step.pending;
     record.ordinary = false;
     await this.examineGameState(game_id, timestamp);
-    return [plan.card];
+    return ['response'];
   }
 
-  async resumePlan(game_id, timestamp, context) {
+  async resumeResponse(game_id, timestamp, context) {
     const record = this.games[game_id];
-    if (!record?.plan) {
+    if (!record?.response) {
       return null;
     }
     const hooks = this.gameHooks(this.active_game_mod);
-    if (typeof hooks?.nextAction !== 'function') {
+    if (typeof hooks?.executeResponse !== 'function') {
       return 'abort';
     }
-    const step = hooks.nextAction(context, record.plan);
+    const step = hooks.executeResponse(context, record.response);
     if (!step || step.abort) {
       return 'abort';
     }
+    if (step.wait) {
+      if (step.pending) {
+        record.response = step.pending;
+      }
+      return null;
+    }
     if (step.done) {
-      delete record.plan;
+      delete record.response;
       return null;
     }
     if (!step.move || (step.hold && this.actions.single === step.move)) {
+      if (step.pending) {
+        record.response = step.pending;
+      }
       return 'stop';
     }
     if ((record.last_queue_stable ?? 0) !== timestamp) {
@@ -711,7 +722,9 @@ class Manager {
       record.moves.push({ move: target, timestamp: this.returnTimestamp() });
       record.updated_at = new Date().getTime();
     }
-    record.plan = step.plan;
+    if (step.pending) {
+      record.response = step.pending;
+    }
     if (step.hold) {
       this.actions.single = step.move;
     }
@@ -728,7 +741,7 @@ class Manager {
     return this.manual;
   }
 
-  // lib/games/<slug>.js may export returnContext(context) and handleResponse(response).
+  // lib/games/<slug>.js may export returnContext(context), executeResponse(context, response), and handleResponse(response).
   gameHooks(game_mod) {
     const slug = String(game_mod?.returnSlug?.() || game_mod?.slug || game_mod?.name || '')
       .toLowerCase()

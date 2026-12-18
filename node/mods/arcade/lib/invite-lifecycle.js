@@ -1104,7 +1104,9 @@ module.exports = {
       this.app.options.arcade.last_game = txmsg.game;
 
       if (this.browser_active) {
-        this.render('lounge_overlay', { game_id: txmsg.game_id });
+        if (!this._loungeOverlayOpenForGame(txmsg.game_id)) {
+          this.render('lounge_overlay', { game_id: txmsg.game_id });
+        }
       } else if (this.app.BROWSER == 1 && txmsg.players.length > 1) {
         siteMessage(txmsg.game + ' initializing', 5000);
       }
@@ -1470,9 +1472,7 @@ module.exports = {
     this._notifyGameReady(game_details);
 
     if (this._loungeOverlayOpenForGame(game_id)) {
-      if (!this.lounge_overlay.showGameReadyState()) {
-        this.render('lounge_overlay', { game_id });
-      }
+      this.lounge_overlay.showGameReadyState();
       return;
     }
 
