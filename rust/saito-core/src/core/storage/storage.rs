@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{Error, ErrorKind, Write};
 use std::sync::Arc;
@@ -18,6 +19,9 @@ use crate::core::network::interface_io::InterfaceIO;
 #[derive(Debug)]
 pub struct Storage {
     pub io_interface: Box<dyn InterfaceIO + Send + Sync>,
+    // Replay can skip blocks below the saved genesis height. Keep their paths
+    // independently of the blockring, including every fork at a given height.
+    block_files: Option<BTreeSet<(BlockId, String)>>,
 }
 
 pub const ISSUANCE_FILE_PATH: &'static str = "./data/issuance/issuance";
@@ -37,7 +41,38 @@ pub fn configure_storage() -> String {
 
 impl Storage {
     pub fn new(io_interface: Box<dyn InterfaceIO + Send + Sync>) -> Storage {
-        Storage { io_interface }
+        Storage {
+            io_interface,
+            block_files: Some(BTreeSet::new()),
+        }
+    }
+
+    pub(crate) fn reset_block_file_index(&mut self, enabled: bool) {
+        self.block_files = enabled.then(BTreeSet::new);
+    }
+
+    /// Called after replay or a successful longest-chain extension. Never use
+    /// a height from an individual file or an unvalidated peer announcement.
+    pub(crate) async fn prune_block_files(&mut self, tip: BlockId, genesis_period: BlockId) {
+        let Some(files) = &mut self.block_files else {
+            return;
+        };
+        let cutoff = tip.saturating_sub(genesis_period.saturating_mul(2));
+        if genesis_period == 0 || cutoff == 0 {
+            return;
+        }
+
+        let mut retry = Vec::new();
+        while files.first().is_some_and(|(height, _)| *height <= cutoff) {
+            let (height, path) = files.pop_first().unwrap();
+            // The WASM storage adapter may report success even if removal failed.
+            let result = self.io_interface.remove_value(&path).await;
+            if self.io_interface.is_existing_file(&path).await {
+                warn!("failed to remove expired block {}: {:?}", path, result);
+                retry.push((height, path));
+            }
+        }
+        files.extend(retry);
     }
     // TODO : remove if not used
     /// read from a path to a Vec<u8>
@@ -76,6 +111,8 @@ impl Storage {
             .await;
         if let Err(err) = result {
             error!("failed writing block to disk '{}': {:?}", filename, err);
+        } else if let Some(files) = &mut self.block_files {
+            files.insert((block.id, filename.clone()));
         }
         filename
     }
@@ -116,11 +153,8 @@ impl Storage {
 
         let mut mempool = mempool_lock.write().await;
         for file_name in file_names.iter() {
-            let file_name = file_name.clone();
-            let result = self
-                .io_interface
-                .read_value((self.io_interface.get_block_dir() + file_name.as_str()).as_str())
-                .await;
+            let path = self.io_interface.get_block_dir() + file_name;
+            let result = self.io_interface.read_value(&path).await;
             if result.is_err() {
                 error!(
                     "failed loading block {:?} from disk : {:?}",
@@ -150,6 +184,12 @@ impl Storage {
                 return false;
             }
             trace!("block : {:?} loaded from disk", block.hash.to_hex());
+            if let Some(files) = &mut self.block_files {
+                // Some directory listings also include backups such as *.sai.bak.
+                if file_name == &block.get_file_name() {
+                    files.insert((block.id, path));
+                }
+            }
             mempool.add_block(block);
         }
         // mempool.blocks_queue.shrink_to_fit();
@@ -439,6 +479,49 @@ mod test {
         actual_retrieved_block.generate().unwrap();
 
         assert_eq!(block.timestamp, actual_retrieved_block.timestamp);
+    }
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn block_file_retention_includes_forks_and_uses_the_accepted_tip() {
+        let mut manager = TestManager::default();
+        let storage = &mut manager.storage;
+        let mut paths = vec![];
+        // The high file must never advance the cutoff. Both files at height
+        // three must survive tip 22, then expire together at tip 23.
+        for (timestamp, id) in [3, 4, 1000, 3].into_iter().enumerate() {
+            let mut block = Block::new();
+            block.id = id;
+            block.timestamp = timestamp as u64 + 1;
+            block.generate().unwrap();
+            paths.push(storage.write_block_to_disk(&block).await);
+        }
+        let backup = format!("{}.bak", paths[0]);
+        std::fs::copy(&paths[0], &backup).unwrap();
+        let name = std::path::Path::new(&backup)
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert!(
+            storage
+                .load_blocks_from_disk(&[name.to_owned()], manager.mempool_lock.clone())
+                .await
+        );
+        storage.prune_block_files(1, 10).await;
+        storage.prune_block_files(22, 10).await;
+        for path in &paths {
+            assert!(storage.file_exists(path).await);
+        }
+        storage.prune_block_files(23, 10).await;
+        assert!(!storage.file_exists(&paths[0]).await);
+        assert!(!storage.file_exists(&paths[3]).await);
+        assert!(storage.file_exists(&paths[1]).await);
+        assert!(storage.file_exists(&paths[2]).await);
+        storage.prune_block_files(1020, 10).await;
+        assert!(storage.block_files.as_ref().unwrap().is_empty());
+        assert!(storage.file_exists(&backup).await);
+        std::fs::remove_file(backup).unwrap();
     }
 
     #[test]

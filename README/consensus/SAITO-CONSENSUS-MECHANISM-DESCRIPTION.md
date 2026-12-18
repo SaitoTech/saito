@@ -822,7 +822,8 @@ A golden ticket that fails to parse rejects the block when a parent exists. It d
 - The parent must be stored for burn fee, difficulty, work, treasury, graveyard, golden ticket, and `previous_block_unpaid` to be checked against it. A missing parent is the fetch/reject path in §8, not a successful validation of those fields.
 - ATR requires the full body of the longest-chain block at `id - (G + 1)` on disk. If it is absent, the ATR set is empty.
 - Density walks at most five ancestors. A missing ancestor ends the walk. `depth < 4` accepts.
-- `update_genesis_period` sets `genesis_block_id = max(latest - G, 1)`. When `latest >= 2G + 1`, it deletes blocks at height `latest - 2G`, and deletes non-longest-chain blocks at the next height, from the ring, the wallet, and the UTXO set. Deleted blocks are not available for later ATR or density walks.
+- `update_genesis_period` sets `genesis_block_id = max(latest - G, 1)`. When `latest >= 2G + 1`, it deletes blocks at height `latest - 2G`, and deletes non-longest-chain blocks at the next height, from the ring, the wallet, and the UTXO set. This cleanup controls in-memory state.
+- With block file deletion enabled, the node indexes block files by height during replay and on successful writes. Replay only indexes filenames matching the decoded block timestamp and hash. After replay and after each successful longest-chain addition, it removes files at heights up to and including `latest - 2G` when `latest > 2G`. The cutoff uses the accepted chain tip. It applies to all forks, including files skipped during replay because their heights precede the saved genesis height. Files at `latest - 2G + 1` remain on disk for one more height, even if a fork there has left the in-memory ring.
 - The reorganization window requires the new tip id to be greater than `latest - G`.
 
 ---
@@ -897,7 +898,7 @@ Commit reviewed: `79ecd3d4ecac532ab341e07623adf8c57c9349c9`.
 | `add_block`, chain walks, longest-chain test | `rust/saito-core/src/core/consensus/blockchain.rs:233-650`, `1379-1438` |
 | Chain validate, density, wind, unwind | `blockchain.rs:1453-1904`, `2101-2198`, `3182-3263` |
 | Checkpoint file and flag | `blockchain.rs:2534-2559`; `rust/saito-core/src/core/storage/storage.rs:336-369` |
-| Genesis-period deletion | `blockchain.rs:2293-2346` |
+| Genesis-period deletion | `blockchain.rs` (`update_genesis_period`, `delete_blocks`), `rust/saito-core/src/core/storage/storage.rs` (`prune_block_files`), `rust/saito-core/src/core/consensus_thread.rs` (`on_init`) |
 | Stake unlock id | `blockchain.rs:1348-1356`, `2948-2978` |
 | Supply | `blockchain.rs:2066-2084`, `2990-3137` |
 | Mempool production tests and delay | `rust/saito-core/src/core/consensus/mempool.rs:83-369` |
