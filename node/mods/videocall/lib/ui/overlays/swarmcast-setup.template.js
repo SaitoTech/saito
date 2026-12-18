@@ -184,7 +184,7 @@ module.exports = (participants) => `
       </div>
     </div>
     <div class="saito-button-row swarmcast-setup-actions">
-      <span class="saito-text-link videocall-twitter-link" role="button" tabindex="0">Or stream via Twitter</span>
+      <span class="saito-text-link videocall-stream-link" role="button" tabindex="0" hidden></span>
       <button type="button" class="saito-button-primary swarmcast-setup-start">Start Swarmcasting</button>
     </div>
     <div class="swarmcast-setup-live" hidden>

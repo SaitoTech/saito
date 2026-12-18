@@ -92,6 +92,8 @@ class Videocall extends ModTemplate {
     this.diagnostics = new CallDiagnostics(app, this);
     this.youtube = new YouTube(this);
     this.twitter = new Twitter(this);
+    this.youtube_relays = new Set();
+    this.twitter_relays = new Set();
     this.dialer = new DialingInterface(app, this);
 
     this.layout = 'focus';
@@ -260,13 +262,64 @@ class Videocall extends ModTemplate {
     return services;
   }
 
-  async onPeerServiceUp(app, peer, service) {
-    if (service?.service === 'videocall-youtube-hls-relay') {
-      if (app.BROWSER == 1) this.youtube?.noteRelay(peer?.publicKey);
+  rememberStreamingPeer(kind, publickey) {
+    if (!publickey) return;
+    if (kind === 'youtube') {
+      if (!this.youtube_relays) this.youtube_relays = new Set();
+      this.youtube_relays.add(publickey);
       return;
     }
-    if (service?.service === 'videocall-twitter-hls-relay') {
-      if (app.BROWSER == 1) this.twitter?.noteRelay(peer?.publicKey);
+    if (!this.twitter_relays) this.twitter_relays = new Set();
+    this.twitter_relays.add(publickey);
+  }
+
+  promoteStreamingPeer(kind) {
+    const peers = kind === 'youtube' ? this.youtube_relays : this.twitter_relays;
+    const next = peers?.values?.().next?.().value;
+    if (!next) return;
+    if (kind === 'youtube') {
+      if (!this.youtube?.relayPublicKey) this.youtube?.noteRelay(next);
+      return;
+    }
+    if (!this.twitter?.relay_publickey) this.twitter?.noteRelay(next);
+  }
+
+  streamingAvailability() {
+    return {
+      youtube: (this.youtube_relays?.size || 0) > 0,
+      twitter: (this.twitter_relays?.size || 0) > 0
+    };
+  }
+
+  streamingLinkLabel() {
+    const available = this.streamingAvailability();
+    if (available.youtube && available.twitter) return 'Or stream via YouTube / Twitter';
+    if (available.youtube) return 'Or stream via YouTube';
+    if (available.twitter) return 'Or stream via Twitter';
+    return '';
+  }
+
+  refreshStreamingChoice() {
+    this.swarmcast_setup?.refreshStreamLink?.();
+    this.streaming_destination?.refresh?.();
+  }
+
+  async onPeerServiceUp(app, peer, service) {
+    const twitter_service = service?.service === 'videocall-twitter-hls' || service?.service === 'videocall-twitter-hls-relay';
+    if (service?.service === 'videocall-youtube-hls-relay') {
+      if (app.BROWSER == 1) {
+        this.rememberStreamingPeer('youtube', peer?.publicKey);
+        this.youtube?.noteRelay(peer?.publicKey);
+        this.refreshStreamingChoice();
+      }
+      return;
+    }
+    if (twitter_service) {
+      if (app.BROWSER == 1) {
+        this.rememberStreamingPeer('twitter', peer?.publicKey);
+        this.twitter?.noteRelay(peer?.publicKey);
+        this.refreshStreamingChoice();
+      }
       return;
     }
     if (app.BROWSER !== 1) {
@@ -280,8 +333,13 @@ class Videocall extends ModTemplate {
   }
 
   onConnectionUnstable(app, publicKey) {
+    this.youtube_relays?.delete(publicKey);
+    this.twitter_relays?.delete(publicKey);
     this.youtube?.forgetRelay(publicKey);
     this.twitter?.forgetRelay(publicKey);
+    this.promoteStreamingPeer('youtube');
+    this.promoteStreamingPeer('twitter');
+    this.refreshStreamingChoice();
   }
 
   async render() {
