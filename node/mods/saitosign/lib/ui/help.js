@@ -25,7 +25,7 @@ const TIPS = {
   prepare: {
     title: 'Placing signature boxes',
     steps: [
-      'Click on the page where someone must sign. Choose who signs and what type of box (signature, initials or date).',
+      'Click on the page where someone must sign. Choose who signs and whether it is a signature or a date box.',
       'Drag a box to move it. Click a box to change it or delete it.',
       'Each person gets their own colour. When every box is placed, click Continue.'
     ]
@@ -50,7 +50,7 @@ const TIPS = {
     title: 'Signing',
     steps: [
       'Click each orange box to sign it, or use "Sign All Pages".',
-      'Boxes turn green when they are done. Date boxes fill in automatically.',
+      'Each box turns green and shows your name once signed. Date boxes are filled in automatically when everyone has finished signing.',
       'When every box is green, click the button at the bottom of the left panel.'
     ]
   },

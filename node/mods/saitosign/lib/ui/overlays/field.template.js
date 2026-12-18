@@ -25,9 +25,10 @@ function fieldTemplate(view) {
   const types = [
     ['signature', 'Signature'],
     ['signature-all', 'Signature – on all pages'],
-    ['initial', 'Initial'],
-    ['initial-all', 'Initial – on all pages'],
-    ['date', 'Date (filled in when signed)']
+    // QA (decision with David): no separate "initials" option. A signature
+    // box can be drawn as small as needed. Older documents with initial
+    // fields still open, sign and print as before.
+    ['date', 'Date (filled in when signing is complete)']
   ]
     .map(([value, label]) => {
       const selected = type === value ? ' selected' : '';

@@ -1565,7 +1565,7 @@ class Workspace {
     const name = String(user?.name || '').trim();
     const kind = typeLabel(action.type, true);
     const listLabel = name ? `${kind} - ${name} - page ${action.page}` : `${kind} - page ${action.page}`;
-    const pageLabel = name ? `${kind} - ${name}` : kind;
+    const pageLabel = signedBoxLabel(action.type, name, kind);
     const button = root.querySelector(`.rail [data-open-field="${CSS.escape(String(action.id))}"]`);
     const row = button?.closest('.row');
     if (row) {
@@ -2069,7 +2069,7 @@ class Workspace {
               id: action.id,
               type: action.type,
               name,
-              label: name ? `${kind} - ${name}` : kind,
+              label: signed ? signedBoxLabel(action.type, name, kind) : (name ? `${kind} - ${name}` : kind),
               signed,
               color: signerColor(doc.users[action.user] ? action.user : doc.users.length),
               x: action.x,
@@ -2845,10 +2845,11 @@ function signerColor(index) {
   return SIGNER_COLORS[n % SIGNER_COLORS.length];
 }
 
-// QA C7: a Date/Timestamp box is filled automatically with the time the
-// signer signed, so it counts as done once that signer has signed (on the
-// same page if they have a field there, otherwise anywhere). It used to stay
-// an orange "to do" row that could never be completed.
+// QA: a Date box needs no action from the signer. Per the decision with
+// David, the process is time-stamped once, when signing is complete, and
+// every Date box shows that time. So a Date box counts as done once its
+// signer has signed (on the same page if they have a field there, otherwise
+// anywhere). It used to stay an orange "to do" row that could never be done.
 function fieldDone(app, action, doc) {
   const user = doc?.users?.[action?.user];
   if (action?.type !== 'date') {
@@ -2859,6 +2860,16 @@ function fieldDone(app, action, doc) {
   const samePage = mine.filter((item) => Number(item.page) === Number(action.page));
   const pool = samePage.length ? samePage : mine;
   return pool.length > 0 && pool.some((item) => verifyActionSignature(app, item, user, doc));
+}
+
+// QA: once signed, a box on the page shows the signer's name (as it will
+// appear in the finished PDF) instead of "signed - Arn...", so it is obvious
+// who signed where. Date boxes say they are dated on completion.
+function signedBoxLabel(type, name, kind) {
+  if (type === 'date') {
+    return 'dated on completion';
+  }
+  return name || kind;
 }
 
 function typeLabel(type, signed) {

@@ -741,3 +741,14 @@
     border-bottom: 1px solid var(--saito-border);
   }
 }
+
+/* QA: a signed box shows the signer's name in a handwriting-style font,
+   matching how it appears in the finished PDF. */
+.workspace .field.signed[data-field-type="signature"] .text,
+.workspace .field.signed[data-field-type="signature-all"] .text {
+  font-family: "Dancing Script", "Segoe Script", "Brush Script MT", "Apple Chancery", cursive;
+  font-size: 1.15em;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}

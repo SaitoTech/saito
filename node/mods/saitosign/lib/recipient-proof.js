@@ -152,10 +152,6 @@ function restoreWalletProgress(app, serverRecord, localRecord, keys) {
         signature: String(entry?.signature || ''),
         document_hash: String(entry?.document_hash || '')
       };
-      // QA C7: keep the signed timestamp (it is part of the signed payload).
-      if (typeof entry?.signed_at === 'string' && entry.signed_at) {
-        stored.signed_at = entry.signed_at;
-      }
       signatures.push(stored);
       const action = (next.actions || []).find((item) => Number(item.id) === stored.id);
       if (verifyActionSignature(app, action, user, next) !== true) {
