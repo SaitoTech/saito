@@ -11,13 +11,15 @@ let signatureFontPromise = null;
 // QA: readable local time instead of raw ISO, e.g.
 // "Dec 17, 2026, 10:46 PM PST". Unicode spaces some locales insert are
 // replaced so the standard PDF fonts can encode the text.
+// QA: the completed PDF is built on the server, so local time would be the
+// server's time zone. Use UTC, which reads the same for every party.
 function formatTime(value) {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   try {
     return date.toLocaleString('en-US', {
       year: 'numeric', month: 'short', day: 'numeric',
-      hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
+      hour: 'numeric', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short'
     }).replace(/[\u00a0\u202f\u2009]/g, ' ');
   } catch (err) {
     return date.toISOString();

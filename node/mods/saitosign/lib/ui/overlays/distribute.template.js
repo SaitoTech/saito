@@ -1,19 +1,6 @@
 const { escapeHTML } = require('./publish.escape');
-const { SHARE_RETENTION_MS } = require('../../share-protocol');
+const { SHARE_RETENTION_MS, retentionPhrase } = require('../../share-protocol');
 
-function retentionPhrase(ms) {
-  const value = Number(ms);
-  const day = 24 * 60 * 60 * 1000;
-  if (!Number.isFinite(value) || value <= 0) {
-    return 'a short time';
-  }
-  const days = Math.round(value / day);
-  if (days >= 1) {
-    return days === 1 ? '1 day' : `${days} days`;
-  }
-  const hours = Math.max(1, Math.round(value / (60 * 60 * 1000)));
-  return hours === 1 ? '1 hour' : `${hours} hours`;
-}
 
 function choice(action, title, note, prominent) {
   return `
@@ -177,11 +164,13 @@ function shareFlowSlide(state) {
               : 'SaitoSign could not send the invitation emails.')}</p>
             ${link}
             <p class="share-instruction">${sent
-              ? 'You may also send others the above link (valid for two days).'
-              : 'Share this link instead (valid for two days)'}</p>
-            ${view.signNow
-              ? '<button type="button" class="saito-button-primary" data-publish-action="sign-after-send">Sign it now</button>'
-              : ''}
+              ? `You may also send others the above link (valid for ${retentionPhrase()}).`
+              : `Share this link instead (valid for ${retentionPhrase()})`}</p>
+            ${view.signNow === 'maybe'
+              ? '<p class="share-instruction">Are you one of the signers?</p><button type="button" class="saito-button-primary" data-publish-action="sign-after-send">Yes, sign it now</button>'
+              : view.signNow
+                ? '<button type="button" class="saito-button-primary" data-publish-action="sign-after-send">Sign it now</button>'
+                : ''}
           </div>
         </div>
       `

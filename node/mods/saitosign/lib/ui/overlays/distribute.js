@@ -419,7 +419,12 @@ class ShareFlow {
       view.detail = 'Your document is safely stored on the sharing server, but SaitoSign could not send the invitation emails.';
       view.error = invited?.error || 'The mail relay did not report why the invitation failed.';
     }
-    view.signNow = senderIsSigner(this.app, this.mod.document);
+    // QA: a first-time sender is not recognised as a signer (no key or
+    // saved email yet), so they used to get no way to sign. Offer it to
+    // anyone who sent a document with signature boxes.
+    view.signNow = senderIsSigner(this.app, this.mod.document)
+      ? 'me'
+      : (hasSignatureBoxes(this.mod.document) ? 'maybe' : '');
     this.show('share-sent', 'forward');
   }
 
@@ -561,6 +566,12 @@ module.exports = ShareFlow;
 // QA M1: is the person who just sent this document also one of its signers
 // on this device? Then offer "Sign it now" instead of making them open the
 // emailed link and start over.
+function hasSignatureBoxes(record) {
+  return (Array.isArray(record?.actions) ? record.actions : []).some((action) => {
+    return action.type === 'signature' || action.type === 'initial';
+  });
+}
+
 function senderIsSigner(app, record) {
   const users = Array.isArray(record?.users) ? record.users : [];
   const actions = Array.isArray(record?.actions) ? record.actions : [];

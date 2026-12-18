@@ -371,5 +371,5 @@ test('expired finalized documents are deleted and an open collection window is n
     finalizedAt: '2026-11-23T12:00:00.000Z',
     retentionMs: SHARE_RETENTION_MS
   });
-  assert.equal(closed - Date.parse('2026-11-23T12:00:00.000Z'), 2 * 24 * 60 * 60 * 1000);
+  assert.equal(closed - Date.parse('2026-11-23T12:00:00.000Z'), 30 * 24 * 60 * 60 * 1000);
 });

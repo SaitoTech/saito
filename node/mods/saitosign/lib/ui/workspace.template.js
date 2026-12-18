@@ -74,7 +74,7 @@ function fieldListHTML(view) {
               <button type="button" class="open" data-open-field="${field.id}"${field.active ? ' aria-current="true"' : ''}>
                 <i class="swatch" style="background:${field.signed ? 'var(--saitosign-signed-ink)' : field.color}" aria-hidden="true"></i>
                 <span class="label">${escapeHTML(field.label)}</span>
-                ${field.cue ? '<span class="cue">CLICK HERE</span>' : ''}
+                ${field.cue ? '<span class="cue">SIGN</span>' : ''}
               </button>
             </li>
           `
@@ -142,9 +142,11 @@ function railHTML(view) {
         <p class="name">SaitoSign</p>
         <p class="file">${escapeHTML(view.file_name)}</p>
       </div>
+      ${view.invitee_name ? `<p class="invitee">For <strong>${escapeHTML(view.invitee_name)}</strong>${view.invitee_email ? `<br><span>${escapeHTML(view.invitee_email)}</span>` : ''}</p>` : ''}
       <p class="guide">${escapeHTML(view.guide)}</p>
       ${notice}
-      <button type="button" class="export primary" data-verify-identity>Verify Identity</button>
+      <button type="button" class="export primary" data-verify-identity>${view.invitee_name ? `Start as ${escapeHTML(view.invitee_name)}` : 'Start'}</button>
+      ${view.invitee_name ? `<button type="button" class="saito-text-link not-invitee" data-not-invitee>I'm not ${escapeHTML(view.invitee_name)}</button>` : ''}
     `;
   }
   const guide = view.guide;
@@ -179,7 +181,7 @@ function fieldsHTML(page) {
   const placed = page.fields
     .map(
       (field) => `
-        <button type="button" class="field${field.signed ? ' signed' : ''}${field.active ? ' active' : ''}${field.confirming ? ' confirming' : ''}" data-field-id="${field.id}" data-field-type="${escapeHTML(field.type || '')}" style="left:${pct(field.x)};top:${pct(field.y)};width:${pct(field.width)};height:${pct(field.height)}${field.signed ? '' : `;background:${field.color};border-color:${field.color}`}">
+        <button type="button" class="field${field.signed ? ' signed' : ''}${field.active ? ' active' : ''}${field.confirming ? ' confirming' : ''}" data-field-id="${field.id}" data-box-type="${escapeHTML(field.type || '')}" style="left:${pct(field.x)};top:${pct(field.y)};width:${pct(field.width)};height:${pct(field.height)}${field.signed ? '' : `;background:${field.color};border-color:${field.color}`}">
           <span class="text">${escapeHTML(field.label)}</span>
           ${handlesHTML(page.editable)}
         </button>

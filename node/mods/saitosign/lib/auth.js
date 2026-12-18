@@ -4,30 +4,37 @@ async function signEmailVerification(app, email, publickey) {
   return { message, signature };
 }
 
-async function verifyEmail(app, email, publickey) {
+async function verifyEmail(app, email, publickey, shortCode = '') {
   const { message, signature } = await signEmailVerification(app, email, publickey);
   const link = verificationLink(app, signature);
+  // QA: lay users could not type or reliably copy the 128-character code, so
+  // the email leads with the link and, when the server issued one, a 6-digit
+  // code. The long code stays at the bottom for older clients.
   const text = [
-    'A request was made to verify this email address for SaitoSign document signing.',
+    'Hello,',
+    '',
+    'You were asked to confirm this email address before signing a document with SaitoSign.',
     '',
     ...(link
-      ? ['To verify your email address, click the link below:', '', link, '']
+      ? ['Click this link to confirm it is you:', '', link, '']
       : []),
-    'If you are completing verification manually, enter the following code in SaitoSign:',
-    '',
-    signature,
-    '',
-    'This verification link and code are intended only for the recipient of this email. If you did not request this verification, you can safely ignore this message.',
+    ...(shortCode
+      ? [link ? 'Or type this 6-digit code into SaitoSign:' : 'Type this 6-digit code into SaitoSign:', '', `    ${shortCode}`, '', 'The code works for 30 minutes.', '']
+      : ['Or copy this code into SaitoSign:', '', signature, '']),
+    'If you did not ask for this, you can ignore this email. Nobody can sign as you without it.',
     '',
     'Thanks,',
-    'SaitoSign'
+    'SaitoSign',
+    ...(shortCode
+      ? ['', '', 'For older versions of SaitoSign, the full code is:', signature]
+      : [])
   ].join('\n');
 
   const mail = app.modules.returnModule('MailRelay');
   Promise.resolve(mail.sendMail({
     to: email,
     from: 'SaitoSign <no-reply@saito.tech>',
-    subject: 'Verify your email for SaitoSign',
+    subject: shortCode ? `Your SaitoSign code: ${shortCode}` : 'Verify your email for SaitoSign',
     text,
     ishtml: false
   })).catch((err) => console.error(err));

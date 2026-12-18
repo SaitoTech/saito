@@ -103,3 +103,39 @@
   margin-top: 12px;
   color: var(--saito-muted-foreground);
 }
+
+/* QA: first-run hint next to the help button (replaces auto-opening). */
+.saitosign-help-hint {
+  position: fixed;
+  right: 80px;
+  bottom: 26px;
+  z-index: 202;
+  max-width: 260px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fff;
+  color: #111;
+  font-size: 14px;
+  line-height: 1.35;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  animation: saitosign-hint-in 0.3s ease-out;
+}
+
+@keyframes saitosign-hint-in {
+  from { opacity: 0; transform: translateX(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saitosign-help-hint { animation: none; }
+}
+
+/* QA: on phones, dialog buttons span the full width at the bottom of the
+   screen; keep the help button and hint from covering them. */
+@media (max-width: 600px) {
+  body:has(.saito-overlay:not([style*="display: none"])) .saitosign-help-button,
+  body:has(.saito-overlay:not([style*="display: none"])) .saitosign-help-hint {
+    display: none;
+  }
+}

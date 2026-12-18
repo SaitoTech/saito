@@ -149,7 +149,7 @@ class FieldOverlay {
         !view.already_signed &&
         (type === 'signature' || type === 'initial') &&
         chosen === String(view.sign_index);
-      button.textContent = sign ? 'Sign' : 'Confirm';
+      button.textContent = sign ? 'Sign' : (view.existing ? 'Save' : 'Add box');
       button.dataset.mode = sign ? 'sign' : 'confirm';
     };
 

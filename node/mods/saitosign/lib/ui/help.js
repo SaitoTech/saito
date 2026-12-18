@@ -7,8 +7,11 @@
 //      existing flows are needed);
 //   2. a short FAQ;
 //   3. a way to ask for help.
-// The first time someone uses SaitoSign on a device, the panel opens once on
-// its own with the three basic steps; "Don't show again" turns that off.
+// The first time someone uses SaitoSign on a device, a small hint appears next
+// to the button for a few seconds. (Opening the whole panel by itself covered
+// the upload box on phones and showed sender steps to signers.)
+
+const { retentionPhrase } = require('../share-protocol');
 
 const STORAGE_KEY = 'saitosign_help_seen';
 const SUPPORT_EMAIL = 'support@saito.tech';
@@ -41,17 +44,17 @@ const TIPS = {
   verify: {
     title: 'Confirming who you are',
     steps: [
-      'We email you a code to prove the email address is yours.',
-      'Click the link in that email, or copy the code and paste it here.',
-      'No email after a minute? Check your spam or junk folder.'
+      'We email you a 6-digit code to prove the email address is yours.',
+      'Type the code here, or click the link in that email.',
+      'No email after a minute? Check your spam or junk folder, then use "Send again".'
     ]
   },
   sign: {
     title: 'Signing',
     steps: [
-      'Click each orange box to sign it, or use "Sign All Pages".',
+      'We take you to each of your boxes in turn. Click Sign, or "Sign all" to sign every box at once.',
       'Each box turns green and shows your name once signed. Date boxes are filled in automatically when everyone has finished signing.',
-      'When every box is green, click the button at the bottom of the left panel.'
+      'When your last box is signed, your signature is sent automatically. You can then close the page.'
     ]
   },
   done: {
@@ -59,14 +62,14 @@ const TIPS = {
     steps: [
       'Download your signed copy now and keep it safe.',
       'Everyone also gets the signed copy by email once all parties have signed.',
-      'The download is a PDF; the "evidence package" ZIP holds the cryptographic proof.'
+      'The signed PDF ends with a page that records who signed and when.'
     ]
   }
 };
 
 const FAQ = [
   ['Is this legally binding?', 'Electronic signatures are accepted for most agreements in most countries. Some documents (for example certain property transfers or wills) may need a wet signature or witness. If in doubt, ask your lawyer.'],
-  ['Where is my document stored?', 'If you send by link, an encrypted copy is kept on the SaitoSign server only until everyone has signed and for a short time afterwards. If you export the file instead, it never leaves your hands.'],
+  ['Where is my document stored?', `If you send by link, an encrypted copy is kept on the SaitoSign server for ${retentionPhrase()} and then deleted. If you export the file instead, it never leaves your hands.`],
   ['What does the blockchain record prove?', 'Each signature is tied to a cryptographic key and to the exact version of the document. Anyone can later check that the document has not been changed and who signed it.'],
   ['I started on my phone. Can I finish on my laptop?', 'Yes. Open the same link on your laptop and confirm your email address again. Your place will move to that device.'],
   ['The link has expired. What now?', 'Ask the sender to send the document again.'],
@@ -136,8 +139,40 @@ class Help {
     let seen = false;
     try { seen = localStorage.getItem(STORAGE_KEY) === '1'; } catch (err) { seen = true; }
     if (!seen) {
-      setTimeout(() => this.show(true), 800);
+      setTimeout(() => this.hint(), 1200);
     }
+  }
+
+  hint() {
+    if (this.open || document.querySelector('.saitosign-help-hint')) {
+      return;
+    }
+    const bubble = document.createElement('div');
+    bubble.className = 'saitosign-help-hint';
+    bubble.setAttribute('role', 'status');
+    bubble.textContent = 'New to SaitoSign? Tap ? for help on any screen.';
+    const done = () => {
+      bubble.remove();
+      try { localStorage.setItem(STORAGE_KEY, '1'); } catch (err) {}
+    };
+    bubble.addEventListener('click', (event) => {
+      event.stopPropagation();
+      done();
+      this.show(false);
+    });
+    document.body.appendChild(bubble);
+    // Get out of the way as soon as the person does anything.
+    const dismiss = (event) => {
+      if (event?.target && bubble.contains(event.target)) {
+        return;
+      }
+      document.removeEventListener('pointerdown', dismiss, true);
+      document.removeEventListener('keydown', dismiss, true);
+      done();
+    };
+    document.addEventListener('pointerdown', dismiss, true);
+    document.addEventListener('keydown', dismiss, true);
+    setTimeout(dismiss, 8000);
   }
 
   show(firstRun) {

@@ -265,8 +265,12 @@ test('a successful upload with a failed notification stays on the success screen
   assert.equal(publish.state.documentComplete, true);
   assert.equal(publish.state.emailNotice, EMAIL_DELIVERY_NOTICE);
   const success = signatureUploadedSlide(publish.state);
-  assert.match(success.body, /could not send the notification emails/);
-  assert.match(success.body, /uploaded successfully/);
+  // QA: with every signature in, the screen offers the download and says
+  // plainly that the copy could not be emailed.
+  assert.match(success.body, /Everyone has signed/);
+  assert.match(success.body, /data-publish-action="download-completed"/);
+  assert.match(success.body, /could not be emailed\. Please download it now/);
+  assert.doesNotMatch(success.body, /A copy has also been sent/);
   assert.doesNotMatch(success.body, /Upload not confirmed/);
   assert.doesNotMatch(success.body, /all parties have provided their signatures/);
 });
