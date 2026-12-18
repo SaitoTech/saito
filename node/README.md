@@ -10,7 +10,7 @@ For comprehensive developer information, including instructions on deploying app
 
 - Machine with at least 2GB RAM.
 - Build tools: git, g++, make, python, tsc
-- Stack: node.js (v.16+), npm (v6+)
+- Node.js 22.22.1 or later with npm. A clean install was verified with the bundled npm 10.9.4.
 - TypeScript
 
 **Install Saito:**

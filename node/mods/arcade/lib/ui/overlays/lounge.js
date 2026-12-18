@@ -18,6 +18,7 @@ class LoungeOverlay {
     this.invite = invite;
     this.game_id = null;
     this.overlay = new SaitoOverlay(app, mod, false, true); //No close button, auto-delete overlay
+    this.overlay.clickBackdropToClose = false;
 
     app.connection.on('relay-is-online', async (pkey) => {
       if (this.invite && pkey == this.invite.originator) {
@@ -395,27 +396,37 @@ class LoungeOverlay {
           }
         }
 
-        this.overlay.remove();
+        let invite = this.invite;
+        let fillsTable =
+          (invite.players?.length || 0) + 1 >= parseInt(invite.players_needed);
+        let needsStake =
+          invite.options.crypto &&
+          (parseFloat(invite.options.stake) > 0 ||
+            parseFloat(invite.options.stake?.min) >= 0);
 
-        if (
-          this.invite.options.crypto &&
-          (parseFloat(this.invite.options.stake) > 0 ||
-            parseFloat(this.invite.options.stake?.min) >= 0)
-        ) {
+        if (fillsTable && !needsStake) {
+          this.invite = null;
+          this.game_id = invite.game_id;
+          await this.render();
+        } else {
+          this.overlay.remove();
+        }
+
+        if (needsStake) {
           try {
-            let game_mod = this.app.modules.returnModuleBySlug(this.invite.game_slug);
+            let game_mod = this.app.modules.returnModuleBySlug(invite.game_slug);
 
             this.app.connection.emit('accept-game-stake', {
               game_mod,
-              ticker: this.invite.options.crypto,
-              stake: this.invite.options.stake,
+              ticker: invite.options.crypto,
+              stake: invite.options.stake,
               accept_callback: (input = null) => {
                 let update_options =
-                  input !== null && typeof this.invite.options.stake == 'object' ? 'stake' : '';
+                  input !== null && typeof invite.options.stake == 'object' ? 'stake' : '';
                 if (update_options) {
-                  this.invite.options.stake[this.mod.publicKey] = input;
+                  invite.options.stake[this.mod.publicKey] = input;
                 }
-                this.mod.sendJoinTransaction(this.invite, update_options);
+                this.mod.sendJoinTransaction(invite, update_options);
               }
             });
           } catch (err) {
@@ -423,7 +434,7 @@ class LoungeOverlay {
             return false;
           }
         } else {
-          this.mod.sendJoinTransaction(this.invite);
+          this.mod.sendJoinTransaction(invite);
         }
       };
     }

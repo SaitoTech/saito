@@ -62,18 +62,21 @@ async function outputPdf(app, record) {
 async function inspectPdf(bytes) {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, isEvalSupported: false });
-  const document = await task.promise;
-  const pages = [];
-  for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
-    const page = await document.getPage(pageNumber);
-    const text = await page.getTextContent();
-    pages.push({
-      size: page.view.slice(2).map((value, index) => value - page.view[index]),
-      text: text.items.map((item) => item.str).join(' ')
-    });
+  try {
+    const document = await task.promise;
+    const pages = [];
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+      const page = await document.getPage(pageNumber);
+      const text = await page.getTextContent();
+      pages.push({
+        size: page.view.slice(2).map((value, index) => value - page.view[index]),
+        text: text.items.map((item) => item.str).join(' ')
+      });
+    }
+    return pages;
+  } finally {
+    await task.destroy();
   }
-  await document.destroy();
-  return pages;
 }
 
 test('single PDF with one signer has a cover, cursive signature and appendix record', async () => {

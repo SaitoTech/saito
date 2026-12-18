@@ -1,4 +1,3 @@
-const LoungeOverlay = require('./overlays/lounge');
 const InviteTemplate = require('./invite.template');
 const InviteTemplateSparse = require('./invite.template.sparse');
 const JSON = require('json-bigint');
@@ -318,8 +317,7 @@ class Invite {
       if (document.querySelector(qs)) {
         document.querySelector(qs).onclick = (e) => {
           e.stopImmediatePropagation();
-          let game_overlay = new LoungeOverlay(this.app, this.mod, this.invite_data);
-          game_overlay.render();
+          this.mod.render('lounge_overlay', { invite_data: this.invite_data });
         };
       }
     } catch (err) {

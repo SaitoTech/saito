@@ -40,8 +40,10 @@
   min-height: 0;
   overflow: hidden;
   user-select: none;
-  background-color: var(--saito-chat-background);
-  background-image: var(--saito-chat-background-image);
+  /* Header row sits outside the list box. Host rails and the overlay
+     paint that area; a wash here shows as a slab behind the title. */
+  background-color: transparent;
+  background-image: none;
 }
 
 .chat-manager .saito-userline {

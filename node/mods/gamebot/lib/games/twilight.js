@@ -1,14 +1,76 @@
 
+//
+// prepare the context for processing by the AI agent
+//
 function returnContext(context) {
-
-  if (!context || !context.game) {
+  if (!context?.game) {
     return context;
   }
+
+  const ordinary = context.ordinary === true;
+  delete context.ordinary;
+  delete context.decision;
+
+  pruneContext(context);
+
+  if (handleOpponentTurn(context)) {
+    return context;
+  }
+  if (handleActionRound(context, ordinary)) {
+    return context;
+  }
+  if (handleOps(context, ordinary)) {
+    return context;
+  }
+  if (handleInfluence(context, ordinary)) {
+    return context;
+  }
+  if (handleCoup(context, ordinary)) {
+    return context;
+  }
+  if (handleRealignment(context, ordinary)) {
+    return context;
+  }
+
+  return context;
+}
+
+//
+// processes the response from the AI agent
+//
+function executeResponse(context, response) {
+
+  if (!response || typeof response !== 'object' || Array.isArray(response)) {
+    return null;
+  }
+
+  const confirm = confirmMove(context);
+  if (confirm && response.step) {
+    return { move: confirm, hold: true, pending: response };
+  }
+
+  if (response.decision === 'action_round') {
+    return executeActionRound(context, response);
+  }
+  if (response.decision === 'ops') {
+    return executeOps(context, response);
+  }
+  if (response.decision === 'influence') {
+    return executeInfluence(context, response);
+  }
+  if (response.decision === 'coup') {
+    return executeCoup(context, response);
+  }
+  if (response.decision === 'realignment') {
+    return executeRealignment(context, response);
+  }
+
+  return null;
+}
+
+function pruneContext(context) {
   const game = context.game;
 
-  //
-  // prune the context to remove unnecessary fields
-  //
   const countries = {};
   for (const [country, data] of Object.entries(game.countries || {})) {
     const kept = {};
@@ -16,6 +78,9 @@ function returnContext(context) {
       if (data[field] !== undefined) {
         kept[field] = data[field];
       }
+    }
+    if (data.place === 1) {
+      kept.place = 1;
     }
     countries[country] = kept;
   }
@@ -96,6 +161,7 @@ function returnContext(context) {
       state[field] = game.state[field];
     }
   }
+
   const activeEvents = (events) => {
     const result = {};
     for (const [event, value] of Object.entries(events || {})) {
@@ -117,10 +183,8 @@ function returnContext(context) {
     }
   }
 
-  //
   // A confirm menu restates a choice already made. Leave the one click that
-  // carries it out. Headline and phone card-box prompts stay as shown.
-  //
+  // carries it out. Headline and card-box prompts stay as shown.
   const menu = context.menu;
   const status = String(game.status || '');
   if (Array.isArray(menu) && menu.length >= 2) {
@@ -158,52 +222,6 @@ function returnContext(context) {
     }
   }
 
-  //
-  // An ordinary action round is the queue command "play" while this player
-  // is asked to pick a card. Headline, scoring, Quagmire, Bear Trap, Missile
-  // Envy, UN Intervention, and a forced card do not use that status.
-  // Ask for the whole play once. A failed plan sets ordinary so this stable
-  // queue is finished with normal clicks instead of the same plan.
-  //
-  delete context.decision;
-  const defer = context.ordinary === true;
-  delete context.ordinary;
-  const pick = /^(US|USSR) pick a card:\s*$/.test(status);
-  const phasing = String(game.player || '') === String(state.turn || '');
-  const queue = Array.isArray(game.queue) ? game.queue : [];
-  let play_queued = false;
-  for (let i = 0; i < queue.length; i++) {
-    if (String(queue[i] || '').split('\t')[0] === 'play') {
-      play_queued = true;
-    }
-  }
-  const hand = Array.isArray(game.deck?.[0]?.hand) ? game.deck[0].hand : [];
-  const offered = Array.isArray(context.menu) ? context.menu : [];
-  let hand_cards = offered.length > 0;
-  for (let i = 0; i < offered.length; i++) {
-    if (hand.indexOf(choiceId(offered[i])) === -1) {
-      hand_cards = false;
-    }
-  }
-  const blocked = state.headline === 1 || (state.events && state.events.unintervention);
-  if (!defer && pick && phasing && play_queued && hand_cards && !blocked) {
-    const lines = [];
-    for (let i = 0; i < offered.length; i++) {
-      const id = choiceId(offered[i]);
-      const card = deck[0]?.cards?.[id] || {};
-      lines.push(id + ' (' + (card.name || id) + ', ops ' + card.ops + ', ' + (card.player || 'neutral') + (card.scoring ? ', scoring' : '') + ')');
-    }
-    context.decision = 'strategic_move';
-    context.instructions = [
-      'You are choosing the card for this Twilight Struggle action round. Answer with one JSON object and nothing else.',
-      'Cards: ' + lines.join('; ') + '.',
-      'Use country keys from game.countries. A coup is one country. Influence and realignment list countries in click order, and amount is how many times that country is clicked.',
-      'play "event" or "space" has no operation, order, or targets. play "ops" on your own card or a neutral card (player "both") uses operation "influence", "coup", or "realign" and targets. It does not use order.',
-      'An opponent card cannot be played for its event from this screen. play "ops" on an opponent card uses order "before" or "after" and does not use operation or targets. The event resolves before any operations are placed, so those operations are chosen on a later screen.',
-      '{"type":"strategic_move","card":"' + choiceId(offered[0]) + '","play":"ops","operation":"influence","targets":[{"country":"france","amount":1}]}'
-    ].join(' ');
-  }
-
   context.game = {
     player: game.player,
     queue: game.queue,
@@ -214,185 +232,898 @@ function returnContext(context) {
     state,
     log: game.log?.slice(-10)
   };
-  return context;
 }
 
-// The plan is the decision. nextAction reads the screen that is actually up
-// and returns the one click that continues it, or abort when that click is
-// not there.
-function acceptPlan(response, context) {
-  if (!response || response.type !== 'strategic_move' || context?.decision !== 'strategic_move') {
-    return null;
-  }
+function handleOpponentTurn(context) {
   const menu = Array.isArray(context.menu) ? context.menu : [];
+  if (menu.length === 1) {
+    return false;
+  }
+
+  const seat = playerSeat(context.game);
+  if (!seat) {
+    context.decision = 'opponent_turn';
+    context.menu = [];
+    context.instructions = 'This seat cannot act.';
+    return true;
+  }
+
+  const status = String(context.game.status || '');
+  if (/^Waiting for\b/.test(status)) {
+    context.decision = 'opponent_turn';
+    context.menu = [];
+    context.instructions = 'Waiting for the opponent to move. This player cannot act.';
+    return true;
+  }
+
+  const asked = askedSide(status);
+  if (asked && asked !== seat) {
+    context.decision = 'opponent_turn';
+    context.menu = [];
+    context.instructions = 'The ' + asked.toUpperCase() + ' must decide. This player cannot act.';
+    return true;
+  }
+
+  return false;
+}
+
+function handleActionRound(context, ordinary) {
+  if (ordinary) {
+    return false;
+  }
+
+  const game = context.game;
+  const status = String(game.status || '');
+  const seat = playerSeat(game);
+  if (!/^(US|USSR) pick a card:\s*$/.test(status) || askedSide(status) !== seat) {
+    return false;
+  }
+  if (String(game.player) !== String(game.state?.turn)) {
+    return false;
+  }
+
+  const queue = Array.isArray(game.queue) ? game.queue : [];
+  let playQueued = false;
+  for (let i = 0; i < queue.length; i++) {
+    if (String(queue[i] || '').split('\t')[0] === 'play') {
+      playQueued = true;
+    }
+  }
+  if (!playQueued) {
+    return false;
+  }
+  if (game.state?.headline === 1 || game.state?.events?.unintervention) {
+    return false;
+  }
+
+  const hand = Array.isArray(game.deck?.[0]?.hand) ? game.deck[0].hand : [];
+  const offered = Array.isArray(context.menu) ? context.menu : [];
+  if (offered.length === 0) {
+    return false;
+  }
+  for (let i = 0; i < offered.length; i++) {
+    if (hand.indexOf(choiceId(offered[i])) === -1) {
+      return false;
+    }
+  }
+
+  const lines = [];
+  for (let i = 0; i < offered.length; i++) {
+    const id = choiceId(offered[i]);
+    const card = game.deck?.[0]?.cards?.[id] || {};
+    let line = id + ' (' + (card.name || id) + ', ops ' + card.ops + ', ' + (card.player || 'neutral');
+    if (card.scoring) {
+      line += ', scoring';
+    }
+    line += ')';
+    lines.push(line);
+  }
+
+  context.decision = 'action_round';
+  context.instructions = `Choose a card from the hand and specify how it should be played. Return a JSON object.
+
+Examples:
+
+Event:
+{"decision":"action_round","card":"nasser","play":"event"}
+
+Space race:
+{"decision":"action_round","card":"nasser","play":"space"}
+
+Operations — influence:
+{"decision":"action_round","card":"marshall","play":"ops","operation":"influence","placements":[{"country":"france","amount":4}]}
+
+Operations — coup:
+{"decision":"action_round","card":"marshall","play":"ops","operation":"coup","country":"iran"}
+
+Operations — realignment:
+{"decision":"action_round","card":"marshall","play":"ops","operation":"realignment","countries":["iran","syria"]}
+
+Operations — space:
+{"decision":"action_round","card":"marshall","play":"ops","operation":"space"}
+
+Rules:
+- play must be "event", "ops", or "space".
+- operation must be "influence", "coup", "realignment", or "space".
+- For influence, placements is an array of country and amount objects. Amount is the number of clicks on that country.
+- Account for the card's full OP value when placing influence. Breaking control costs two placement points for one click.
+- For realignment, countries contains one country per roll. A shorter list cancels the remaining rolls.
+- Use country keys from game.countries.
+- Scoring cards can only be played as events.
+- Opponent-owned cards cannot be played as events.
+- When playing an opponent-owned card for operations, include order as "before" or "after". Omit order otherwise.
+
+Return only valid JSON.
+
+Hand: ` + lines.join('; ');
+  return true;
+}
+
+function executeActionRound(context, response) {
+  if (!response.step) {
+    const pending = validActionRound(context, response);
+    if (!pending) {
+      return { abort: true };
+    }
+    return { pending };
+  }
+
+  const status = String(context.game?.status || '');
+  if (response.step === 'card') {
+    const hit = findMenu(context, response.card);
+    if (!hit) {
+      return { abort: true };
+    }
+    return { move: hit, pending: { ...response, step: 'mode' } };
+  }
+
+  if (response.step === 'mode') {
+    const hit = findMenu(context, response.play);
+    if (!hit) {
+      return { abort: true };
+    }
+    return { move: hit, pending: { ...response, step: 'after' } };
+  }
+
+  if (response.step === 'after') {
+    if (findMenu(context, 'before_ops') && findMenu(context, 'after_ops')) {
+      if (response.ordered) {
+        return { abort: true };
+      }
+      const orderId = response.order === 'before' ? 'before_ops' : 'after_ops';
+      const hit = findMenu(context, orderId);
+      if (!hit) {
+        return { abort: true };
+      }
+      return { move: hit, pending: { ...response, ordered: true } };
+    }
+    const confirmId = response.play === 'space' ? 'spaceit' : 'playevent';
+    const confirm = findMenu(context, confirmId);
+    if (confirm) {
+      return { move: confirm, hold: true, pending: response };
+    }
+    if (findMenu(context, response.play)) {
+      return { abort: true };
+    }
+    if (response.play !== 'ops') {
+      return { done: true };
+    }
+    if (response.order && !response.ordered && /playing opponent card/i.test(status)) {
+      return { abort: true };
+    }
+    if (/^(US|USSR) plays \d+ OPS:$/.test(status)) {
+      return beginSuppliedOps(context, response);
+    }
+    if (/^(US|USSR) pick a card:\s*$/.test(status)) {
+      return { done: true };
+    }
+    return { wait: true, pending: response };
+  }
+
+  if (response.step === 'operation' || response.step === 'targets') {
+    return continueSupplied(context, response);
+  }
+
+  return { abort: true };
+}
+
+function beginSuppliedOps(context, response) {
+  const result = executeOps(context, {
+    decision: 'ops',
+    operation: response.operation,
+    step: 'choose'
+  });
+  return stitchAction(response, result, 'operation');
+}
+
+function continueSupplied(context, response) {
+  if (response.step === 'targets' || response.ops_done) {
+    return continueSuppliedTargets(context, response);
+  }
+  if (!response.follow) {
+    return { abort: true };
+  }
+
+  const result = executeSupplied(context, response.follow);
+  if (!result || result.abort) {
+    return { abort: true };
+  }
+  if (!result.done) {
+    return stitchAction(response, result, 'operation');
+  }
+  if (response.follow.decision !== 'ops') {
+    return { done: true };
+  }
+
+  const advanced = keptAction(response);
+  advanced.ops_done = true;
+  advanced.step = 'targets';
+  delete advanced.follow;
+  return continueSuppliedTargets(context, advanced);
+}
+
+function continueSuppliedTargets(context, response) {
+  if (response.follow) {
+    const result = executeSupplied(context, response.follow);
+    if (!result || result.abort) {
+      return { abort: true };
+    }
+    if (result.done) {
+      return { done: true };
+    }
+    return stitchAction(response, result, 'targets');
+  }
+
+  const status = String(context.game?.status || '');
+  if (response.operation === 'influence' && /^Place (\d+) influence/.test(status) && Number(status.match(/^Place (\d+) influence/)[1]) > 0) {
+    const result = executeInfluence(context, {
+      decision: 'influence',
+      clicks: response.clicks,
+      index: 0,
+      step: 'click'
+    });
+    return stitchAction(response, result, 'targets');
+  }
+  if (response.operation === 'coup' && /^Pick a country to coup/.test(status)) {
+    const result = executeCoup(context, {
+      decision: 'coup',
+      country: response.country,
+      step: 'click'
+    });
+    return stitchAction(response, result, 'targets');
+  }
+  if (response.operation === 'realignment' && /^Pick a target to realign \(\d+ rolls\)/.test(status)) {
+    const result = executeRealignment(context, {
+      decision: 'realignment',
+      countries: response.countries,
+      index: 0,
+      step: 'click'
+    });
+    return stitchAction(response, result, 'targets');
+  }
+  if (response.operation === 'space') {
+    return { done: true };
+  }
+  if (/^(US|USSR) pick a card:\s*$/.test(status)) {
+    return { done: true };
+  }
+  return { wait: true, pending: { ...response, step: 'targets' } };
+}
+
+function executeSupplied(context, follow) {
+  if (follow.decision === 'ops') {
+    return executeOps(context, follow);
+  }
+  if (follow.decision === 'influence') {
+    return executeInfluence(context, follow);
+  }
+  if (follow.decision === 'coup') {
+    return executeCoup(context, follow);
+  }
+  if (follow.decision === 'realignment') {
+    return executeRealignment(context, follow);
+  }
+  return { abort: true };
+}
+
+function stitchAction(response, result, step) {
+  if (!result || result.abort) {
+    return { abort: true };
+  }
+  if (result.done) {
+    return { done: true };
+  }
+  const pending = keptAction(response);
+  pending.step = step;
+  pending.follow = result.pending;
+  const out = { pending };
+  if (result.move) {
+    out.move = result.move;
+  }
+  if (result.hold) {
+    out.hold = true;
+  }
+  return out;
+}
+
+function keptAction(response) {
+  return {
+    decision: 'action_round',
+    card: response.card,
+    play: response.play,
+    order: response.order || '',
+    operation: response.operation || '',
+    clicks: response.clicks,
+    country: response.country,
+    countries: response.countries,
+    ordered: response.ordered === true,
+    ops_done: response.ops_done === true
+  };
+}
+
+function handleOps(context, ordinary) {
+  if (ordinary) {
+    return false;
+  }
+
+  const status = String(context.game?.status || '');
+  const seat = playerSeat(context.game);
+  if (!/^(US|USSR) plays \d+ OPS:$/.test(status) || askedSide(status) !== seat) {
+    return false;
+  }
+
+  const available = [];
+  if (findMenu(context, 'place')) {
+    available.push('influence');
+  }
+  if (findMenu(context, 'coup')) {
+    available.push('coup');
+  }
+  if (findMenu(context, 'realign')) {
+    available.push('realignment');
+  }
+  if (findMenu(context, 'space')) {
+    available.push('space');
+  }
+  if (findMenu(context, 'cancel_cmc')) {
+    available.push('cancel_cmc');
+  }
+  if (available.length === 0) {
+    return false;
+  }
+
+  const choices = available.filter((operation) => {
+    return operation === 'influence' || operation === 'coup' || operation === 'realignment';
+  });
+  context.decision = 'ops';
+  context.instructions = [
+    status,
+    'Choose the operation and the targets needed to execute it. Return JSON.',
+    'Influence: {"decision":"ops","operation":"influence","placements":[{"country":"france","amount":1}]}',
+    'Coup: {"decision":"ops","operation":"coup","country":"iran"}',
+    'Realignment: {"decision":"ops","operation":"realignment","countries":["iran"]}',
+    'operation is ' + choices.join(', ') + '.',
+    'For influence, placements contains country and amount entries. amount is the number of clicks on that country.',
+    'For coup, country identifies the target.',
+    'For realignment, countries lists the target countries, one per roll. A shorter list cancels remaining rolls.',
+    'Use country keys from game.countries. Targets must be legal under the game rules.',
+    'Respect the available OP budget. For influence, account for placement costs, including the two-point cost of breaking control.',
+    available.includes('space') || available.includes('cancel_cmc')
+      ? 'This menu also allows: ' + available.filter((operation) => operation === 'space' || operation === 'cancel_cmc').join(', ') + '. Those need no targets.'
+      : ''
+  ].filter(Boolean).join(' ');
+  return true;
+}
+
+function executeOps(context, response) {
+  const menuId = {
+    influence: 'place',
+    coup: 'coup',
+    realignment: 'realign',
+    space: 'space',
+    cancel_cmc: 'cancel_cmc'
+  };
+
+  if (!response.step) {
+    const operation = String(response.operation || '').trim();
+    const id = menuId[operation];
+    if (!id || !findMenu(context, id)) {
+      return { abort: true };
+    }
+    const targets = opsTargets(context, operation, response);
+    if (!targets) {
+      return { abort: true };
+    }
+    return { pending: { decision: 'ops', operation, ...targets, step: 'choose' } };
+  }
+
+  const status = String(context.game?.status || '');
+  if (response.step === 'choose') {
+    const hit = findMenu(context, menuId[response.operation]);
+    if (!hit) {
+      return { abort: true };
+    }
+    return { move: hit, pending: { ...response, step: 'after', before: status } };
+  }
+
+  if (response.step === 'after') {
+    if (response.before && status === response.before) {
+      return { abort: true };
+    }
+    if (response.operation === 'space') {
+      const confirm = findMenu(context, 'spaceit');
+      if (confirm) {
+        return { move: confirm, hold: true, pending: response };
+      }
+    }
+    const targets = continueOpsTargets(context, response);
+    if (targets) {
+      return targets;
+    }
+    return { done: true };
+  }
+
+  return { abort: true };
+}
+
+function opsTargets(context, operation, response) {
+  if (operation === 'influence') {
+    const clicks = influenceClicks(context, response.placements, false);
+    if (!clicks) {
+      return null;
+    }
+    return { placements: response.placements };
+  }
+  if (operation === 'coup') {
+    const country = String(response.country || '').trim();
+    if (!country || context.game?.countries?.[country] == null) {
+      return null;
+    }
+    return { country };
+  }
+  if (operation === 'realignment') {
+    if (!Array.isArray(response.countries) || response.countries.length === 0) {
+      return null;
+    }
+    const countries = [];
+    for (let i = 0; i < response.countries.length; i++) {
+      const country = String(response.countries[i] || '').trim();
+      if (!country || context.game?.countries?.[country] == null) {
+        return null;
+      }
+      countries.push(country);
+    }
+    return { countries };
+  }
+  if (operation === 'space' || operation === 'cancel_cmc') {
+    return {};
+  }
+  return null;
+}
+
+function continueOpsTargets(context, response) {
+  const status = String(context.game?.status || '');
+  if (response.operation === 'influence' && response.placements) {
+    const match = status.match(/^Place (\d+) influence/);
+    if (!match || Number(match[1]) <= 0) {
+      if (/^(US|USSR) pick a card:\s*$/.test(status)) {
+        return { done: true };
+      }
+      return { wait: true, pending: response };
+    }
+    const prepared = executeInfluence(context, {
+      decision: 'influence',
+      placements: response.placements
+    });
+    if (!prepared || prepared.abort || !prepared.pending) {
+      return prepared || { abort: true };
+    }
+    return executeInfluence(context, prepared.pending);
+  }
+  if (response.operation === 'coup' && response.country) {
+    if (!/^Pick a country to coup/.test(status)) {
+      if (/^(US|USSR) pick a card:\s*$/.test(status)) {
+        return { done: true };
+      }
+      return { wait: true, pending: response };
+    }
+    const prepared = executeCoup(context, {
+      decision: 'coup',
+      country: response.country
+    });
+    if (!prepared || prepared.abort || !prepared.pending) {
+      return prepared || { abort: true };
+    }
+    return executeCoup(context, prepared.pending);
+  }
+  if (response.operation === 'realignment' && response.countries) {
+    const rolls = status.match(/^Pick a target to realign \((\d+) rolls\)/);
+    if (!rolls || Number(rolls[1]) <= 0) {
+      if (/^(US|USSR) pick a card:\s*$/.test(status)) {
+        return { done: true };
+      }
+      return { wait: true, pending: response };
+    }
+    const prepared = executeRealignment(context, {
+      decision: 'realignment',
+      countries: response.countries
+    });
+    if (!prepared || prepared.abort || !prepared.pending) {
+      return prepared || { abort: true };
+    }
+    return executeRealignment(context, prepared.pending);
+  }
+  return null;
+}
+
+function handleInfluence(context, ordinary) {
+  if (ordinary) {
+    return false;
+  }
+
+  const status = String(context.game?.status || '');
+  const match = status.match(/^Place (\d+) influence/);
+  if (!match || Number(match[1]) <= 0) {
+    return false;
+  }
+
+  const legal = [];
+  const countries = context.game.countries || {};
+  for (const [country, data] of Object.entries(countries)) {
+    if (data?.place === 1) {
+      legal.push(country);
+    }
+  }
+
+  context.decision = 'influence';
+  context.instructions = [
+    status + '.',
+    'Respond with JSON:',
+    '{"decision":"influence","placements":[{"country":"france","amount":1}]}',
+    'placements contains country and amount entries. amount is the number of clicks on that country.',
+    'Respect the influence still to place. Breaking control costs two placement points for one click.',
+    'Use country keys from game.countries. Targets must be legal under the game rules.',
+    legal.length ? 'Legal countries: ' + legal.join(', ') + '.' : ''
+  ].filter(Boolean).join(' ');
+  return true;
+}
+
+function executeInfluence(context, response) {
+  if (!response.step) {
+    const clicks = influenceClicks(context, response.placements);
+    if (!clicks) {
+      return { abort: true };
+    }
+    return { pending: { decision: 'influence', clicks, index: 0, step: 'click' } };
+  }
+
+  const status = String(context.game?.status || '');
+  if (response.step !== 'click') {
+    return { abort: true };
+  }
+  if (response.before && status === response.before) {
+    return { abort: true };
+  }
+
+  const remaining = status.match(/^Place (\d+) influence/);
+  if (!remaining || Number(remaining[1]) <= 0) {
+    return { done: true };
+  }
+  if (response.index >= response.clicks.length) {
+    return { abort: true };
+  }
+
+  const country = response.clicks[response.index];
+  return {
+    move: countryClick(context, country),
+    pending: { ...response, index: response.index + 1, before: status }
+  };
+}
+
+function handleCoup(context, ordinary) {
+  if (ordinary) {
+    return false;
+  }
+
+  const status = String(context.game?.status || '');
+  if (!/^Pick a country to coup/.test(status)) {
+    return false;
+  }
+
+  const seat = playerSeat(context.game);
+  const lines = [];
+  for (const [country, data] of Object.entries(context.game.countries || {})) {
+    const enemy = seat === 'us' ? data?.ussr : data?.us;
+    if (!(enemy > 0)) {
+      continue;
+    }
+    let line = country + ' (' + (data.region || 'unknown');
+    if (data.bg) {
+      line += ', battleground';
+    }
+    line += ', US ' + data.us + ', USSR ' + data.ussr + ')';
+    lines.push(line);
+  }
+
+  context.decision = 'coup';
+  context.instructions = [
+    'Respond with JSON:',
+    '{"decision":"coup","country":"iran"}',
+    'country identifies the target. It is clicked once.',
+    'Use country keys from game.countries. The target must be legal under the game rules.',
+    'Countries with enemy influence: ' + lines.join('; ')
+  ].join(' ');
+  return true;
+}
+
+function executeCoup(context, response) {
+  const status = String(context.game?.status || '');
+  if (!response.step) {
+    const country = String(response.country || '').trim();
+    if (!country || context.game?.countries?.[country] == null) {
+      return { abort: true };
+    }
+    return { pending: { decision: 'coup', country, step: 'click' } };
+  }
+
+  if (response.step !== 'click') {
+    return { abort: true };
+  }
+  if (response.before) {
+    if (status === response.before) {
+      return { abort: true };
+    }
+    return { done: true };
+  }
+  if (!/^Pick a country to coup/.test(status)) {
+    return { abort: true };
+  }
+
+  return {
+    move: countryClick(context, response.country),
+    pending: { ...response, before: status }
+  };
+}
+
+function handleRealignment(context, ordinary) {
+  if (ordinary) {
+    return false;
+  }
+
+  const status = String(context.game?.status || '');
+  const match = status.match(/^Pick a target to realign \((\d+) rolls\)/);
+  if (!match || Number(match[1]) <= 0) {
+    return false;
+  }
+
+  const seat = playerSeat(context.game);
+  const lines = [];
+  for (const [country, data] of Object.entries(context.game.countries || {})) {
+    const enemy = seat === 'us' ? data?.ussr : data?.us;
+    if (!(enemy > 0)) {
+      continue;
+    }
+    lines.push(country + ' (' + (data.region || 'unknown') + ', US ' + data.us + ', USSR ' + data.ussr + ')');
+  }
+
+  context.decision = 'realignment';
+  context.instructions = [
+    status,
+    'Respond with JSON:',
+    '{"decision":"realignment","countries":["iran"]}',
+    'countries lists the target countries, one per roll. A shorter list cancels remaining rolls.',
+    'Use country keys from game.countries. Targets must be legal under the game rules.',
+    'Countries with enemy influence: ' + lines.join('; ')
+  ].join(' ');
+  return true;
+}
+
+function executeRealignment(context, response) {
+  const status = String(context.game?.status || '');
+  if (!response.step) {
+    if (!Array.isArray(response.countries) || response.countries.length === 0) {
+      return { abort: true };
+    }
+    const countries = [];
+    for (let i = 0; i < response.countries.length; i++) {
+      const country = String(response.countries[i] || '').trim();
+      if (!country || context.game?.countries?.[country] == null) {
+        return { abort: true };
+      }
+      countries.push(country);
+    }
+    return { pending: { decision: 'realignment', countries, index: 0, step: 'click' } };
+  }
+
+  if (response.step === 'cancel') {
+    if (response.before && status === response.before) {
+      return { abort: true };
+    }
+    return { done: true };
+  }
+  if (response.step !== 'click') {
+    return { abort: true };
+  }
+  if (response.before && status === response.before) {
+    return { abort: true };
+  }
+
+  const rolls = status.match(/^Pick a target to realign \((\d+) rolls\)/);
+  if (!rolls || Number(rolls[1]) <= 0) {
+    return { done: true };
+  }
+  if (response.index >= response.countries.length) {
+    const end = findMenu(context, 'cancelrealign');
+    if (!end) {
+      return { abort: true };
+    }
+    return {
+      move: end,
+      pending: { ...response, step: 'cancel', before: status }
+    };
+  }
+
+  return {
+    move: countryClick(context, response.countries[response.index]),
+    pending: { ...response, index: response.index + 1, before: status }
+  };
+}
+
+function validActionRound(context, response) {
   const card = String(response.card || '').trim();
-  if (!card || !menu.some((item) => choiceId(item) === card)) {
-    return null;
-  }
   const play = String(response.play || '').trim();
-  if (play !== 'ops' && play !== 'event' && play !== 'space') {
+  const hand = Array.isArray(context.game?.deck?.[0]?.hand) ? context.game.deck[0].hand : [];
+  if (!card || hand.indexOf(card) === -1) {
     return null;
   }
+  if (play !== 'event' && play !== 'ops' && play !== 'space') {
+    return null;
+  }
+
+  const ids = menuIds(context);
+  let menuHasHand = false;
+  for (let i = 0; i < ids.length; i++) {
+    if (hand.indexOf(ids[i]) !== -1) {
+      menuHasHand = true;
+    }
+  }
+  if (menuHasHand && ids.indexOf(card) === -1) {
+    return null;
+  }
+
   const info = context.game?.deck?.[0]?.cards?.[card] || {};
-  const side = String(context.game?.player) === '2' ? 'us' : 'ussr';
-  const owner = String(info.player || '');
-  const opponent = owner === 'us' || owner === 'ussr' ? owner !== side : false;
   const scoring = info.scoring === 1 || info.scoring === true;
   if (scoring && play !== 'event') {
     return null;
   }
-  if ((play === 'event' || play === 'space') && (response.operation || response.order || response.targets)) {
+
+  const owner = String(info.player || '');
+  const seat = playerSeat(context.game);
+  const opponent = (owner === 'us' || owner === 'ussr') && owner !== seat;
+  if (opponent && play === 'event') {
     return null;
   }
-  let operation = '';
+
   let order = '';
-  let targets = [];
   if (play === 'ops' && opponent) {
     order = String(response.order || '').trim();
-    if ((order !== 'before' && order !== 'after') || response.operation || response.targets) {
+    if (order !== 'before' && order !== 'after') {
       return null;
     }
+  } else if (response.order) {
+    return null;
   }
-  if (play === 'ops' && !opponent) {
-    operation = String(response.operation || '').trim();
-    if ((operation !== 'influence' && operation !== 'coup' && operation !== 'realign') || response.order) {
-      return null;
-    }
-    if (!Array.isArray(response.targets) || response.targets.length === 0) {
-      return null;
-    }
-    const countries = context.game?.countries || {};
-    for (let i = 0; i < response.targets.length; i++) {
-      const country = String(response.targets[i]?.country || '').trim();
-      const amount = response.targets[i]?.amount;
-      if (!country || countries[country] == null) {
+
+  const operation = String(response.operation || '').trim();
+  let clicks;
+  let country = '';
+  let countries;
+  if (play === 'ops') {
+    if (operation === 'influence') {
+      clicks = influenceClicks(context, response.placements, false);
+      if (!clicks || response.country || response.countries) {
         return null;
       }
-      if (operation === 'coup') {
-        if (response.targets.length !== 1 || !(amount == null || amount === 1)) {
+    } else if (operation === 'coup') {
+      country = String(response.country || '').trim();
+      if (!country || context.game?.countries?.[country] == null || response.placements || response.countries) {
+        return null;
+      }
+    } else if (operation === 'realignment') {
+      if (!Array.isArray(response.countries) || response.countries.length === 0 || response.placements || response.country) {
+        return null;
+      }
+      countries = [];
+      for (let i = 0; i < response.countries.length; i++) {
+        const name = String(response.countries[i] || '').trim();
+        if (!name || context.game?.countries?.[name] == null) {
           return null;
         }
-        targets.push({ country, amount: 1 });
-      } else if (!Number.isInteger(amount) || amount < 1) {
-        return null;
-      } else {
-        targets.push({ country, amount });
+        countries.push(name);
       }
+    } else if (operation === 'space') {
+      if (response.placements || response.country || response.countries) {
+        return null;
+      }
+    } else {
+      return null;
     }
+  } else if (operation || response.placements || response.country || response.countries) {
+    return null;
   }
+
   return {
+    decision: 'action_round',
     card,
     play,
-    operation,
     order,
-    targets,
-    stage: 'card',
-    spent: 0
+    operation,
+    clicks,
+    country,
+    countries,
+    step: 'card'
   };
 }
 
-function acceptPlanClicks(plan) {
+function influenceClicks(context, placements, enforcePlace = true) {
+  if (!Array.isArray(placements) || placements.length === 0) {
+    return null;
+  }
+
+  const countries = context.game?.countries || {};
+  let marked = false;
+  if (enforcePlace) {
+    for (const data of Object.values(countries)) {
+      if (data?.place === 1) {
+        marked = true;
+      }
+    }
+  }
+
   const clicks = [];
-  const targets = Array.isArray(plan.targets) ? plan.targets : [];
-  for (let i = 0; i < targets.length; i++) {
-    for (let n = 0; n < targets[i].amount; n++) {
-      clicks.push(targets[i].country);
+  for (let i = 0; i < placements.length; i++) {
+    const country = String(placements[i]?.country || '').trim();
+    const amount = placements[i]?.amount;
+    if (!country || countries[country] == null) {
+      return null;
+    }
+    if (marked && countries[country].place !== 1) {
+      return null;
+    }
+    if (!Number.isInteger(amount) || amount < 1) {
+      return null;
+    }
+    for (let n = 0; n < amount; n++) {
+      clicks.push(country);
     }
   }
   return clicks;
 }
 
-function nextAction(context, plan) {
-  if (!plan || !context) {
-    return { abort: true };
+function playerSeat(game) {
+  const player = String(game?.player ?? '');
+  if (player === '1') {
+    return 'ussr';
   }
-  const menu = Array.isArray(context.menu) ? context.menu : [];
-  const status = String(context.game?.status || '');
-  const find = (id) => menu.find((item) => choiceId(item) === id);
-  const only = menu.length === 1 ? choiceId(menu[0]) : '';
-  if (only === 'playevent' || only === 'spaceit' || only === 'alert-ok') {
-    return { move: menu[0].identifier, hold: true, plan };
+  if (player === '2') {
+    return 'us';
   }
-  if (plan.stage === 'targets' && plan.before && status === plan.before) {
-    return { abort: true };
-  }
-
-  if (plan.stage === 'card') {
-    const hit = find(plan.card);
-    if (!hit?.identifier) {
-      return { abort: true };
-    }
-    return { move: hit.identifier, plan: { ...plan, stage: 'mode' } };
-  }
-
-  if (plan.stage === 'mode') {
-    const want = plan.play === 'event' ? 'event' : plan.play === 'space' ? 'space' : 'ops';
-    const hit = find(want);
-    if (!hit?.identifier) {
-      return { abort: true };
-    }
-    let stage = 'done';
-    if (plan.play === 'ops' && plan.order) {
-      stage = 'order';
-    } else if (plan.play === 'ops') {
-      stage = 'operation';
-    }
-    return { move: hit.identifier, plan: { ...plan, stage } };
-  }
-
-  if (plan.stage === 'order') {
-    const hit = find(plan.order === 'before' ? 'before_ops' : 'after_ops');
-    if (!hit?.identifier) {
-      return { abort: true };
-    }
-    return { move: hit.identifier, plan: { ...plan, stage: 'done' } };
-  }
-
-  if (plan.stage === 'operation') {
-    const want = plan.operation === 'influence' ? 'place' : plan.operation;
-    const hit = find(want);
-    if (!hit?.identifier) {
-      return { abort: true };
-    }
-    return { move: hit.identifier, plan: { ...plan, stage: 'targets', before: '' } };
-  }
-
-  if (plan.stage === 'targets') {
-    const clicks = acceptPlanClicks(plan);
-    if (plan.spent >= clicks.length) {
-      const rolls = status.match(/Pick a target to realign \((\d+) rolls\)/);
-      if (rolls && Number(rolls[1]) > 0) {
-        const end = find('cancelrealign');
-        if (!end?.identifier) {
-          return { abort: true };
-        }
-        return { move: end.identifier, plan: { ...plan, stage: 'done' } };
-      }
-      if (/^Place \d+ influence/.test(status) || /Pick a country to coup/.test(status)) {
-        return { abort: true };
-      }
-      return { done: true };
-    }
-    const country = clicks[plan.spent];
-    const hit = find(country);
-    if ((plan.operation === 'influence' || plan.operation === 'coup') && !hit?.identifier) {
-      return { abort: true };
-    }
-    return {
-      move: hit?.identifier || 'div#' + country,
-      plan: { ...plan, spent: plan.spent + 1, before: status }
-    };
-  }
-
-  if (plan.stage === 'done') {
-    return { done: true };
-  }
-  return { abort: true };
+  return '';
 }
 
+function askedSide(status) {
+  const match = /^(US|USSR)\b/.exec(status);
+  if (!match) {
+    return '';
+  }
+  if (match[1] === 'US') {
+    return 'us';
+  }
+  return 'ussr';
+}
 
 function choiceId(item) {
-  let id = String(item?.id || '').trim();
+  const id = String(item?.id || '').trim();
   if (id) {
     return id;
   }
@@ -404,6 +1135,50 @@ function choiceId(item) {
   return identifier.slice(hash + 1).split('>')[0];
 }
 
+function menuIds(context) {
+  const menu = Array.isArray(context?.menu) ? context.menu : [];
+  const ids = [];
+  for (let i = 0; i < menu.length; i++) {
+    const id = choiceId(menu[i]);
+    if (id) {
+      ids.push(id);
+    }
+  }
+  return ids;
+}
 
+function findMenu(context, id) {
+  const menu = Array.isArray(context?.menu) ? context.menu : [];
+  for (let i = 0; i < menu.length; i++) {
+    if (choiceId(menu[i]) === id && menu[i]?.identifier) {
+      return menu[i].identifier;
+    }
+  }
+  return '';
+}
 
-module.exports = { returnContext, acceptPlan, nextAction };
+function countryClick(context, country) {
+  const listed = findMenu(context, country);
+  if (listed) {
+    return listed;
+  }
+  return 'div#' + country;
+}
+
+function confirmMove(context) {
+  const menu = Array.isArray(context?.menu) ? context.menu : [];
+  if (menu.length !== 1 || !menu[0]?.identifier) {
+    return '';
+  }
+  const id = choiceId(menu[0]);
+  if (id === 'playevent' || id === 'spaceit' || id === 'alert-ok') {
+    return menu[0].identifier;
+  }
+  const label = String(menu[0].label || menu[0].text || '').trim().toLowerCase();
+  if (label === 'ok') {
+    return menu[0].identifier;
+  }
+  return '';
+}
+
+module.exports = { returnContext, executeResponse };
