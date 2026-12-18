@@ -46,36 +46,28 @@ function browseTemplate({
   `;
 }
 
-/** Seller admin sidebar — Admin Home with indented children + View Store. */
+/** Seller sidebar. Home is the merchant dashboard. Withdrawals appear only when web3 payouts exist. */
 function dashboardTemplate({ dashboardView = 'store-admin', showWithdrawals = false } = {}) {
   const view = ['store-admin', 'active', 'sold', 'withdrawals', 'settings'].includes(dashboardView)
     ? dashboardView
     : 'store-admin';
 
-  const item = (id, label, { child = false } = {}) => {
+  const item = (id, label, { action = '' } = {}) => {
     const on = view === id;
     const active = on ? ' active' : '';
     const current = on ? 'page' : 'false';
-    const childClass = child ? ' child' : '';
-    const caret = child
-      ? `<span class="caret" aria-hidden="true">&gt;</span>`
-      : '';
-    return `<li class="item${childClass}${active}" role="button" tabindex="0" data-view="${id}" aria-current="${current}">${caret}<span class="label">${label}</span></li>`;
+    const attr = action ? `data-action="${action}"` : `data-view="${id}"`;
+    return `<li class="item${active}" role="button" tabindex="0" ${attr} aria-current="${current}"><span class="label">${label}</span></li>`;
   };
 
   return `
     <ul class="list saito-menu-select-subtle" role="list">
-      ${item('store-admin', 'Admin Home')}
-      ${item('active', 'Listings', { child: true })}
-      ${item('sold', 'Sales', { child: true })}
-      ${showWithdrawals ? item('withdrawals', 'Withdrawals', { child: true }) : ''}
-      <li class="item child${view === 'settings' ? ' active' : ''}" role="button" tabindex="0" data-action="settings" aria-current="${view === 'settings' ? 'page' : 'false'}">
-        <span class="caret" aria-hidden="true">&gt;</span>
-        <span class="label">Settings</span>
-      </li>
-      <li class="item" role="button" tabindex="0" data-view="view-store">
-        <span class="label">View Store</span>
-      </li>
+      ${item('store-admin', 'Home')}
+      ${item('active', 'Listings')}
+      ${item('sold', 'Sales')}
+      ${showWithdrawals ? item('withdrawals', 'Withdrawals') : ''}
+      ${item('view-store', 'View Store')}
+      ${item('settings', 'Settings', { action: 'settings' })}
     </ul>
   `;
 }

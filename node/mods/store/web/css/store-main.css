@@ -15,11 +15,33 @@
 }
 
 .store.admin-store {
+  --saito-background: #fbfaf7;
+  --saito-foreground: #1c1917;
+  --saito-card: #ffffff;
+  --saito-popover: #ffffff;
+  --saito-popover-foreground: #1c1917;
+  --saito-secondary: #f4f1eb;
+  --saito-secondary-foreground: #1c1917;
+  --saito-muted: #f4f1eb;
+  --saito-muted-foreground: #57534e;
+  --saito-accent: #f4f1eb;
+  --saito-accent-foreground: #1c1917;
+  --saito-border: #e6e1d8;
+  --saito-highlight: color-mix(in srgb, #1c1917 5%, transparent);
+  --saito-elevation-1: 0 1px 2px rgba(28, 25, 23, 0.06);
+  --saito-button-primary-background: var(--saito-red);
+  --saito-button-primary-background-hover: var(--saito-red-dark);
+  --saito-button-primary-foreground: #ffffff;
+  --saito-button-secondary-background: #ffffff;
+  --saito-button-secondary-background-hover: #f4f1eb;
+  --saito-button-secondary-foreground: #1c1917;
   display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-template-columns: 16rem minmax(0, 1fr);
   gap: var(--saito-space-xxl);
   align-content: start;
   align-items: start;
+  background: var(--saito-background);
+  color: var(--saito-foreground);
 }
 
 .store.admin-store > .store-page-footer,
@@ -55,13 +77,17 @@
   padding-right: var(--saito-space-lg);
 }
 
+.saito-container.store-container:has(> .store.admin-store) {
+  background: #fbfaf7;
+}
+
 .saito-container.store-container > .store.admin-store {
-  flex: 0 0 auto;
-  min-height: 0;
+  flex: 1 0 auto;
+  min-height: 100%;
   align-content: start;
   align-items: start;
   box-sizing: border-box;
-  padding: 0.75rem var(--saito-space-lg) var(--saito-space-xl);
+  padding: var(--saito-space-xl) var(--saito-space-xl) var(--saito-space-xxl);
 }
 
 .saito-container.store-container > .store > .store-invitation {
@@ -346,7 +372,12 @@
   font-family: var(--saito-font-heavy);
 }
 
-/* Admin dashboard: indented children under Admin Home */
+/* Merchant sidebar. Active row is a quiet surface, not a second navigation system. */
+.store.admin-store > .menu .item.active {
+  background: var(--saito-muted);
+  color: var(--saito-foreground);
+}
+
 .store > .menu.dashboard .item.child {
   padding-left: 2.2rem;
   gap: 0.55rem;
@@ -558,42 +589,350 @@
   color: var(--saito-foreground);
 }
 
-/* Seller dashboard welcome (main column only — not .menu.dashboard) */
-.store .seller-home {
+/* Merchant home */
+.store .merchant-home {
   display: flex;
   flex-direction: column;
-  gap: var(--saito-space-lg);
-  padding: 0 0 var(--saito-space-xxl);
-  margin: 0;
-  border-bottom: 1px solid var(--saito-border);
+  gap: var(--saito-space-xl);
+  width: min(100%, 72rem);
+  min-width: 0;
 }
 
-.store .seller-home .store-admin-page-title {
-  margin-bottom: 0;
+.store .merchant-welcome {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--saito-space-xl);
 }
 
-.store .seller-home .body {
+.store .merchant-welcome-copy {
+  min-width: 0;
+}
+
+.store .merchant-welcome .store-admin-page-title {
   margin: 0;
-  max-width: 48rem;
+  font-size: 2.6rem;
+}
+
+.store .merchant-lead {
+  margin: var(--saito-space-sm) 0 0;
+  max-width: 36rem;
   font-size: var(--font-size-medium);
   line-height: 1.5;
   color: var(--saito-muted-foreground);
 }
 
-.store .seller-home .actions {
+.store .merchant-welcome-actions {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  gap: var(--saito-space-sm);
+  width: min(100%, 28rem);
+  flex: 0 1 28rem;
+}
+
+.store .merchant-home .saito-button-primary,
+.store .merchant-home .saito-button-secondary {
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.55rem 1.1rem;
+  font-size: 1.4rem;
+}
+
+.store .merchant-welcome-actions .saito-button-primary {
+  align-self: flex-end;
+}
+
+.store .merchant-share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--saito-space-sm);
+  min-width: 0;
+}
+
+.store .merchant-share-url {
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: var(--saito-card);
+  color: var(--saito-muted-foreground);
+  font-family: var(--saito-font-monospace);
+  font-size: 1.2rem;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.store .merchant-checklist,
+.store .merchant-panel,
+.store .merchant-metric {
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius-lg);
+  background: var(--saito-card);
+  box-shadow: var(--saito-elevation-1);
+}
+
+.store .merchant-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saito-space-lg);
+  padding: var(--saito-space-xl);
+}
+
+.store .merchant-checklist.is-complete.is-collapsed {
+  gap: 0;
+}
+
+.store .merchant-checklist-head {
+  display: flex;
   align-items: flex-start;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--saito-space-lg);
+}
+
+.store .merchant-checklist-head h3,
+.store .merchant-panel h3 {
+  margin: 0;
+  font-size: 1.8rem;
+  font-family: var(--saito-font-heavy);
+  line-height: 1.3;
+  color: var(--saito-foreground);
+}
+
+.store .merchant-checklist-head p,
+.store .merchant-checklist-note {
+  margin: 0.35rem 0 0;
+  font-size: 1.4rem;
+  line-height: 1.45;
+  color: var(--saito-muted-foreground);
+}
+
+.store .merchant-progress {
+  height: 0.45rem;
+  border-radius: var(--saito-radius-full);
+  background: var(--saito-muted);
+  overflow: hidden;
+}
+
+.store .merchant-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--saito-red);
+}
+
+.store .merchant-tasks,
+.store .merchant-activity {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.store .merchant-task {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--saito-space-md);
+  padding: var(--saito-space-md) 0;
+  border-top: 1px solid var(--saito-border);
+}
+
+.store .merchant-task-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1.5px solid var(--saito-border);
+  border-radius: var(--saito-radius-full);
+  color: #ffffff;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.store .merchant-task.is-done .merchant-task-mark {
+  border-color: var(--saito-foreground);
+  background: var(--saito-foreground);
+}
+
+.store .merchant-task-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-family: var(--saito-font-medium);
+  line-height: 1.35;
+  color: var(--saito-foreground);
+}
+
+.store .merchant-task.is-done .merchant-task-title {
+  color: var(--saito-muted-foreground);
+}
+
+.store .merchant-task-body {
+  margin: 0.25rem 0 0;
+  font-size: 1.35rem;
+  line-height: 1.45;
+  color: var(--saito-muted-foreground);
+}
+
+.store .merchant-task-done {
+  font-size: 1.3rem;
+  color: var(--saito-muted-foreground);
+}
+
+.store .merchant-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
   gap: var(--saito-space-md);
 }
 
-.store .seller-home .actions .saito-button-primary {
-  margin: 0;
-  min-height: 2.25rem;
+.store .merchant-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
   min-width: 0;
-  padding: var(--saito-space-xs) var(--saito-space-md);
-  font-size: var(--font-size-small);
+  padding: var(--saito-space-lg);
+}
+
+.store .merchant-metric-label {
+  margin: 0;
+  font-size: 1.2rem;
+  font-family: var(--saito-font-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--saito-muted-foreground);
+}
+
+.store .merchant-metric-value {
+  margin: 0.2rem 0 0;
+  font-size: 2.4rem;
+  font-family: var(--saito-font-heavy);
+  line-height: 1.15;
+  color: var(--saito-foreground);
+}
+
+.store .merchant-metric-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 1.8rem;
+}
+
+.store .merchant-metric-lines .is-empty {
+  font-size: 1.6rem;
+  font-family: var(--saito-font-medium);
+  color: var(--saito-muted-foreground);
+}
+
+.store .merchant-metric-hint {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.4;
+  color: var(--saito-muted-foreground);
+}
+
+.store .merchant-metric-link {
+  margin-top: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--saito-red);
+  font: inherit;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+.store .merchant-metric-link:hover,
+.store .merchant-metric-link:focus-visible {
+  text-decoration: underline;
+}
+
+.store .merchant-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saito-space-md);
+  padding: var(--saito-space-xl);
+}
+
+.store .merchant-activity-item {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  grid-template-areas:
+    'kind title'
+    'kind meta';
+  gap: 0.15rem var(--saito-space-md);
+  padding: var(--saito-space-md) 0;
+  border-top: 1px solid var(--saito-border);
+}
+
+.store .merchant-activity-kind {
+  grid-area: kind;
+  align-self: center;
+  font-size: 1.3rem;
+  font-family: var(--saito-font-medium);
+  color: var(--saito-muted-foreground);
+}
+
+.store .merchant-activity-title {
+  grid-area: title;
+  min-width: 0;
+  font-size: 1.5rem;
+  line-height: 1.35;
+  color: var(--saito-foreground);
+}
+
+.store .merchant-activity-meta {
+  grid-area: meta;
+  min-width: 0;
+  font-size: 1.3rem;
+  line-height: 1.4;
+  color: var(--saito-muted-foreground);
+}
+
+.store .merchant-empty {
+  padding: var(--saito-space-lg) 0 var(--saito-space-sm);
+}
+
+.store .merchant-empty-title {
+  margin: 0;
+  font-size: 1.6rem;
+  font-family: var(--saito-font-heavy);
+  color: var(--saito-foreground);
+}
+
+.store .merchant-empty p:last-child {
+  margin: 0.4rem 0 0;
+  max-width: 36rem;
+  font-size: 1.4rem;
+  line-height: 1.5;
+  color: var(--saito-muted-foreground);
+}
+
+@media (max-width: 800px) {
+  .store .merchant-welcome,
+  .store .merchant-checklist-head,
+  .store .merchant-task,
+  .store .merchant-activity-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .store .merchant-welcome-actions {
+    width: 100%;
+    flex-basis: auto;
+  }
+
+  .store .merchant-welcome-actions .saito-button-primary {
+    align-self: stretch;
+  }
 }
 
 /* Public storefront header */

@@ -94,19 +94,19 @@ class SwarmcastSetup {
     root.querySelector('.swarmcast-setup-start')?.addEventListener('click', () => {
       this.confirm(root);
     });
-    const youtubeLink = root.querySelector('.videocall-youtube-link');
-    if (youtubeLink) {
-      const openYouTube = () => {
-        const YoutubeOverlay = require('./youtube');
-        if (!this.youtubeOverlay) this.youtubeOverlay = new YoutubeOverlay(this.app, this.mod);
+    const twitterLink = root.querySelector('.videocall-twitter-link');
+    if (twitterLink) {
+      const openTwitter = () => {
+        const TwitterOverlay = require('./twitter');
+        if (!this.twitterOverlay) this.twitterOverlay = new TwitterOverlay(this.app, this.mod);
         this.overlay.close();
-        this.youtubeOverlay.render();
+        this.twitterOverlay.render();
       };
-      youtubeLink.addEventListener('click', openYouTube);
-      youtubeLink.addEventListener('keydown', (event) => {
+      twitterLink.addEventListener('click', openTwitter);
+      twitterLink.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
-        openYouTube();
+        openTwitter();
       });
     }
     root.querySelector('.swarmcast-setup-stop')?.addEventListener('click', () => {

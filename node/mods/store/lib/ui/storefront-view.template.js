@@ -1,11 +1,3 @@
-function escapeHtml(value = '') {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 function successBanner() {
   return `
     <aside class="listing-success" data-listing-success role="status" aria-live="polite">
@@ -19,34 +11,12 @@ function successBanner() {
   `;
 }
 
-function copyControl() {
-  return `
-    <button type="button" class="saito-icon-button" data-action="copy-url" title="Copy storefront URL" aria-label="Copy storefront URL">
-      <i class="fas fa-copy" aria-hidden="true"></i>
-    </button>`;
-}
-
-function dashboard({ shareUrl = '', showSuccess = false } = {}) {
-  const url = escapeHtml(shareUrl);
+function dashboard({ showSuccess = false } = {}) {
   const success = showSuccess ? successBanner() : '';
-
-  const urlRow = shareUrl
-    ? `<div class="storefront-url-row">
-          <a class="storefront-url" data-storefront-url href="${url}" title="${url}">${url}</a>
-          ${copyControl()}
-        </div>`
-    : '';
 
   return `
     ${success}
-    <section class="seller-home">
-      <h2 class="store-admin-page-title">Welcome to your Store</h2>
-      <p class="body">This is the address of your Store on the Saito Network. Select an option below or use the menu to the left to manage listings and sales.</p>
-      ${urlRow}
-      <div class="actions">
-        <button type="button" class="saito-button-primary" data-action="list-item">+ Add New Listing</button>
-      </div>
-    </section>
+    <div data-merchant-home></div>
   `;
 }
 

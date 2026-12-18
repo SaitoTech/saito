@@ -549,6 +549,23 @@ class Store extends ModTemplate {
       }
     }
 
+    if (txmsg?.request === 'load-merchant-home') {
+      if (!this.app.BROWSER && mycallback != null) {
+        const seller = String(tx.from?.[0]?.publicKey || '').trim();
+        if (!seller) {
+          mycallback({ err: 'Unauthorized' });
+          return 1;
+        }
+        try {
+          const home = await this.warehouse.db.returnMerchantHome(seller);
+          mycallback(home);
+        } catch (err) {
+          mycallback({ err: err?.message || 'Unable to load store home' });
+        }
+        return 1;
+      }
+    }
+
     if (txmsg?.request === 'load-web3-proceeds') {
       if (!this.app.BROWSER && mycallback != null) {
         const seller = String(tx.from?.[0]?.publicKey || '').trim();

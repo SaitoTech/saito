@@ -4,7 +4,12 @@ const LISTINGS_MIGRATION_TABLE = 'listings_inclusion_migration';
 /** Order identity: one row per block inclusion of a purchase transaction. */
 const ORDERS_INCLUSION_INDEX = 'orders_order_tx_sig_block_hash_uidx';
 const ORDERS_PAYMENT_INCLUSION_INDEX = 'orders_payment_utxo_block_hash_uidx';
-const { classifyWeb3Proceeds, web3SaleTicker } = require('./web3-amount');
+const {
+  classifyWeb3Proceeds,
+  web3SaleTicker,
+  multiplyDecimalAmount,
+  addDecimalAmounts
+} = require('./web3-amount');
 
 // Shared across Database instances using the same SQLite connection.
 const transactionTails = new WeakMap();
@@ -310,6 +315,11 @@ class Database {
 			       ELSE listing_sales.web3_amount
 				   END
 			 WHERE event_type = 'sale'`
+    );
+
+    await db.exec(
+      `CREATE INDEX IF NOT EXISTS listing_sales_seller_canonical_idx
+         ON listing_sales (seller, longest_chain_sold, event_type)`
     );
 
     await db.run(
@@ -1925,6 +1935,241 @@ class Database {
     } catch (err) {
       return [];
     }
+  }
+
+  /**
+   * Merchant home figures from canonical listings and sale inclusions.
+   * Sales are longest-chain sale events with a buyer who is not the seller.
+   * Revenue stays split by denomination. Pending purchases are orders that
+   * have not been fulfilled. Nothing here is estimated.
+   */
+  async returnMerchantHome(seller = '') {
+    const key = String(seller || '').trim();
+    const empty = {
+      seller: key,
+      active_listings: 0,
+      published_listings: 0,
+      sales_count: 0,
+      pending_purchases: 0,
+      saito_nolan: '0',
+      web3_revenue: [],
+      customized: false,
+      activity: []
+    };
+    if (!key) {
+      return empty;
+    }
+
+    const active_listings = await this.countListingsForSeller({ seller: key, status: 'active' });
+    const sales_count = await this.countListingsForSeller({ seller: key, status: 'sold' });
+    let published_listings = 0;
+    try {
+      const res = await this.app.storage.queryDatabase(
+        `SELECT COUNT(*) AS total FROM listings
+          WHERE seller = $seller
+            AND on_chain = 1
+            AND longest_chain_listed = 1`,
+        { $seller: key },
+        this.dbname
+      );
+      published_listings = Number(res?.[0]?.total ?? 0) || 0;
+    } catch (err) {
+      published_listings = 0;
+    }
+
+    let pending_purchases = 0;
+    try {
+      const res = await this.app.storage.queryDatabase(
+        `SELECT COUNT(*) AS total FROM orders
+          WHERE status IN ('pending', 'settling')
+            AND longest_chain_received = 1
+            AND EXISTS (
+              SELECT 1 FROM listings
+               WHERE listings.seller = $seller
+                 AND listings.nft_id = orders.nft_id
+                 AND listings.on_chain = 1
+                 AND listings.longest_chain_listed = 1
+            )`,
+        { $seller: key },
+        this.dbname
+      );
+      pending_purchases = Number(res?.[0]?.total ?? 0) || 0;
+    } catch (err) {
+      pending_purchases = 0;
+    }
+
+    const categories = await this.returnStoreCategories(key);
+    const featured = await this.returnFeaturedConfig(key);
+    const pins = await this.returnFeaturedNftIds(key);
+    const customized =
+      (categories || []).length > 0 ||
+      String(featured?.name || '') !== 'Featured Items' ||
+      Number(featured?.visible) === 0 ||
+      (pins || []).length > 0;
+
+    let sale_rows = [];
+    try {
+      sale_rows =
+        (await this.app.storage.queryDatabase(
+          `SELECT listing_sales.sold_at AS at,
+                  listing_sales.buyer AS buyer,
+                  listing_sales.quantity_sold AS quantity_sold,
+                  listing_sales.web3_ticker AS web3_ticker,
+                  listing_sales.web3_amount AS web3_amount,
+                  listing_sales.block_hash_sold AS reference,
+                  listings.price AS price,
+                  listings.quantity AS quantity,
+                  listings.signature AS signature,
+                  IFNULL(summary.title, '') AS title
+             FROM listing_sales
+             JOIN listings
+               ON listings.signature = listing_sales.signature
+              AND listings.block_hash_listed = listing_sales.block_hash_listed
+             LEFT JOIN summary
+               ON summary.nft_id = listings.nft_id
+              AND summary.price = listings.price
+            WHERE listing_sales.seller = $seller
+              AND listing_sales.longest_chain_sold = 1
+              AND listing_sales.event_type = 'sale'
+              AND listing_sales.buyer != ''
+              AND listing_sales.buyer != listing_sales.seller
+            ORDER BY listing_sales.sold_at DESC, listing_sales.id DESC`,
+          { $seller: key },
+          this.dbname
+        )) || [];
+    } catch (err) {
+      sale_rows = [];
+    }
+
+    let saito = 0n;
+    const web3 = {};
+    for (const row of sale_rows) {
+      const qty = this.merchantSaleQuantity(row);
+      const ticker = web3SaleTicker(row.web3_ticker);
+      if (ticker) {
+        const earned = multiplyDecimalAmount(row.web3_amount, qty);
+        if (earned && earned !== '0') {
+          web3[ticker] = addDecimalAmounts(web3[ticker] || '0', earned);
+        }
+        continue;
+      }
+      try {
+        const price = BigInt(row.price ?? 0);
+        if (price > 0n) {
+          saito += price * BigInt(qty);
+        }
+      } catch (err) {
+        // Skip a non-integral Saito price rather than invent a total.
+      }
+    }
+
+    let listing_rows = [];
+    try {
+      listing_rows =
+        (await this.app.storage.queryDatabase(
+          `SELECT listings.created_at AS at,
+                  listings.price AS price,
+                  listings.web3_ticker AS web3_ticker,
+                  listings.web3_amount AS web3_amount,
+                  listings.signature AS reference,
+                  IFNULL(summary.title, '') AS title
+             FROM listings
+             LEFT JOIN summary
+               ON summary.nft_id = listings.nft_id
+              AND summary.price = listings.price
+            WHERE listings.seller = $seller
+              AND listings.on_chain = 1
+              AND listings.longest_chain_listed = 1
+            ORDER BY listings.created_at DESC, listings.id DESC
+            LIMIT 8`,
+          { $seller: key },
+          this.dbname
+        )) || [];
+    } catch (err) {
+      listing_rows = [];
+    }
+
+    const activity = [];
+    for (const row of sale_rows.slice(0, 8)) {
+      activity.push(this.merchantActivityFromSale(row));
+    }
+    for (const row of listing_rows) {
+      activity.push(this.merchantActivityFromListing(row));
+    }
+    activity.sort((a, b) => Number(b.at || 0) - Number(a.at || 0));
+
+    return {
+      seller: key,
+      active_listings,
+      published_listings,
+      sales_count,
+      pending_purchases,
+      saito_nolan: saito.toString(),
+      web3_revenue: Object.keys(web3)
+        .sort()
+        .map((ticker) => ({ ticker, amount: web3[ticker] })),
+      customized,
+      activity: activity.slice(0, 8)
+    };
+  }
+
+  merchantSaleQuantity(row = {}) {
+    const sold = Math.floor(Number(row.quantity_sold) || 0);
+    if (sold > 0) {
+      return sold;
+    }
+    const listed = Math.floor(Number(row.quantity) || 0);
+    return listed > 0 ? listed : 1;
+  }
+
+  merchantNolanTotal(price, quantity) {
+    try {
+      const unit = BigInt(price ?? 0);
+      const qty = BigInt(Math.max(0, Number(quantity) || 0));
+      if (unit <= 0n || qty <= 0n) {
+        return '0';
+      }
+      return (unit * qty).toString();
+    } catch (err) {
+      return '0';
+    }
+  }
+
+  merchantActivityFromSale(row = {}) {
+    const ticker = web3SaleTicker(row.web3_ticker);
+    const qty = this.merchantSaleQuantity(row);
+    return {
+      kind: 'sale',
+      at: Number(row.at || 0) || 0,
+      title: String(row.title || '').trim(),
+      buyer: String(row.buyer || '').trim(),
+      reference: String(row.reference || row.signature || ''),
+      web3_ticker: ticker,
+      web3_amount: ticker ? multiplyDecimalAmount(row.web3_amount, qty) : '',
+      saito_nolan: ticker ? '0' : this.merchantNolanTotal(row.price, qty)
+    };
+  }
+
+  merchantActivityFromListing(row = {}) {
+    const ticker = web3SaleTicker(row.web3_ticker);
+    let saito_nolan = '0';
+    if (!ticker) {
+      try {
+        saito_nolan = BigInt(row.price ?? 0).toString();
+      } catch (err) {
+        saito_nolan = '0';
+      }
+    }
+    return {
+      kind: 'listing',
+      at: Number(row.at || 0) || 0,
+      title: String(row.title || '').trim(),
+      buyer: '',
+      reference: String(row.reference || ''),
+      web3_ticker: ticker,
+      web3_amount: ticker ? String(row.web3_amount || '').trim() : '',
+      saito_nolan
+    };
   }
 
   async returnSoldListingsForSeller(seller = '') {

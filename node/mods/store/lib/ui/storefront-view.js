@@ -6,6 +6,12 @@ const CatalogFooterTemplate = require('./catalog-footer.template');
 const { loadListingsPage } = require('./browse-listings');
 const { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } = require('../categories');
 const { submitListingForApproval, markStoreWeb3Active } = require('./listing-approval');
+const {
+  loadMerchantHome,
+  readProgress,
+  markProgress,
+  merchantHomeTemplate
+} = require('./merchant-home');
 
 class StorefrontView {
   constructor(app, mod, container = '', callbacks = {}) {
@@ -27,6 +33,12 @@ class StorefrontView {
     this.successArmed = false;
     this.successVisible = false;
     this.successDismissed = false;
+    this.merchant = null;
+    this.merchantFor = '';
+    this.merchantLoading = false;
+    this.merchantFailed = false;
+    this.merchantToken = 0;
+    this.setupOpen = false;
 
     this.teasers = new Teasers(app, mod, '');
     this.empty = new EmptyPanel(app, mod, {
@@ -58,6 +70,9 @@ class StorefrontView {
           const manager = this.mod.main?.manager;
           if (manager?.activePanel === 'sales') {
             manager.sales.show();
+          }
+          if (this.isAdminHome()) {
+            void this.loadMerchantHome({ force: true });
           }
         });
       }
@@ -112,13 +127,19 @@ class StorefrontView {
     );
 
     this.teasers.container = `${this.container} .teasers`;
-    this.attachHeaderEvents(shareUrl);
+    this.attachHeaderEvents();
 
     if (!this.publicKey) {
       return;
     }
 
     if (this.isAdminHome()) {
+      if (this.merchantFor && this.merchantFor !== this.publicKey) {
+        this.merchant = null;
+        this.merchantFor = '';
+        this.merchantFailed = false;
+      }
+      void this.loadMerchantHome();
       return;
     }
 
@@ -145,45 +166,11 @@ class StorefrontView {
     }
   }
 
-  attachHeaderEvents(shareUrl = '') {
+  attachHeaderEvents() {
     const root = document.querySelector(this.container);
     if (!root) {
       return;
     }
-
-    const copyBtn = root.querySelector('[data-action="copy-url"]');
-    if (copyBtn) {
-      copyBtn.onclick = async (e) => {
-        e.preventDefault();
-        const urlEl = root.querySelector('[data-storefront-url]');
-        const raw = (urlEl?.getAttribute('href') || urlEl?.textContent || shareUrl || '').trim();
-        if (!raw) {
-          return;
-        }
-        try {
-          if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(raw);
-          } else {
-            const input = document.createElement('input');
-            input.value = raw;
-            document.body.appendChild(input);
-            input.select();
-            document.execCommand('copy');
-            input.remove();
-          }
-          if (typeof siteMessage === 'function') {
-            siteMessage('Storefront URL copied', 1500);
-          }
-        } catch (err) {
-          console.warn('Store: copy storefront URL failed', err?.message || err);
-        }
-      };
-    }
-
-    root.querySelector('[data-action="list-item"]')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      this.onSell?.();
-    });
 
     root.querySelector('[data-action="dismiss-success"]')?.addEventListener('click', (e) => {
       e.preventDefault();
@@ -191,6 +178,137 @@ class StorefrontView {
       this.successDismissed = true;
       this.successArmed = false;
       root.querySelector('[data-listing-success]')?.remove();
+    });
+  }
+
+  paintMerchant(shareUrl = '') {
+    const host = document.querySelector(`${this.container} [data-merchant-home]`);
+    if (!host || !this.isAdminHome()) {
+      return;
+    }
+    const url = shareUrl || (this.publicKey ? this.mod.returnStorefrontUrl?.(this.publicKey) || '' : '');
+    host.innerHTML = merchantHomeTemplate({
+      app: this.app,
+      shareUrl: url,
+      home: this.merchant,
+      loading: this.merchantLoading && !this.merchant,
+      failed: this.merchantFailed && !this.merchant,
+      progress: readProgress(this.app, this.publicKey),
+      setupOpen: this.setupOpen
+    });
+    this.attachMerchantEvents(url);
+  }
+
+  async loadMerchantHome({ force = false } = {}) {
+    if (!this.publicKey || !this.isAdminHome()) {
+      return;
+    }
+    if (this.merchantLoading && !force) {
+      this.paintMerchant();
+      return;
+    }
+    const key = this.publicKey;
+    const token = ++this.merchantToken;
+    this.merchantLoading = true;
+    this.merchantFailed = false;
+    if (this.merchantFor !== key) {
+      this.merchant = null;
+    }
+    this.paintMerchant();
+    try {
+      const home = await loadMerchantHome(this.app, this.mod);
+      if (token !== this.merchantToken || this.publicKey !== key) {
+        return;
+      }
+      this.merchant = home;
+      this.merchantFor = key;
+      this.merchantFailed = false;
+    } catch (err) {
+      console.warn('Store: merchant home failed', err?.message || err);
+      if (token !== this.merchantToken || this.publicKey !== key) {
+        return;
+      }
+      this.merchant = null;
+      this.merchantFor = '';
+      this.merchantFailed = true;
+    }
+    this.merchantLoading = false;
+    if (this.isAdminHome()) {
+      this.paintMerchant();
+    }
+  }
+
+  async copyStoreUrl(shareUrl = '') {
+    const raw = String(shareUrl || '').trim();
+    if (!raw) {
+      return;
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(raw);
+      } else {
+        const input = document.createElement('input');
+        input.value = raw;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        input.remove();
+      }
+      markProgress(this.app, this.publicKey, 'shared');
+      if (typeof siteMessage === 'function') {
+        siteMessage('Store link copied', 1500);
+      }
+      this.paintMerchant(raw);
+    } catch (err) {
+      console.warn('Store: copy storefront URL failed', err?.message || err);
+    }
+  }
+
+  attachMerchantEvents(shareUrl = '') {
+    const root = document.querySelector(`${this.container} [data-merchant-home]`);
+    if (!root) {
+      return;
+    }
+    root.querySelectorAll('[data-action]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        const action = button.getAttribute('data-action') || '';
+        if (action === 'preview-store') {
+          event.preventDefault();
+          markProgress(this.app, this.publicKey, 'previewed');
+          this.mod.main?.onNavigate?.('view-store');
+          return;
+        }
+        if (action === 'copy-url') {
+          event.preventDefault();
+          void this.copyStoreUrl(shareUrl);
+          return;
+        }
+        if (action === 'list-item') {
+          event.preventDefault();
+          this.onSell?.();
+          return;
+        }
+        if (action === 'open-settings') {
+          event.preventDefault();
+          this.mod.main?.openSettings?.();
+          return;
+        }
+        if (action === 'open-listings') {
+          event.preventDefault();
+          this.mod.main?.onNavigate?.('active');
+          return;
+        }
+        if (action === 'open-sales') {
+          event.preventDefault();
+          this.mod.main?.onNavigate?.('sold');
+          return;
+        }
+        if (action === 'toggle-setup') {
+          event.preventDefault();
+          this.setupOpen = !this.setupOpen;
+          this.paintMerchant(shareUrl);
+        }
+      });
     });
   }
 

@@ -61,7 +61,10 @@ describe('YouTube HLS relay', () => {
     const youtube = browserYouTube();
     browser.youtube = youtube;
 
-    expect(server.returnServices().map((service) => service.service)).toEqual(['videocall-youtube-hls-relay']);
+    expect(server.returnServices().map((service) => service.service)).toEqual([
+      'videocall-youtube-hls-relay',
+      'videocall-twitter-hls-relay'
+    ]);
     expect(browser.returnServices()).toEqual([]);
 
     browser.onPeerServiceUp(browser.app, { publicKey: 'relay-a' }, { service: 'videocall-youtube-hls-relay' });
@@ -385,13 +388,17 @@ describe('YouTube HLS relay', () => {
     created.dependencies = [];
     await created.initialize(app);
     expect(created.youtubeRelayEnabled()).toBe(true);
-    expect(created.returnServices().map((service) => service.service)).toEqual(['videocall-youtube-hls-relay']);
+    expect(created.twitterRelayEnabled()).toBe(true);
+    expect(created.returnServices().map((service) => service.service)).toEqual([
+      'videocall-youtube-hls-relay',
+      'videocall-twitter-hls-relay'
+    ]);
     expect(app.options.videocall?.youtube_relay_enabled).toBeUndefined();
     expect(storage.saveOptions).not.toHaveBeenCalled();
 
     created.saveYoutubeRelayEnabled(false);
     expect(storage.saveOptions).toHaveBeenCalledTimes(1);
-    expect(created.returnServices()).toEqual([]);
+    expect(created.returnServices().map((service) => service.service)).toEqual(['videocall-twitter-hls-relay']);
     expect(app.options.store.web3).toEqual({ enabled: true, treasury_publickey: 'mixin-treasury' });
     expect(app.options.mixin).toEqual({ api_key: 'leave-this-alone' });
 
@@ -401,11 +408,15 @@ describe('YouTube HLS relay', () => {
     restarted.dependencies = [];
     await restarted.initialize(app);
     expect(restarted.youtubeRelayEnabled()).toBe(false);
-    expect(restarted.returnServices()).toEqual([]);
+    expect(restarted.twitterRelayEnabled()).toBe(true);
+    expect(restarted.returnServices().map((service) => service.service)).toEqual(['videocall-twitter-hls-relay']);
     expect(app.options.videocall.session).toBeUndefined();
 
     restarted.saveYoutubeRelayEnabled(true);
-    expect(restarted.returnServices().map((service) => service.service)).toEqual(['videocall-youtube-hls-relay']);
+    expect(restarted.returnServices().map((service) => service.service)).toEqual([
+      'videocall-youtube-hls-relay',
+      'videocall-twitter-hls-relay'
+    ]);
     expect(app.options.videocall.youtube_relay_enabled).toBe(true);
     expect(app.options.store.web3).toEqual({ enabled: true, treasury_publickey: 'mixin-treasury' });
   });

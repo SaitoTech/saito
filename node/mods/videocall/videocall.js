@@ -15,6 +15,7 @@ const SaitoHeader = require('./../../lib/saito/ui/saito-header/saito-header');
 const SwarmcastViewer = require('./lib/ui/swarmcast');
 const { Swarmcasts } = require('./lib/swarmcast');
 const YouTube = require('./lib/youtube');
+const Twitter = require('./lib/twitter');
 
 // A refresh rewrites the record heartbeat. A record older than this has been
 // closed long enough that it must not start the call again.
@@ -82,7 +83,7 @@ class Videocall extends ModTemplate {
 
     this.screen_share = false;
 
-    this.styles = ['/videocall/style.css'];
+    this.styles = ['/videocall/style.css', '/videocall/css/videocall-twitter.css'];
 
     this.peerManager = null;
     this.streams = null;
@@ -90,6 +91,7 @@ class Videocall extends ModTemplate {
     this._swarmcasts = null;
     this.diagnostics = new CallDiagnostics(app, this);
     this.youtube = new YouTube(this);
+    this.twitter = new Twitter(this);
     this.dialer = new DialingInterface(app, this);
 
     this.layout = 'focus';
@@ -149,6 +151,7 @@ class Videocall extends ModTemplate {
   async initialize(app) {
     await super.initialize(app);
     this.loadYoutubeRelayOption();
+    this.twitter?.loadTokens();
 
     if (app.BROWSER) {
       if (!this.app.options?.stun?.settings) {
@@ -191,6 +194,7 @@ class Videocall extends ModTemplate {
   }
 
   destroy(app) {
+    this.twitter?.shutdown();
     this.cancelRestoredPresentation();
     this.stopBroadcast();
     this.swarmcastView?.destroy();
@@ -209,6 +213,20 @@ class Videocall extends ModTemplate {
     this.youtube_relay_enabled = saved !== false;
   }
 
+  twitterRelayEnabled() {
+    return this.app?.options?.videocall?.twitter_relay_enabled !== false;
+  }
+
+  saveTwitterRelayEnabled(enabled) {
+    if (!this.app.options || typeof this.app.options !== 'object') this.app.options = {};
+    if (!this.app.options.videocall || typeof this.app.options.videocall !== 'object') {
+      this.app.options.videocall = {};
+    }
+    this.app.options.videocall.twitter_relay_enabled = enabled === true;
+    this.app.storage?.saveOptions?.();
+    return { twitter_relay_enabled: enabled === true };
+  }
+
   saveYoutubeRelayEnabled(enabled) {
     if (!this.app.options || typeof this.app.options !== 'object') this.app.options = {};
     if (!this.app.options.videocall || typeof this.app.options.videocall !== 'object') {
@@ -221,19 +239,34 @@ class Videocall extends ModTemplate {
   }
 
   returnServices() {
-    if (this.app.BROWSER || !this.youtubeRelayEnabled()) return [];
-    if (!this._youtubeRelayAdvertised) {
-      this._youtubeRelayAdvertised = true;
-      console.info('[Videocall:YouTube]', 'relay service advertised');
-    }
+    if (this.app.BROWSER) return [];
     const loaded = require('saito-js/lib/peer_service');
     const PeerService = loaded.default || loaded;
-    return [new PeerService(null, 'videocall-youtube-hls-relay')];
+    const services = [];
+    if (this.youtubeRelayEnabled()) {
+      if (!this._youtubeRelayAdvertised) {
+        this._youtubeRelayAdvertised = true;
+        console.info('[Videocall:YouTube]', 'relay service advertised');
+      }
+      services.push(new PeerService(null, 'videocall-youtube-hls-relay'));
+    }
+    if (this.twitterRelayEnabled()) {
+      if (!this._twitterRelayAdvertised) {
+        this._twitterRelayAdvertised = true;
+        console.info('[Videocall:Twitter]', 'relay service advertised');
+      }
+      services.push(new PeerService(null, 'videocall-twitter-hls-relay'));
+    }
+    return services;
   }
 
   async onPeerServiceUp(app, peer, service) {
     if (service?.service === 'videocall-youtube-hls-relay') {
       if (app.BROWSER == 1) this.youtube?.noteRelay(peer?.publicKey);
+      return;
+    }
+    if (service?.service === 'videocall-twitter-hls-relay') {
+      if (app.BROWSER == 1) this.twitter?.noteRelay(peer?.publicKey);
       return;
     }
     if (app.BROWSER !== 1) {
@@ -248,6 +281,7 @@ class Videocall extends ModTemplate {
 
   onConnectionUnstable(app, publicKey) {
     this.youtube?.forgetRelay(publicKey);
+    this.twitter?.forgetRelay(publicKey);
   }
 
   async render() {
@@ -421,12 +455,18 @@ class Videocall extends ModTemplate {
       return {
         id: this.returnSlug(),
         name: this.name,
-        getConfig: async () => ({ youtube_relay_enabled: this.youtubeRelayEnabled() }),
+        getConfig: async () => ({
+          youtube_relay_enabled: this.youtubeRelayEnabled(),
+          twitter_relay_enabled: this.twitterRelayEnabled()
+        }),
         updateConfig: async (config = {}) => {
-          if (config.action !== 'set-youtube-relay') {
-            throw new Error('Unsupported Videocall configuration action.');
+          if (config.action === 'set-youtube-relay') {
+            return this.saveYoutubeRelayEnabled(config.youtube_relay_enabled === true);
           }
-          return this.saveYoutubeRelayEnabled(config.youtube_relay_enabled === true);
+          if (config.action === 'set-twitter-relay') {
+            return this.saveTwitterRelayEnabled(config.twitter_relay_enabled === true);
+          }
+          throw new Error('Unsupported Videocall configuration action.');
         }
       };
     }
@@ -735,6 +775,18 @@ class Videocall extends ModTemplate {
 
     if (this.app.BROWSER != 1 && txmsg?.request === 'videocall-youtube-hls-relay') {
       return this.youtube.receiveRelay(txmsg, peer, mycallback);
+    }
+    if (this.app.BROWSER != 1 && txmsg?.request === 'videocall-twitter-open') {
+      return this.twitter.receiveOpen(txmsg, peer, mycallback);
+    }
+    if (this.app.BROWSER != 1 && txmsg?.request === 'videocall-twitter-segment') {
+      return this.twitter.receiveSegment(txmsg, peer, mycallback);
+    }
+    if (this.app.BROWSER != 1 && txmsg?.request === 'videocall-twitter-playlist') {
+      return this.twitter.receivePlaylist(txmsg, peer, mycallback);
+    }
+    if (this.app.BROWSER != 1 && txmsg?.request === 'videocall-twitter-close') {
+      return this.twitter.receiveClose(txmsg, peer, mycallback);
     }
 
     if (this.app.BROWSER === 1) {
@@ -1502,6 +1554,13 @@ class Videocall extends ModTemplate {
   }
 
   showSwarmcast() {
+    const twitter_state = this.twitter?.broadcast_state;
+    if (twitter_state === 'starting' || twitter_state === 'broadcasting' || twitter_state === 'stopping') {
+      const TwitterOverlay = require('./lib/ui/overlays/twitter');
+      if (!this.twitterOverlay) this.twitterOverlay = new TwitterOverlay(this.app, this);
+      this.twitterOverlay.render();
+      return;
+    }
     const state = this.youtube?.state;
     if (state === 'starting' || state === 'broadcasting' || state === 'stopping' || this.youtube?.resuming) {
       const YoutubeOverlay = require('./lib/ui/overlays/youtube');
@@ -1910,9 +1969,16 @@ class Videocall extends ModTemplate {
       return;
     };
 
-    expressapp.get('/' + encodeURI(this.returnSlug()), servePage);
-    expressapp.get('/' + encodeURI(this.returnSlug()) + '/swarmcast/:publicationId', servePage);
-    expressapp.use('/' + encodeURI(this.returnSlug()), express.static(webdir));
+    const slug = '/' + encodeURI(this.returnSlug());
+    expressapp.get(slug + '/x-hls/:token/live.m3u8', (req, res) => {
+      this.twitter.servePlaylist(req, res);
+    });
+    expressapp.get(slug + '/x-hls/:token/:name', (req, res) => {
+      this.twitter.serveSegment(req, res);
+    });
+    expressapp.get(slug, servePage);
+    expressapp.get(slug + '/swarmcast/:publicationId', servePage);
+    expressapp.use(slug, express.static(webdir));
   }
 }
 
