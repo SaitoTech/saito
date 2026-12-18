@@ -54,6 +54,15 @@ function currentShareParameters(app) {
   return located;
 }
 
+
+function onSaitoSignPage() {
+  try {
+    return /\/saitosign\/?$/i.test(window.location.pathname);
+  } catch (err) {
+    return false;
+  }
+}
+
 class SaitoSign extends ModTemplate {
   constructor(app) {
     super(app);
@@ -91,14 +100,59 @@ class SaitoSign extends ModTemplate {
     }
     browser.__saitosignTabPrompt = true;
     browser.checkForMultipleWindows = function () {
+      if (!onSaitoSignPage()) {
+        return original.call(this);
+      }
       try {
-        const url = new URL(window.location.href);
-        const path = url.pathname.replace(/\/+$/, '');
-        if (path.endsWith('/saitosign') && url.searchParams.has('code')) {
+        // Verification-email links keep their own hand-off: the old tab is
+        // retired only after verification succeeds here (listenForHandoff).
+        if (new URL(window.location.href).searchParams.has('code')) {
           return;
         }
       } catch (err) {}
-      return original.call(this);
+      // QA: lay users open SaitoSign links from email (invitation, verify,
+      // "your signed copy is ready") while an earlier SaitoSign tab is still
+      // open. Saito's generic check then asked "Your wallet appears to be
+      // connected in another Saito tab..." or sent the old tab to "Saito is
+      // running in another tab". On SaitoSign pages the newest tab now takes
+      // over quietly; the older SaitoSign tab shows a plain message instead
+      // (see takeOverFromOtherTabs / retireSession).
+      try {
+        localStorage.openpages = Date.now();
+      } catch (err) {}
+      window.addEventListener('storage', (event) => {
+        if (event.key === 'openpages') {
+          try {
+            localStorage.page_available = Date.now();
+          } catch (err) {}
+        }
+        if (event.key === 'page_available') {
+          this.multiple_windows_active = 0;
+          try {
+            this.channel?.postMessage({ msg: 'new_tab', location: window.location.href });
+          } catch (err) {}
+        }
+      }, false);
+    };
+  }
+
+  // QA: when a newer Saito tab takes over, an older SaitoSign tab shows a
+  // SaitoSign message instead of being sent to Saito's "Just one tab" page.
+  takeOverFromOtherTabs(app) {
+    const channel = app?.browser?.channel;
+    if (!channel || channel.__saitosignHandoff || typeof window === 'undefined') {
+      return;
+    }
+    channel.__saitosignHandoff = true;
+    const original = channel.onmessage;
+    channel.onmessage = (event) => {
+      if (event?.data?.msg === 'new_tab' && onSaitoSignPage()) {
+        this.retireSession('tab');
+        return;
+      }
+      if (typeof original === 'function') {
+        return original.call(channel, event);
+      }
     };
   }
 
@@ -114,6 +168,7 @@ class SaitoSign extends ModTemplate {
     }
 
     if (this.browser_active) {
+      this.takeOverFromOtherTabs(app);
       this.header = new SaitoHeader(app, this);
       await this.header.initialize(app);
       this.listenForRecovery();
@@ -204,11 +259,12 @@ class SaitoSign extends ModTemplate {
     }
   }
 
-  retireSession() {
+  retireSession(reason = 'email') {
     if (this.retired) {
       return;
     }
     this.retired = true;
+    this.retiredReason = reason;
     this.freezePersistence();
     try {
       this.app.browser?.setActiveTab?.(0);
