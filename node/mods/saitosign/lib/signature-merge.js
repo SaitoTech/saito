@@ -2,6 +2,7 @@ const Base58 = require('base-58');
 const { copy } = require('./document');
 const {
   allActionsSigned,
+  validSignedAt,
   emailVerificationMessage,
   validVerification,
   verificationSatisfied,
@@ -231,6 +232,16 @@ function mergeSignatureRecords(app, canonical, submitted, signerKey, serverKey, 
       if (prior.signature === signature && String(prior.document_hash || '') === documentHash) {
         continue;
       }
+      // QA C7: signatures now include their signing time, so signing the same
+      // field again (e.g. after a page reload) gives a different signature.
+      // If both the stored one and the new one are valid for this signer's
+      // key, keep the original and treat the upload as a duplicate.
+      const priorAction = (next.actions || []).find((item) => Number(item.id) === id);
+      if (priorAction && documentHash === String(next.hash || '')
+        && verifyActionSignature(app, priorAction, user, next) === true
+        && verifyActionSignature(app, priorAction, { ...user, signatures: [entry] }, next) === true) {
+        continue;
+      }
       return fail(SIGNATURE_CONFLICT);
     }
     const action = (next.actions || []).find((item) => Number(item.id) === id);
@@ -240,7 +251,14 @@ function mergeSignatureRecords(app, canonical, submitted, signerKey, serverKey, 
     if (documentHash !== String(next.hash || '')) {
       return fail(DOCUMENT_MISMATCH);
     }
-    additions.push({ id, signature, document_hash: documentHash });
+    const addition = { id, signature, document_hash: documentHash };
+    // QA C7: keep the signed timestamp; it is part of the signed payload, so
+    // dropping it would make the stored signature fail verification.
+    const signedAt = validSignedAt(entry?.signed_at);
+    if (signedAt) {
+      addition.signed_at = signedAt;
+    }
+    additions.push(addition);
   }
 
   user.signatures = (Array.isArray(user.signatures) ? user.signatures : []).concat(additions);

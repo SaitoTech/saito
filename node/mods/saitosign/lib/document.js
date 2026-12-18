@@ -304,6 +304,10 @@ function copy(record) {
         if (entry.document_hash) {
           next.document_hash = String(entry.document_hash);
         }
+        // QA C7: the signed timestamp is part of the signed payload.
+        if (entry.signed_at) {
+          next.signed_at = String(entry.signed_at);
+        }
         return next;
       })
     })),

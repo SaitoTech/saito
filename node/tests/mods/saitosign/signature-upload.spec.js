@@ -181,7 +181,7 @@ test('Continue uploads through the existing shared-document upload and keeps loc
   assert.match(error.subtitle, /not yet been confirmed as uploaded/);
   assert.match(error.body, /retry-signature-upload/);
   assert.match(error.body, /Return to the document/);
-  assert.doesNotMatch(error.body, /Document Signed Successfully/);
+  assert.doesNotMatch(error.body, /Your signature has been added|Everyone has signed/);
   assert.doesNotMatch(error.body, /data-signer-audit/);
   assert.equal(publish.mod.document, record);
 });
@@ -231,9 +231,9 @@ test('an accepted server upload shows the success screen and ignores a second cl
   assert.match(publish.state.shareLink, /share=doc-1/);
   const success = signatureUploadedSlide(publish.state);
   assert.match(success.body, /fa-circle-check share-mark/);
-  assert.match(success.body, /Document Signed Successfully/);
+  assert.match(success.body, /Your signature has been added|Everyone has signed/);
   assert.doesNotMatch(success.body, /You have successfully signed the document\./);
-  assert.match(success.body, /You will receive an email when everyone has finished signing\./);
+  assert.match(success.body, /We'll email you the signed copy as soon as everyone else has signed\.|Download signed copy/);
   assert.match(success.body, /It is now safe to close this browser tab\./);
   assert.match(success.body, /data-publish-action="return-home">Return to home page/);
   assert.doesNotMatch(success.body, /view-document-status/);

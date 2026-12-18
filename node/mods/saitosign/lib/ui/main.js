@@ -1,6 +1,7 @@
 const Splash = require('./splash');
 const Faq = require('./faq');
 const Workspace = require('./workspace');
+const Help = require('./help');
 const { hasPdf } = require('../document');
 
 class Main {
@@ -14,6 +15,11 @@ class Main {
   }
 
   render() {
+    // QA: floating "?" help on every SaitoSign screen.
+    if (!this.help) {
+      this.help = new Help();
+    }
+    this.help.install();
     if (this.mod.retired) {
       this.showRetired();
       return;

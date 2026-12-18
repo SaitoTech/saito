@@ -317,14 +317,38 @@ function verifyFinalization(app, record) {
   );
 }
 
-function signAction(app, action, privateKey, documentHashValue) {
+// QA C7: every signature now carries the moment it was made (signer's
+// device clock, ISO 8601 UTC) inside the signed payload, so it cannot be
+// altered later. Date/Timestamp fields and the appendix print this time.
+// Entries without signed_at (made by older builds) still verify as before.
+function signAction(app, action, privateKey, documentHashValue, now = Date.now()) {
   const commitment = String(documentHashValue || '').trim();
   if (!commitment) {
     return null;
   }
-  const payload = { ...actionPayload(action), document_hash: commitment };
+  const signedAt = new Date(now).toISOString();
+  const payload = { ...actionPayload(action), document_hash: commitment, signed_at: signedAt };
   const signature = app.crypto.signMessage(canonicalJSON(payload), privateKey);
-  return { id: payload.id, signature, document_hash: commitment };
+  return { id: payload.id, signature, document_hash: commitment, signed_at: signedAt };
+}
+
+function validSignedAt(value) {
+  const text = String(value || '').trim();
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(text) && !Number.isNaN(Date.parse(text)) ? text : '';
+}
+
+function signedPayload(action, entry, documentHashValue) {
+  const payload = { ...actionPayload(action), document_hash: documentHashValue };
+  const signedAt = validSignedAt(entry?.signed_at);
+  if (signedAt) {
+    payload.signed_at = signedAt;
+  }
+  return canonicalJSON(payload);
+}
+
+// Signing time of a field, or '' when the record predates signed_at.
+function signedAtFor(user, action) {
+  return validSignedAt(signatureEntry(user, action)?.signed_at);
 }
 
 function actionSignature(user, action) {
@@ -349,7 +373,7 @@ function addInitial(app, action, privateKey, documentHashValue) {
 function actionSignatureEvidence(app, record, user, action) {
   const entry = signatureEntry(user, action);
   const documentHash = String(record?.hash || '').trim();
-  const payload = canonicalJSON({ ...actionPayload(action), document_hash: documentHash });
+  const payload = signedPayload(action, entry, documentHash);
   return {
     id: Number(action?.id),
     type: action?.type === 'initial' ? 'initial' : 'signature',
@@ -361,6 +385,7 @@ function actionSignatureEvidence(app, record, user, action) {
     recordedHash: String(entry?.document_hash || ''),
     publicKey: String(user?.publickey || '').trim(),
     recorded: Boolean(entry?.signature),
+    signedAt: validSignedAt(entry?.signed_at),
     valid: verifyActionSignature(app, action, user, record) === true
   };
 }
@@ -421,7 +446,7 @@ function verifyActionSignature(app, action, user, record) {
   if (String(entry.document_hash || '') !== expected) {
     return false;
   }
-  const payload = canonicalJSON({ ...actionPayload(action), document_hash: expected });
+  const payload = signedPayload(action, entry, expected);
   let bucket = verificationCache.get(record);
   if (!bucket) {
     bucket = new Map();
@@ -1138,6 +1163,8 @@ module.exports = {
   walletKeys,
   verificationLink,
   addSignature,
+  signedAtFor,
+  validSignedAt,
   addInitial,
   verifyActionSignature,
   finalizationPayload,

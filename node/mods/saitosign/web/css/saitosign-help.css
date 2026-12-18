@@ -1,0 +1,105 @@
+/* QA: floating help button and panel (see lib/ui/help.js) */
+.saitosign-help-button {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 200;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: none;
+  background: var(--saito-primary);
+  color: var(--saito-primary-foreground, #fff);
+  font-size: 24px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.saitosign-help-button:focus-visible {
+  outline: 3px solid var(--saito-foreground);
+  outline-offset: 2px;
+}
+
+.saitosign-help-panel {
+  position: fixed;
+  right: 20px;
+  bottom: 80px;
+  z-index: 201;
+  width: min(380px, calc(100vw - 40px));
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  padding: 16px 18px;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius, 10px);
+  background: var(--saito-background);
+  color: var(--saito-foreground);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.saitosign-help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.saitosign-help-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.saitosign-help-close {
+  border: none;
+  background: transparent;
+  color: var(--saito-foreground);
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.saitosign-help-intro {
+  margin: 8px 0 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--saito-secondary);
+}
+
+.saitosign-help-section {
+  margin: 14px 0 6px;
+  font-weight: 700;
+  color: var(--saito-primary);
+}
+
+.saitosign-help-panel ol {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.saitosign-help-panel li {
+  margin-bottom: 6px;
+}
+
+.saitosign-help-panel details {
+  margin-bottom: 6px;
+}
+
+.saitosign-help-panel summary {
+  cursor: pointer;
+}
+
+.saitosign-help-panel details p {
+  margin: 4px 0 0 14px;
+  color: var(--saito-muted-foreground);
+}
+
+.saitosign-help-panel a {
+  color: var(--saito-primary);
+}
+
+.saitosign-help-dismiss {
+  display: block;
+  margin-top: 12px;
+  color: var(--saito-muted-foreground);
+}

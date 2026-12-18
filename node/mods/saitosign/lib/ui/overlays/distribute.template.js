@@ -121,6 +121,10 @@ function shareFlowSlide(state) {
       body: `
         <div class="share-step">
           ${recipientsHTML(view)}
+          <div class="verify-field share-sender">
+            <label for="saitosign-sender-email">Your email, so we can send you the signed copy</label>
+            <input id="saitosign-sender-email" type="email" data-sender-email value="${escapeHTML(view.senderEmail || '')}" autocomplete="email" placeholder="you@example.com">
+          </div>
           ${error}
         </div>
       `
@@ -175,6 +179,9 @@ function shareFlowSlide(state) {
             <p class="share-instruction">${sent
               ? 'You may also send others the above link (valid for two days).'
               : 'Share this link instead (valid for two days)'}</p>
+            ${view.signNow
+              ? '<button type="button" class="saito-button-primary" data-publish-action="sign-after-send">Sign it now</button>'
+              : ''}
           </div>
         </div>
       `

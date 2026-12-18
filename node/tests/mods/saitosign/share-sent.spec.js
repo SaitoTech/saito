@@ -118,7 +118,7 @@ test('the ready screen continues with one footer button', () => {
       requirements: ['Signature required: all pages']
     }]
   });
-  assert.match(html, /<h3 class="title">Ready to Sign\?<\/h3>/);
+  assert.match(html, /<h3 class="title">Ready to send\?<\/h3>/);
   assert.match(html, /Email Address/);
   assert.match(html, /ada@example.com/);
   assert.match(html, /Signature required: all pages/);
@@ -126,7 +126,7 @@ test('the ready screen continues with one footer button', () => {
   assert.match(html, /<div class="actions"><div class="actions-left"><button type="button" class="saito-button-square" data-publish-action="back"/);
   assert.doesNotMatch(html, /<div class="step-head"><button[^>]*data-publish-action="back"/);
   assert.match(html, /data-publish-action="ready-yes">Continue<\/button><\/div>/);
-  assert.match(html, /Click continue to begin the process of signing this document\./);
+  assert.match(html, /each signer will get an email with a link to sign\./);
   assert.doesNotMatch(html, /ready-sign|click here/);
   assert.doesNotMatch(html, /Ready to share document\?|Encrypt document with password|ready-no|status-choice|I'm ready to sign or share|I need to add more signatures|Is this document ready to sign/);
 });
@@ -217,7 +217,7 @@ test('a completed document status downloads the archive instead of asking to sha
   assert.match(completed.body, /<th>Status<\/th>/);
   assert.match(completed.body, /ada@example.com/);
   assert.match(completed.body, /data-signer-audit="0"/);
-  assert.match(completed.body, /This document has been signed\. <button type="button" class="share-text-link" data-publish-action="download-completed">download<\/button>/);
+  assert.match(completed.body, /Everyone has signed this document\.<\/p>\s*<button type="button" class="saito-button-primary" data-publish-action="download-completed">Download signed copy<\/button>/);
   assert.doesNotMatch(completed.body, /All required signatures have been completed|Download completed document/);
   assert.doesNotMatch(completed.body, /I need to share this document|status-choice/);
 

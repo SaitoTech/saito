@@ -75,7 +75,7 @@ function requirementLines(actions, userIndex, pageCount) {
     const kind = type === 'initial' ? 'Initials' : 'Signature';
     const where = pagesCoverAll(pages, pageCount)
       ? 'all pages'
-      : `pages ${pages.join(', ')}`;
+      : `${pages.length === 1 ? 'page' : 'pages'} ${pages.join(', ')}`;
     lines.push(`${kind} required: ${where}`);
   });
   return lines;
@@ -133,7 +133,8 @@ function decideChoices() {
 
 function signedActions() {
   return `
-    <p class="share-instruction">This document has been signed. <button type="button" class="share-text-link" data-publish-action="download-completed">download</button></p>
+    <p class="share-instruction">Everyone has signed this document.</p>
+    <button type="button" class="saito-button-primary" data-publish-action="download-completed">Download signed copy</button>
   `;
 }
 
@@ -158,11 +159,11 @@ function readyActions() {
 
 function readySlide(state) {
   return {
-    title: 'Ready to Sign?',
+    title: 'Ready to send?',
     body: `
       <div class="share-step">
         ${peopleHTML(state)}
-        <p class="share-instruction">Click continue to begin the process of signing this document.</p>
+        <p class="share-instruction">When you click Continue, each signer will get an email with a link to sign. If you are one of the signers, you can sign straight away afterwards.</p>
       </div>
     `
   };
@@ -303,9 +304,12 @@ function signatureUploadedSlide(state) {
       <div class="share-step share-result">
         <div class="share-confirm">
           <i class="fa-solid fa-circle-check share-mark" aria-hidden="true"></i>
-          <p class="share-status">Document Signed Successfully</p>
-          <p class="share-instruction">You will receive an email when everyone has finished signing.</p>
-          <p class="share-instruction">It is now safe to close this browser tab.</p>
+          <p class="share-status">${state.actionStatus?.complete ? 'Everyone has signed' : 'Your signature has been added'}</p>
+          ${state.actionStatus?.complete
+            ? `<button type="button" class="saito-button-primary" data-publish-action="download-completed">Download signed copy</button>
+          <p class="share-instruction">A copy has also been sent to every signer's email.</p>`
+            : `<p class="share-instruction">We'll email you the signed copy as soon as everyone else has signed.</p>
+          <p class="share-instruction">It is now safe to close this browser tab.</p>`}
           ${email}
           ${linkField}
           <button type="button" class="share-backup-button" data-publish-action="return-home">Return to home page</button>

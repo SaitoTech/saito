@@ -44,8 +44,8 @@ function emailPanel(state) {
 
   return `
     <h4 class="verify-panel-title">Email Address Verification</h4>
-    <p class="verify-explain">Enter your email address in the box below. We'll send a one-time verification code to your email address with a secret cryptographic code. Enter the code in the space provided below to confirm you have access to this address.</p>
-    <p class="verify-explain">Our server will then issue a signature confirming your control of the cryptographic key you will be using to affix your signature to the document.</p>
+    <p class="verify-explain">To prove this email address is yours, we'll send you a code. Click the link in that email, or copy the code and paste it below.</p>
+    <p class="verify-explain">Can't find it? Check your spam or junk folder. It usually arrives within a minute.</p>
     ${dev}
     <div class="verify-form">
       <div class="verify-field">
@@ -75,7 +75,7 @@ function photoPanel(state) {
       ? `<img class="verified-photo" src="${escapeHTML(src)}" alt="Verification photograph">`
       : '';
     return `
-      <p class="heading">Your photo has been verified.</p>
+      <p class="heading">Your photo has been attached.</p>
       ${image}
     `;
   }

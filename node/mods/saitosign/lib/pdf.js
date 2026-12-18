@@ -1,12 +1,49 @@
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 const fontkit = require('@pdf-lib/fontkit');
-const { allActionsSigned, emailEvidence, verifyServerAttestation } = require('./auth');
+const { allActionsSigned, emailEvidence, verifyServerAttestation, signedAtFor } = require('./auth');
 const { pdfEntries } = require('./document');
 
 const SIGNATURE_FONT_URL = '/saitosign/fonts/dancing-script-latin-400-normal.woff';
 const SIGNATURE_FONT_FILE = 'dancing-script-latin-400-normal.woff';
 const UNAVAILABLE_TIME = 'Not recorded in the SaitoSign signing record';
 let signatureFontPromise = null;
+
+// QA C7 / wording: readable local time instead of raw ISO, e.g.
+// "Dec 17, 2026, 10:46 PM PST". Unicode spaces some locales insert are
+// replaced so the standard PDF fonts can encode the text.
+function formatTime(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return date.toLocaleString('en-US', {
+      year: 'numeric', month: 'short', day: 'numeric',
+      hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
+    }).replace(/[\u00a0\u202f\u2009]/g, ' ');
+  } catch (err) {
+    return date.toISOString();
+  }
+}
+
+// When a signer filled a Date/Timestamp field: the time of that signer's
+// signature on the same page, else their latest signature anywhere.
+function fieldSigningTime(users, actions, dateAction) {
+  const user = users[dateAction.user];
+  const mine = actions.filter((action) => Number(action.user) === Number(dateAction.user)
+    && (action.type === 'signature' || action.type === 'initial'));
+  const times = (list) => list.map((action) => signedAtFor(user, action)).filter(Boolean).sort();
+  const samePage = times(mine.filter((action) => Number(action.page) === Number(dateAction.page)));
+  const any = samePage.length ? samePage : times(mine);
+  return any.length ? any[any.length - 1] : '';
+}
+
+function lastSigningTime(users, actions) {
+  const all = actions
+    .filter((action) => action.type === 'signature' || action.type === 'initial')
+    .map((action) => signedAtFor(users[action.user], action))
+    .filter(Boolean)
+    .sort();
+  return all.length ? all[all.length - 1] : '';
+}
 
 class PDF {
   constructor(app) {
@@ -125,7 +162,7 @@ class PDF {
         email: String(user?.email || ''),
         documents: [...docs].join(', ') || 'Unavailable',
         status: mine.some((action) => action.type === 'signature' || action.type === 'initial') ? 'Completed' : 'N/A',
-        fields: `${mine.filter((action) => action.type === 'signature').length} signatures, ${mine.filter((action) => action.type === 'initial').length} initials`
+        fields: [['signature', 'signature', 'signatures'], ['initial', 'initial', 'initials']].map(([type, one, many]) => { const n = mine.filter((action) => action.type === type).length; return n ? `${n} ${n === 1 ? one : many}` : ''; }).filter(Boolean).join(', ')
       };
     }).filter((row, index) => actions.some((action) => action.user === index));
 
@@ -148,7 +185,12 @@ class PDF {
     y -= 10;
     page.drawText(`Documents: ${documents.length}`, { x: margin, y, size: 10, font: regular, color: rgb(0.18, 0.2, 0.24) });
     y -= 17;
-    const completedLabel = completionDate ? completionDate.toISOString() : UNAVAILABLE_TIME;
+    const lastSigned = lastSigningTime(users || [], actions);
+    const completedLabel = completionDate
+      ? `${completionDate.toISOString()} (${formatTime(completionDate)})`
+      : lastSigned
+        ? `${formatTime(lastSigned)} (time of last signature)`
+        : UNAVAILABLE_TIME;
     page.drawText(`Session completion: ${completedLabel}`, { x: margin, y, size: 10, font: regular, color: rgb(0.18, 0.2, 0.24) });
     y -= 34;
     y = drawParagraph(page,
@@ -175,7 +217,7 @@ class PDF {
         : action.type === 'initial'
           ? initials(name)
           : action.type === 'date'
-            ? 'Timestamp unavailable'
+            ? (formatTime(fieldSigningTime(users, actions, action)) || 'Timestamp unavailable')
             : '';
       if (!value) continue;
       drawTextFit(page, value, {
@@ -242,7 +284,10 @@ class PDF {
           `Email: ${String(user.email || 'Unavailable')}${emailProof ? ` (verified against public key by ${emailProof.serverKey})` : ' (no verified email relationship found)'}`,
           `Public key: ${String(user.publickey || 'Unavailable')}`,
           `Original page: ${originalPage}   Field type: ${actionType}`,
-          `Signing timestamp: ${UNAVAILABLE_TIME}`,
+          `Signing timestamp: ${(() => {
+            const at = action.type === 'date' ? fieldSigningTime(users, actions, action) : signedAtFor(user, action);
+            return at ? `${formatTime(at)} (${at}, signed with the signer's key; signer's device clock)` : UNAVAILABLE_TIME;
+          })()}`,
           `Cryptographic record: ${reference}`
         ];
         const height = 108;
@@ -259,7 +304,7 @@ class PDF {
           page.drawText(initials(name), { x: margin + 10, y: lineY - 6, size: 13, font: signatureFont, color: rgb(0.08, 0.12, 0.2) });
           lineY -= 18;
         } else if (action.type === 'date') {
-          page.drawText(UNAVAILABLE_TIME, { x: margin + 10, y: lineY - 5, size: 8, font: regular, color: rgb(0.4, 0.42, 0.46) });
+          page.drawText(formatTime(fieldSigningTime(users, actions, action)) || UNAVAILABLE_TIME, { x: margin + 10, y: lineY - 5, size: 8, font: regular, color: rgb(0.4, 0.42, 0.46) });
           lineY -= 16;
         }
         lines.forEach((line) => {

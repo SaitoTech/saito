@@ -50,7 +50,13 @@ function decisionEntryFor(app, doc, mod) {
   const shared = !imported && (mod?.receivedBy === 'link' || Boolean(mod?.share?.id));
   const index = recognizedSignerIndex(app, doc);
   const pending = index == null ? [] : unsignedPlacements(app, doc, index);
-  if (index != null && pending.length === 0 && (shared || imported)) {
+  // QA C5: only report success when this person actually has fields and
+  // every one of them is signed. A matched record with no fields (e.g. a
+  // remembered creator who is not signing) used to produce a false
+  // "Document Signed Successfully" with zero signatures applied.
+  const mine = index == null ? [] : (doc?.actions || []).filter((action) =>
+    Number(action.user) === index && (action.type === 'signature' || action.type === 'initial'));
+  if (index != null && mine.length > 0 && pending.length === 0 && (shared || imported)) {
     return imported ? 'signature-export' : 'signature-complete';
   }
   const creator = String(doc?.creator || '').trim();
@@ -1074,7 +1080,9 @@ class Workspace {
         return;
       }
       this.publish.whoOverlay.close();
-      this.confirmRecipientIdentity(candidate);
+      // QA: the person just picked their own name; don't ask "Is this you?"
+      // a second time.
+      this.openIdentityVerification(candidate.index);
     };
   }
 
@@ -2033,7 +2041,7 @@ class Workspace {
       }),
       field_list: awaitingIdentity ? [] : doc.actions.filter(includeAction).map((action) => {
         const name = doc.users[action.user]?.name || '';
-        const signed = verifyActionSignature(this.app, action, doc.users[action.user], doc);
+        const signed = fieldDone(this.app, action, doc);
         const kind = typeLabel(action.type, signed);
         return {
           id: action.id,
@@ -2055,7 +2063,7 @@ class Workspace {
           editable: canConfigure(this.app, doc, this.mod),
           fields: awaitingIdentity ? [] : actionsOnPage(doc, page).filter(includeAction).map((action) => {
             const name = doc.users[action.user]?.name || '';
-            const signed = verifyActionSignature(this.app, action, doc.users[action.user], doc);
+            const signed = fieldDone(this.app, action, doc);
             const kind = typeLabel(action.type, signed);
             return {
               id: action.id,
@@ -2609,7 +2617,7 @@ function signingReady(app, doc) {
 function signingGuideText(finalized, started, signing, complete = false) {
   if (finalized) {
     if (complete) {
-      return 'You have signed this document. Click continue to proceed.';
+      return 'You have signed this document. Click the button below to continue.';
     }
     return signing
       ? 'Click below to add your signatures.'
@@ -2820,7 +2828,7 @@ function signerRelation(app, user, record) {
 
 function duplicateSignerNotice() {
   if (typeof siteMessage === 'function') {
-    siteMessage('Adding multiple users with the same email address is not permitted.', 3000);
+    siteMessage('That email address is already used by another signer on this document. Each signer needs their own email address.', 3000);
   }
 }
 
@@ -2837,9 +2845,25 @@ function signerColor(index) {
   return SIGNER_COLORS[n % SIGNER_COLORS.length];
 }
 
+// QA C7: a Date/Timestamp box is filled automatically with the time the
+// signer signed, so it counts as done once that signer has signed (on the
+// same page if they have a field there, otherwise anywhere). It used to stay
+// an orange "to do" row that could never be completed.
+function fieldDone(app, action, doc) {
+  const user = doc?.users?.[action?.user];
+  if (action?.type !== 'date') {
+    return verifyActionSignature(app, action, user, doc);
+  }
+  const mine = (doc?.actions || []).filter((item) => Number(item.user) === Number(action.user)
+    && (item.type === 'signature' || item.type === 'initial'));
+  const samePage = mine.filter((item) => Number(item.page) === Number(action.page));
+  const pool = samePage.length ? samePage : mine;
+  return pool.length > 0 && pool.some((item) => verifyActionSignature(app, item, user, doc));
+}
+
 function typeLabel(type, signed) {
   if (type === 'date') {
-    return signed ? 'dated' : 'date / time';
+    return signed ? 'dated' : 'date';
   }
   if (type === 'initial') {
     return signed ? 'initialed' : 'initial';
@@ -2881,9 +2905,12 @@ function defaultFieldBox(drag, clientX, clientY, type) {
   const width = type === 'initial' ? CLICK_HEIGHT : CLICK_WIDTH;
   const cx = (clientX - box.left) / box.width;
   const cy = (clientY - box.top) / box.height;
+  // QA: start the box where the user clicked (people click at the start of
+  // the line they want signed) rather than centring it on the click, which
+  // covered printed labels such as "Signature:" and "Date:".
   return fitBox({
-    x: cx - width / 2,
-    y: cy - height / 2,
+    x: cx - Math.min(0.01, width * 0.05),
+    y: cy - height * 0.7,
     width,
     height
   });

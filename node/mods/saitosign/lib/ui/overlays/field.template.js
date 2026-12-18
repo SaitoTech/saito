@@ -27,7 +27,7 @@ function fieldTemplate(view) {
     ['signature-all', 'Signature – on all pages'],
     ['initial', 'Initial'],
     ['initial-all', 'Initial – on all pages'],
-    ['date', 'Timestamp']
+    ['date', 'Date (filled in when signed)']
   ]
     .map(([value, label]) => {
       const selected = type === value ? ' selected' : '';

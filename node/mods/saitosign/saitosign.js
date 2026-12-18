@@ -869,13 +869,15 @@ class SaitoSign extends ModTemplate {
     }
 
     try {
-      const proof = await verifyEmail(this.app, email, publickey);
+      await verifyEmail(this.app, email, publickey);
       const serverkey = this.publicKey || (await this.app.wallet.getPublicKey());
+      // QA C1: never return the signed code to the requester. The code is the
+      // proof that the signer can read this inbox, so it must only travel by
+      // email (code or link). Returning it here let any browser "verify" any
+      // address without opening the email.
       return {
         success: true,
-        publickey: serverkey,
-        message: proof.message,
-        signature: proof.signature
+        publickey: serverkey
       };
     } catch (err) {
       return { success: false };

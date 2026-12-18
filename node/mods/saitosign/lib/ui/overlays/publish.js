@@ -36,6 +36,25 @@ const { shareMetadata } = require('../../transaction');
 const { shareLink } = require('../../share-protocol');
 const { configuredPublicOrigin } = require('../../recovery');
 
+
+function normalizeAddress(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+// Email the sender assigned to this signer, once the document is finalized.
+function assignedEmail(record, index) {
+  if (!record || !record.finalized) return '';
+  const user = Array.isArray(record.users) ? record.users[index] : null;
+  return String(user?.email || '').trim();
+}
+
+function maskEmail(value) {
+  const [name, domain] = String(value || '').split('@');
+  if (!domain) return value;
+  const head = name.slice(0, 1);
+  return `${head}${'*'.repeat(Math.max(name.length - 1, 2))}@${domain}`;
+}
+
 class PublishOverlay {
   constructor(app, mod) {
     this.app = app;
@@ -630,8 +649,11 @@ class PublishOverlay {
     this.overlay.close();
   }
 
+  // QA M6: closing a dialog with x used to jump to the home page, so lay users
+  // thought their document was gone. Now x simply closes the dialog and
+  // leaves the document on screen; "Return to home page" is still offered.
   returnsHomeOnClose() {
-    return this.state.step === 'signature-uploaded' || this.state.step === 'share-sent';
+    return false;
   }
 
   syncOverlayClose() {
@@ -953,6 +975,13 @@ class PublishOverlay {
 
       if (action.dataset.publishAction === 'return-home') {
         this.returnToHome();
+        return;
+      }
+
+      if (action.dataset.publishAction === 'sign-after-send') {
+        // QA M1: the sender is also a signer; go straight into signing.
+        this.close();
+        this.mod.main?.workspace?.requestIdentityVerification?.();
         return;
       }
 
@@ -1320,6 +1349,19 @@ class PublishOverlay {
       this.paintSlide();
       return;
     }
+    // QA C2: once the sender has finalized the document, a signer must verify
+    // the exact address the sender entered for them. Changing it here used to
+    // overwrite the signer's email and still count as "verified".
+    const assigned = assignedEmail(this.mod.document, this.state.you.index);
+    if (assigned && normalizeAddress(email) !== normalizeAddress(assigned)) {
+      this.state = {
+        ...this.state,
+        verifyError: `This document was sent to ${maskEmail(assigned)}. Please verify that address. If it is wrong, ask the sender to correct it.`
+      };
+      if (input) input.value = assigned;
+      this.paintSlide();
+      return;
+    }
     clearEmailIdentifier(this.app, publickey);
     clearEmailIdentifier(this.app, this.app.wallet?.publicKey);
     const live = this.mod.document.users[this.state.you.index];
@@ -1362,13 +1404,13 @@ class PublishOverlay {
               this.serverkey = res.publickey;
             }
             if (res?.success && res.publickey) {
-              this.keepVerification(res, email, publickey).then(() => {
-                this.rememberDevCode(res);
-                this.paintSlide();
-              }).catch(() => {
-                this.state = { ...this.state, verifyError: 'This server cannot send a verification email.' };
-                this.paintSlide();
-              });
+              // QA C1: a successful send only means the email is on its way.
+              // The signer must enter the code from the email (or open the
+              // emailed link) before the address counts as verified. A code
+              // returned by an older server is ignored.
+              this.state = flow.markMethodSent(this.state, 'email');
+              this.rememberDevCode(res);
+              this.paintSlide();
               return;
             }
             if (res?.error && this.serverkey) {
@@ -1839,7 +1881,7 @@ function photoNotice(message) {
 
 function duplicateSignerNotice() {
   if (typeof siteMessage === 'function') {
-    siteMessage('Adding multiple users with the same email address is not permitted.', 3000);
+    siteMessage('That email address is already used by another signer on this document. Each signer needs their own email address.', 3000);
   }
 }
 
