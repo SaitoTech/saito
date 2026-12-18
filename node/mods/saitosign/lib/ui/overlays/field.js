@@ -149,7 +149,7 @@ class FieldOverlay {
         !view.already_signed &&
         (type === 'signature' || type === 'initial') &&
         chosen === String(view.sign_index);
-      button.textContent = sign ? 'Sign' : 'Confirm';
+      button.textContent = sign ? 'Sign' : (view.existing ? 'Save' : 'Add box');
       button.dataset.mode = sign ? 'sign' : 'confirm';
     };
 
@@ -282,7 +282,11 @@ function fillCompanion(form, source) {
   if (source === nameInput && emailInput && !emailInput.value.trim()) {
     emailInput.value = match.email;
   }
-  if (source === emailInput && nameInput) {
+  // QA M5: never overwrite a name the user already typed. Overwriting it
+  // turned "Cal" + Arnold's email into a second "Arnold" box, which the
+  // duplicate-email check then merged silently. With the typed name kept,
+  // that check now warns instead.
+  if (source === emailInput && nameInput && !nameInput.value.trim()) {
     nameInput.value = match.name;
   }
 }

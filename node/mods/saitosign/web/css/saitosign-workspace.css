@@ -741,3 +741,33 @@
     border-bottom: 1px solid var(--saito-border);
   }
 }
+
+/* QA: a signed box shows the signer's name in a handwriting-style font,
+   matching how it appears in the finished PDF. */
+.workspace .field.signed[data-box-type="signature"] .text,
+.workspace .field.signed[data-box-type="signature-all"] .text {
+  font-family: "Dancing Script", "Segoe Script", "Brush Script MT", "Apple Chancery", cursive;
+  font-size: 1.15em;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* QA: first screen for an invited signer names who the link is for. */
+.workspace .rail .invitee {
+  margin: 0;
+  color: var(--saito-foreground);
+  font-size: 1.6rem;
+  line-height: 1.4;
+}
+
+.workspace .rail .invitee span {
+  color: var(--saito-muted-foreground);
+  font-size: 1.4rem;
+}
+
+.workspace .rail .not-invitee {
+  align-self: center;
+  margin-top: calc(var(--saito-space-sm) - var(--saito-space-lg));
+  font-size: 1.4rem;
+}

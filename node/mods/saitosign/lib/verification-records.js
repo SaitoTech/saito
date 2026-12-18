@@ -38,11 +38,27 @@ function signerKeyForRecord(app, user, email) {
       continue;
     }
     const probe = { ...(user || {}), email: wanted, publickey: named };
-    if (validVerification(app, entry, probe)) {
+    // QA C4/C6: an email proof names the device key that earned it. Reuse that
+    // key only when this device actually holds it. Otherwise this is a new
+    // device (phone -> laptop, or signing on the sender's computer): use this
+    // device's key so the old proofs no longer count, the signer re-verifies
+    // by email, and the slot is re-bound to a key that can really sign here.
+    // Previously the old key was reused, which showed "verified", then no
+    // fields could be signed and a false "Signed Successfully" appeared.
+    if (validVerification(app, entry, probe) && deviceKeys(app).includes(named)) {
       return named;
     }
   }
   return walletSignerKey(app);
+}
+
+function deviceKeys(app) {
+  const keys = [];
+  const raw = String(app?.wallet?.publicKey || '').trim();
+  if (raw) keys.push(raw);
+  const compressed = walletSignerKey(app);
+  if (compressed && !keys.includes(compressed)) keys.push(compressed);
+  return keys;
 }
 
 function proofPublicKey(user, fallback) {

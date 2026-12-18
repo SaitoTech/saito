@@ -25,7 +25,7 @@ function signerOptions(state) {
   return `
     <option value=""${state.candidateIndex === null ? ' selected' : ''}>Select a signer</option>
     ${options}
-    <option value="new">Add New Signer</option>
+    <option value="new">+ Add a person</option>
   `;
 }
 
