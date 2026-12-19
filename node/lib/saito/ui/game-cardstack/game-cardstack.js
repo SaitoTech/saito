@@ -15,6 +15,11 @@ class GameCardStack {
     // A ratio for determinining what fraction of the card width/height is covered by the next card
     this.overlap = 6;
 
+    // Opt-in: when set (e.g. 0.6), up/down stacks spread their cards out to use spare
+    // container height, up to this fraction of a card's height between face-up cards.
+    // Leave null to keep the fixed spacing (it still shrinks to fit when needed).
+    this.stretch_ratio = null;
+
     /*
      * It is strongly recommended that game modules use a grid layout and
      * carefully manage the position of the card stacks on the game board
@@ -91,6 +96,22 @@ class GameCardStack {
           (container.height - card_height) /
           (this.cards.length - num_face_down - 1 + num_face_down / 4);
         //console.log("New Gap: " + gap);
+      }
+    }
+
+    if (this.stretch_ratio && (this.orientation == 'up' || this.orientation == 'down')) {
+      let card_height = this.card_width * this.card_height_ratio;
+      // Every card but the last shifts the next one: a full gap if face up, a quarter if face down
+      let units = 0;
+      for (let i = 0; i < this.cards.length - 1; i++) {
+        units += this.mod.isFaceDown(this.cards[i]) ? 0.25 : 1;
+      }
+      if (units > 0) {
+        let fit_gap = (container.height - card_height) / units;
+        let max_gap = card_height * this.stretch_ratio;
+        if (fit_gap > gap) {
+          gap = Math.min(fit_gap, max_gap);
+        }
       }
     }
 
