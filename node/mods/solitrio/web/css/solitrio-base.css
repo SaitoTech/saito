@@ -177,6 +177,9 @@
       grid-template-columns: 1fr;
       /* board gets the height it needs; controls take the remainder */
       grid-template-rows: minmax(0, 1fr) auto;
+      /* keep the board below the game menu button, which is fixed in the
+	     top-left corner (3.667rem square, see ui/game-menu.css) */
+      padding-top: calc(3.667rem + 4px);
     }
 
     .logobox {
@@ -208,8 +211,14 @@
 	  Slot ids and screen coordinates are untouched, so the game logic and
 	  move animations work unchanged.
 
-	  Cards are 200x306, so a 10-card column is ~3.8x the board width;
-	  the vh term caps the width so the whole board stays on screen.
+	  Upright cards in a 10-card column would be limited by the height and
+	  come out ~30px wide, so the cards are turned on their side (see below).
+	  The board then fills the width; the dvh term caps it on short screens
+	  so all 10 rows stay above the action bar. That term works the height
+	  budget back to a width: 100dvh minus the bar (~58px), the space kept
+	  for the menu button (3.667rem + 4px), padding and row gaps, over 10
+	  rows, times 4 columns, times 306/200 per landscape card,
+	  plus padding and column gaps.
 	*/
     .rowbox {
       order: 1;
@@ -222,8 +231,37 @@
       column-gap: min(12px, 3vw);
       row-gap: min(5px, 0.6vh);
       row-gap: min(5px, 0.6dvh);
-      max-width: min(96vw, 27vh);
-      max-width: min(96vw, 27dvh);
+      max-width: min(96vw, calc(20px + 3 * min(12px, 3vw) + 0.612 * (100vh - 82px - 3.667rem - 9 * min(5px, 0.6vh))));
+      max-width: min(96vw, calc(20px + 3 * min(12px, 3vw) + 0.612 * (100dvh - 82px - 3.667rem - 9 * min(5px, 0.6dvh))));
+    }
+
+    /*
+	  Cards lie on their side: each slot is a landscape 306x200 box, and the
+	  card image (still 200x306) is centered in it and turned a quarter
+	  clockwise. The image's width is the slot's height (200/306 of its
+	  width). The move animation copies the image's on-screen box, which is
+	  the rotated landscape box, so .animated_elem gets the same rule and
+	  the card stays on its side while it flies.
+	*/
+    .slot,
+    .selected .slot.empty {
+      position: relative;
+      aspect-ratio: 306 / 200;
+    }
+
+    .slot img,
+    .animated_elem img {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: calc(100% * 200 / 306);
+      max-width: none;
+      transform: translate(-50%, -50%) rotate(90deg);
+    }
+
+    /* misclick spin: a full clockwise turn on top of the quarter turn */
+    .slot.misclick img {
+      transform: translate(-50%, -50%) rotate(450deg);
     }
   }
 
