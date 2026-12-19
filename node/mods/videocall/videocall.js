@@ -99,6 +99,7 @@ class Videocall extends ModTemplate {
     this.layout = 'focus';
 
     this.have_joined_room = 0;
+    this.broadcastLaunchInProgress = false;
 
     this.social = this.buildSocial({
       twitter: '@SaitoOfficial',
@@ -402,6 +403,7 @@ class Videocall extends ModTemplate {
     this.streams.active = true;
 
     console.debug('TALK [initializeCallInterface]: UI settings ', settings);
+    this.activePresentation = this.callPresentation(settings);
     this.saveCallToKeychain();
     this.persistCallState();
 
@@ -453,6 +455,15 @@ class Videocall extends ModTemplate {
     return this.browser_active ? 'standalone' : 'embedded';
   }
 
+  // Restore the interface that was actually on screen. A landing-screen
+  // preference from /videocall must not replace an in-game call.
+  sessionPresentation(session) {
+    if (session?.presentation === 'embedded' || session?.presentation === 'standalone') {
+      return session.presentation;
+    }
+    return this.browser_active ? 'standalone' : 'embedded';
+  }
+
   savePresentation(presentation) {
     if (presentation !== 'embedded' && presentation !== 'standalone') return;
     const app = this.app;
@@ -473,6 +484,7 @@ class Videocall extends ModTemplate {
     this.room_obj = null;
     this.expected_peers = null;
     this.standalonePresentation = false;
+    this.activePresentation = null;
     if (this.CallInterface) {
       this.CallInterface.destroy();
       this.CallInterface = null;
@@ -480,6 +492,7 @@ class Videocall extends ModTemplate {
 
     this.streams?.releaseCall?.();
     this.have_joined_room = 0;
+    this.local_media_ready = null;
 
     this.app.storage.saveOptions();
     this.diagnostics?.stop();
@@ -505,6 +518,99 @@ class Videocall extends ModTemplate {
       video: this.room_obj.ui == 'video'
     });
     this.streams?.start();
+  }
+
+  hasLiveLocalMedia() {
+    const stream = this.streams?.localStream;
+    if (!stream) return false;
+    const tracks = stream.getTracks?.() || [];
+    return tracks.some((track) => track.readyState !== 'ended');
+  }
+
+  callIsEstablished() {
+    return Boolean(
+      this.room_obj?.call_id &&
+        this.streams?.active === true &&
+        this.CallInterface &&
+        this.hasLiveLocalMedia()
+    );
+  }
+
+  callIsStarting() {
+    if (this.callIsEstablished()) return false;
+    return Boolean(this.room_obj?.call_id || this.streams?.active || this.CallInterface);
+  }
+
+  async waitForCallReady(timeoutMs = 15000) {
+    if (this.local_media_ready) {
+      await this.local_media_ready;
+    }
+
+    const started = Date.now();
+    while (!this.callIsEstablished()) {
+      if (!this.callIsStarting()) {
+        throw new Error('The video call ended before broadcasting could start');
+      }
+      if (Date.now() - started > timeoutMs) {
+        throw new Error('The video call is not ready to broadcast');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+
+  async startLocalEmbeddedCall() {
+    if (!this.room_obj?.call_id) {
+      this.createRoom();
+    }
+    if (this.room_obj) {
+      this.room_obj.ui = 'video';
+    }
+
+    this.initializeCallInterface({
+      ui: 'video',
+      audio: true,
+      video: true,
+      presentation: 'embedded'
+    });
+
+    this.local_media_ready = Promise.resolve(this.streams?.start?.());
+    await this.local_media_ready;
+  }
+
+  async startGameStream() {
+    if (this.broadcastLaunchInProgress) return;
+    this.broadcastLaunchInProgress = true;
+    let startedLocalCall = false;
+
+    try {
+      if (this.callIsEstablished()) {
+        this.showSwarmcast();
+        return;
+      }
+
+      if (this.callIsStarting()) {
+        await this.waitForCallReady();
+      } else {
+        startedLocalCall = true;
+        await this.startLocalEmbeddedCall();
+      }
+
+      if (!this.callIsEstablished()) {
+        throw new Error('The video call is not ready to broadcast');
+      }
+
+      this.showSwarmcast();
+    } catch (err) {
+      console.error(err);
+      if (typeof salert === 'function') {
+        salert(err?.message || 'Streaming could not be started');
+      }
+      if (startedLocalCall) {
+        this.resetCall();
+      }
+    } finally {
+      this.broadcastLaunchInProgress = false;
+    }
   }
 
   respondTo(type, obj) {
@@ -617,48 +723,65 @@ class Videocall extends ModTemplate {
         });
       }
 
+      const submenus = [
+        {
+          parent: 'game-game',
+          text: 'Stream',
+          id: 'game-stream',
+          class: 'game-stream',
+          callback: function (app, game_mod) {
+            game_mod.menu.hideSubMenus();
+            call_self.startGameStream();
+          }
+        }
+      ];
+
       if (obj?.game?.players?.length > 1) {
-        let menu_items = {
+        submenus.push({
+          parent: 'game-social',
+          text: 'Start Call',
+          id: 'start-group-video-chat',
+          class: 'start-group-video-chat',
+          callback: function (app, game_mod) {
+            call_self.gameModule = game_mod;
+
+            //Start Call
+            game_mod.menu.hideSubMenus();
+
+            if (game_mod?.room_obj && !call_self.room_obj) {
+              call_self.room_obj = Object.assign({}, game_mod.room_obj);
+            }
+
+            if (call_self?.room_obj) {
+              if (call_self.streams?.active) {
+                salert('Already in or establishing a call');
+                console.debug('SaitoTalk: ', call_self.room_obj);
+              } else {
+                call_self.initializeCallInterface({
+                  ui: call_self.room_obj.ui,
+                  audio: true,
+                  video: call_self.room_obj.ui == 'video'
+                });
+                call_self.streams?.start();
+              }
+            } else {
+              call_self.dialer.establishStunCallWithPeers(/*[...game_mod.game.players]*/);
+            }
+          }
+        });
+
+        return {
           id: 'game-social',
           text: 'Chat',
-          submenus: [
-            {
-              parent: 'game-social',
-              text: 'Start Call',
-              id: 'start-group-video-chat',
-              class: 'start-group-video-chat',
-              callback: function (app, game_mod) {
-                call_self.gameModule = game_mod;
-
-                //Start Call
-                game_mod.menu.hideSubMenus();
-
-                if (game_mod?.room_obj && !call_self.room_obj) {
-                  call_self.room_obj = Object.assign({}, game_mod.room_obj);
-                }
-
-                if (call_self?.room_obj) {
-                  if (call_self.streams?.active) {
-                    salert('Already in or establishing a call');
-                    console.debug('SaitoTalk: ', call_self.room_obj);
-                  } else {
-                    call_self.initializeCallInterface({
-                      ui: call_self.room_obj.ui,
-                      audio: true,
-                      video: call_self.room_obj.ui == 'video'
-                    });
-                    call_self.streams?.start();
-                  }
-                } else {
-                  call_self.dialer.establishStunCallWithPeers(/*[...game_mod.game.players]*/);
-                }
-              }
-            }
-          ]
+          submenus
         };
-
-        return menu_items;
       }
+
+      return {
+        id: 'game-game',
+        text: 'Game',
+        submenus
+      };
     }
 
     if (type === 'saito-link') {
@@ -1749,7 +1872,8 @@ class Videocall extends ModTemplate {
     this.initializeCallInterface({
       ui: this.room_obj.ui,
       audio,
-      video
+      video,
+      presentation: this.sessionPresentation(session)
     });
     this.deferCallInterface = false;
     this.local_media_ready = Promise.resolve(this.streams?.start?.()).catch((err) => {
@@ -1869,6 +1993,9 @@ class Videocall extends ModTemplate {
       video: this.streams?.videoEnabled === true,
       audio: this.streams?.audioEnabled !== false,
       youtube: this.liveYoutubeUrl(),
+      presentation:
+        this.activePresentation ||
+        (previous?.call_id === room.call_id ? this.sessionPresentation(previous) : this.sessionPresentation()),
       status: 'live',
       heartbeat: now
     };
@@ -1881,6 +2008,7 @@ class Videocall extends ModTemplate {
       previous.video === next.video &&
       previous.audio === next.audio &&
       (previous.youtube || '') === next.youtube &&
+      (previous.presentation || '') === next.presentation &&
       previous.status === next.status;
     next.created_at = sameCall && Number(previous.created_at) ? previous.created_at : now;
     next.updated_at = sameContent ? previous.updated_at || next.created_at : now;

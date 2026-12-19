@@ -44,6 +44,17 @@ describe('landing screen presentation', () => {
     expect(created.callPresentation({ presentation: 'standalone' })).toBe('standalone');
   });
 
+  test('restore uses the call session presentation instead of the landing-screen preference', () => {
+    const created = Object.create(Videocall.prototype);
+    created.browser_active = 0;
+    created.app = { options: { videocall: { presentation: 'standalone' } } };
+
+    expect(created.sessionPresentation({ presentation: 'embedded' })).toBe('embedded');
+    expect(created.sessionPresentation({})).toBe('embedded');
+    created.browser_active = 1;
+    expect(created.sessionPresentation({})).toBe('standalone');
+  });
+
   test('a saved presentation choice survives a new landing screen', () => {
     const remember = { browser_active: 0, savedPresentation: () => 'standalone' };
     const html = splash({}, remember, []);

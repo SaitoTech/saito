@@ -196,6 +196,17 @@ describe('call persistence', () => {
     created.clearSwarmcastRecovery();
   });
 
+  test('a live call persists the interface that is actually on screen', () => {
+    const { created } = harness();
+    created.activePresentation = 'embedded';
+    created.app.options.videocall.presentation = 'standalone';
+
+    created.persistCallState();
+
+    expect(created.app.options.videocall.session.presentation).toBe('embedded');
+    expect(created.app.options.videocall.presentation).toBe('standalone');
+  });
+
   test('a live YouTube address is stored on the call and cleared when the broadcast stops', () => {
     const { created } = harness();
     created.youtube = { state: 'broadcasting', ingestionUrl: 'https://a.upload.youtube.com/http_upload_hls?cid=saved&copy=0&file=' };
@@ -295,7 +306,8 @@ describe('call persistence', () => {
     expect(created.initializeCallInterface).toHaveBeenCalledWith({
       ui: 'video',
       audio: true,
-      video: true
+      video: true,
+      presentation: 'embedded'
     });
     expect(created.streams.start).toHaveBeenCalledTimes(1);
     expect(created.peers.connect).not.toHaveBeenCalled();
@@ -331,7 +343,8 @@ describe('call persistence', () => {
     expect(created.initializeCallInterface).toHaveBeenCalledWith({
       ui: 'video',
       audio: true,
-      video: true
+      video: true,
+      presentation: 'embedded'
     });
     expect(created.peers.connect).not.toHaveBeenCalled();
 
@@ -353,7 +366,53 @@ describe('call persistence', () => {
     expect(created.initializeCallInterface).toHaveBeenCalledWith({
       ui: 'voice',
       audio: true,
-      video: false
+      video: false,
+      presentation: 'embedded'
+    });
+  });
+
+  test('refresh restores the presentation that was active before reload', () => {
+    const created = liveSession('originator');
+    created.browser_active = 0;
+    created.app.options.videocall.presentation = 'standalone';
+    created.app.options.videocall.session.presentation = 'embedded';
+
+    created.restoreCall();
+
+    expect(created.initializeCallInterface).toHaveBeenCalledWith({
+      ui: 'video',
+      audio: true,
+      video: true,
+      presentation: 'embedded'
+    });
+  });
+
+  test('an older in-game session restores embedded even if /videocall last used standalone', () => {
+    const created = liveSession('originator');
+    created.browser_active = 0;
+    created.app.options.videocall.presentation = 'standalone';
+
+    created.restoreCall();
+
+    expect(created.initializeCallInterface).toHaveBeenCalledWith({
+      ui: 'video',
+      audio: true,
+      video: true,
+      presentation: 'embedded'
+    });
+  });
+
+  test('an older /videocall session restores standalone', () => {
+    const created = liveSession('originator');
+    created.browser_active = 1;
+
+    created.restoreCall();
+
+    expect(created.initializeCallInterface).toHaveBeenCalledWith({
+      ui: 'video',
+      audio: true,
+      video: true,
+      presentation: 'standalone'
     });
   });
 
