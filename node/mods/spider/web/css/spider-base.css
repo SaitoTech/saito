@@ -140,17 +140,40 @@
     transition: opacity 0.1;
   }
 
+  /* Round, glassy hint/undo buttons (overrides Font Awesome's fa-border box) */
   .icon_container > div i {
-    height: 70px;
-    width: 70px;
-    text-align: center;
-    font-size: 45px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    height: 60px;
+    width: 60px;
+    padding: 0;
+    font-size: 26px;
+    color: whitesmoke;
     cursor: pointer;
+    border: 2px solid rgba(255, 255, 255, 0.7);
+    border-radius: 50%;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.35));
+    background-color: rgba(0, 0, 0, 0.35);
+    box-shadow:
+      0 3px 8px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+    transition:
+      transform 0.1s,
+      background-color 0.15s,
+      border-color 0.15s;
   }
 
   .icon_container > div i:hover {
-    background-color: whitesmoke;
-    color: black;
+    background-color: rgba(255, 255, 255, 0.22);
+    border-color: white;
+    color: white;
+  }
+
+  .icon_container > div i:active {
+    transform: scale(0.92);
   }
 
   .draw-pile {
@@ -257,34 +280,111 @@
     filter: brightness(0.5);
   }
 
+  /* Touch play: the run you picked up, and the columns it can go to */
+  .card-slot.cs-selected img {
+    filter: brightness(0.75) sepia(0.6) saturate(2.5);
+  }
+
+  .cardstack.cs-target {
+    border-radius: 6px;
+    background-color: rgba(127, 255, 127, 0.18);
+    box-shadow: inset 0 0 0 2px rgba(127, 255, 127, 0.85);
+  }
+
   .hover.empty_slot {
     background: rgba(100, 100, 100, 0.9);
   }
 
+  /* Readable remaining-deals label on top of the busy card back */
+  .draw-pile div,
+  .draw-pile span {
+    padding: 0 4px;
+    border-radius: 4px;
+    background-color: rgba(0, 0, 0, 0.6);
+    line-height: 1.2;
+  }
+
+  /* Short landscape screens (phones): the bottom bar can't fit under the cards,
+     so the controls move into a sidebar in the empty left gutter */
   @media screen and (orientation: landscape) and (max-height: 600px) {
-    .draw-pile {
-      min-width: unset;
-    }
-    .undo {
-      font-size: 40px;
-      height: unset;
-      width: unset;
+    .card-stack-array {
+      margin: 8px 0 0 92px;
+      width: calc(100vw - 100px);
+      height: calc(100vh - 16px);
     }
 
-    .spider-score {
+    .spider-footer {
+      top: 52px;
+      bottom: 4px;
+      left: 4px;
+      width: 80px;
+      grid-template-columns: 1fr;
+      grid-template-rows: auto auto auto 1fr;
+      grid-template-areas: 'score' 'pile' 'icons' 'done';
+      justify-items: center;
+      align-items: start;
+      row-gap: 8px;
       font-size: 16px;
-      line-height: 20px;
-      padding: 5px 12px;
     }
-    .card-stack-array {
-      margin: 10px 0 0 80px;
-      height: calc(100vh - 100px);
+
+    .draw-pile {
+      grid-area: pile;
+      width: 56px;
+      height: 84px;
+      margin: 0;
+      padding: 6px 0;
+      font-size: 13px;
+    }
+
+    .draw-pile:hover {
+      font-size: 13px;
+    }
+
+    .icon_container {
+      grid-area: icons;
+      flex-direction: row;
+      gap: 6px;
+    }
+
+    .icon_container > div {
+      display: flex;
     }
 
     .icon_container > div i {
-      height: 40px;
-      width: 40px;
-      font-size: 25px;
+      height: 36px;
+      width: 36px;
+      font-size: 16px;
+    }
+
+    .spider-score {
+      grid-area: score;
+      font-size: 13px;
+      line-height: 16px;
+      padding: 4px 6px;
+    }
+
+    /* Completed suits pile up downwards, each showing a strip */
+    .completed_stack_box {
+      grid-area: done;
+      height: auto;
+      flex-direction: column;
+      align-items: center;
+      line-height: normal;
+    }
+
+    .completed_stack {
+      width: 36px;
+      height: 55px;
+      margin: 0;
+    }
+
+    .completed_stack + .completed_stack {
+      margin-top: -40px;
+    }
+
+    .completed_stack .card-slot {
+      width: 36px;
+      height: 55px;
     }
   }
 
@@ -294,10 +394,72 @@
       grid-template-rows: 1fr 1fr;
     }
 
+    /* use the full width so the cards can be as big as possible */
+    .card-stack-array {
+      width: calc(100vw - 6px);
+      margin: 50px 3px;
+      grid-template-columns: repeat(10, 1fr);
+      grid-gap: 1px;
+    }
+
+    .card-stack-array .card-slot,
+    #helper .card-slot {
+      width: 9.5vw;
+      height: 14.54vw;
+    }
+
+    #helper {
+      width: 9.5vw;
+    }
+
+    .spider-footer {
+      grid-template-columns: minmax(0, 1fr) auto auto auto;
+      grid-template-rows: auto;
+      grid-column-gap: 6px;
+      padding: 0 4px;
+      box-sizing: border-box;
+      align-items: center;
+    }
+
+    .draw-pile {
+      width: 13vw;
+      height: 20vw;
+      margin: 0 0 4px;
+      padding: 4px 0;
+      font-size: 12px;
+    }
+
+    .draw-pile:hover {
+      font-size: 12px;
+    }
+
+    /* Overlap completed suits so all 8 fit beside the controls */
+    .completed_stack_box {
+      height: auto;
+      align-items: end;
+      line-height: normal;
+      padding-left: 12px; /* each stack's cards fan up to 12px to the left */
+    }
+
+    .completed_stack {
+      width: 9.5vw;
+      height: 14.54vw;
+      margin-left: 0;
+    }
+
+    .completed_stack + .completed_stack {
+      margin-left: -6.5vw;
+    }
+
+    .completed_stack .card-slot {
+      width: 9.5vw;
+      height: 14.54vw;
+    }
+
     .spider-score {
-      font-size: 14px;
-      line-height: 18px;
-      padding: 4px 8px;
+      font-size: 13px;
+      line-height: 16px;
+      padding: 4px 6px;
     }
 
     /* the footer row is only ~12vw tall here, so put the buttons side by side */
@@ -312,9 +474,9 @@
     }
 
     .icon_container > div i {
-      height: 36px;
-      width: 36px;
-      font-size: 22px;
+      height: 34px;
+      width: 34px;
+      font-size: 15px;
     }
   }
 }
