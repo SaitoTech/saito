@@ -223,6 +223,18 @@ class GameMenu {
           app.browser.requestFullscreen();
         }
       });
+      // On mobile, Exit is a top-level item so players don't have to dig into the Game submenu.
+      // CSS hides this icon on desktop and hides the nested Game > Exit item on mobile.
+      this.addMenuIcon({
+        text: '<i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>',
+        mobile_text: 'Exit Game',
+        id: 'game-menu-mobile-exit',
+        class: 'game-menu-mobile-only',
+        callback: function (app, game_mod) {
+          game_mod.menu.hideAllMenus();
+          game_mod.exitGame();
+        }
+      });
     }
 
     const gameTitle = this.escapeHTML(
