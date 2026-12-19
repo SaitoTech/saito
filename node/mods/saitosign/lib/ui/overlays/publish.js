@@ -35,6 +35,26 @@ const { addUser, copy, resolveSigner } = require('../../document');
 const { shareMetadata } = require('../../transaction');
 const { shareLink } = require('../../share-protocol');
 const { configuredPublicOrigin } = require('../../recovery');
+const { isShortCode } = require('../../email-code');
+
+
+function normalizeAddress(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+// Email the sender assigned to this signer, once the document is finalized.
+function assignedEmail(record, index) {
+  if (!record || !record.finalized) return '';
+  const user = Array.isArray(record.users) ? record.users[index] : null;
+  return String(user?.email || '').trim();
+}
+
+function maskEmail(value) {
+  const [name, domain] = String(value || '').split('@');
+  if (!domain) return value;
+  const head = name.slice(0, 1);
+  return `${head}${'*'.repeat(Math.max(name.length - 1, 2))}@${domain}`;
+}
 
 class PublishOverlay {
   constructor(app, mod) {
@@ -76,9 +96,18 @@ class PublishOverlay {
     }
     this.state = flow.resolveInitial(this.state, this.workflowRequirements(this.state.canChooseTier));
     if (entry === 'prepare' && !this.mod.document?.finalized && this.state.canChooseTier) {
+      // QA: the separate "Verification Requirements" screen cost a click
+      // even though email is always required and already ticked. The
+      // optional photo / licence checks now sit on "Ready to send?".
       this.state.entry = 'prepare';
-      this.state.step = 'select';
-      this.state.history = [];
+      this.writeShare();
+      this.state = {
+        ...this.state,
+        step: 'ready',
+        history: [],
+        allowUnfinalize: false
+      };
+      this.state = this.summaryState(this.state);
     } else if (this.state.step === 'share' && !this.mod.document?.finalized) {
       this.state.entry = 'prepare';
       this.state.step = 'ready';
@@ -425,13 +454,13 @@ class PublishOverlay {
     this.presentSignatureUpload();
   }
 
-  async downloadCompletedDocument() {
+  async downloadCompletedDocument(format = 'pdf') {
     if (this.completedDownload) {
       return;
     }
     this.completedDownload = true;
     try {
-      await this.mod.exportDocument();
+      await this.mod.exportDocument({ format });
     } finally {
       this.completedDownload = false;
     }
@@ -490,6 +519,25 @@ class PublishOverlay {
     };
     this.overlay.show(PublishTemplate(this.state));
     this.attachEvents();
+    this.autoSendEmailCode();
+  }
+
+  // QA: the signer has just said who they are, and the sender fixed their
+  // email address when sending. Send the code straight away instead of
+  // waiting for a "Send verification email" click.
+  autoSendEmailCode() {
+    const email = (this.state.verificationMethods || []).find((method) => method.id === 'email');
+    if (!email || email.status !== 'pending' || email.selected === false) {
+      return;
+    }
+    if (!assignedEmail(this.mod.document, this.state.you?.index)) {
+      return;
+    }
+    setTimeout(() => {
+      if (this.state.step === 'verify' && document.querySelector('[data-verify-email]')) {
+        this.sendEmail();
+      }
+    }, 0);
   }
 
   async confirmReady() {
@@ -630,8 +678,11 @@ class PublishOverlay {
     this.overlay.close();
   }
 
+  // QA M6: closing a dialog with x used to jump to the home page, so lay users
+  // thought their document was gone. Now x simply closes the dialog and
+  // leaves the document on screen; "Return to home page" is still offered.
   returnsHomeOnClose() {
-    return this.state.step === 'signature-uploaded' || this.state.step === 'share-sent';
+    return false;
   }
 
   syncOverlayClose() {
@@ -733,6 +784,14 @@ class PublishOverlay {
     root.dataset.bound = '1';
 
     root.addEventListener('input', (event) => {
+      // QA: submit by itself once all six digits are typed or pasted.
+      if (event.target.matches('[data-verify-signature]')) {
+        this.state = { ...this.state, pendingCode: event.target.value };
+        if (isShortCode(event.target.value) && !this.state.checking) {
+          this.submitSignature();
+        }
+        return;
+      }
       const view = this.state.shareView;
       if (!view) {
         return;
@@ -764,7 +823,7 @@ class PublishOverlay {
         return;
       }
       const option = event.target.closest('[data-share-option]');
-      if (option && this.state.step === 'select' && this.state.canChooseTier) {
+      if (option && (this.state.step === 'select' || this.state.step === 'ready') && this.state.canChooseTier) {
         this.state = flow.setShareOption(this.state, option.dataset.shareOption, option.checked);
         this.writeShare();
         return;
@@ -956,6 +1015,13 @@ class PublishOverlay {
         return;
       }
 
+      if (action.dataset.publishAction === 'sign-after-send') {
+        // QA M1: the sender is also a signer; go straight into signing.
+        this.close();
+        this.mod.main?.workspace?.requestIdentityVerification?.();
+        return;
+      }
+
       if (action.dataset.publishAction === 'copy-uploaded-link') {
         this.copyUploadedLink();
         return;
@@ -967,7 +1033,12 @@ class PublishOverlay {
       }
 
       if (action.dataset.publishAction === 'download-completed') {
-        this.downloadCompletedDocument();
+        this.downloadCompletedDocument('pdf');
+        return;
+      }
+
+      if (action.dataset.publishAction === 'download-evidence') {
+        this.downloadCompletedDocument('zip');
         return;
       }
 
@@ -1320,6 +1391,19 @@ class PublishOverlay {
       this.paintSlide();
       return;
     }
+    // QA C2: once the sender has finalized the document, a signer must verify
+    // the exact address the sender entered for them. Changing it here used to
+    // overwrite the signer's email and still count as "verified".
+    const assigned = assignedEmail(this.mod.document, this.state.you.index);
+    if (assigned && normalizeAddress(email) !== normalizeAddress(assigned)) {
+      this.state = {
+        ...this.state,
+        verifyError: `This document was sent to ${maskEmail(assigned)}. Please verify that address. If it is wrong, ask the sender to correct it.`
+      };
+      if (input) input.value = assigned;
+      this.paintSlide();
+      return;
+    }
     clearEmailIdentifier(this.app, publickey);
     clearEmailIdentifier(this.app, this.app.wallet?.publicKey);
     const live = this.mod.document.users[this.state.you.index];
@@ -1362,19 +1446,21 @@ class PublishOverlay {
               this.serverkey = res.publickey;
             }
             if (res?.success && res.publickey) {
-              this.keepVerification(res, email, publickey).then(() => {
-                this.rememberDevCode(res);
-                this.paintSlide();
-              }).catch(() => {
-                this.state = { ...this.state, verifyError: 'This server cannot send a verification email.' };
-                this.paintSlide();
-              });
+              // QA C1: a successful send only means the email is on its way.
+              // The signer must enter the code from the email (or open the
+              // emailed link) before the address counts as verified. A code
+              // returned by an older server is ignored.
+              this.state = flow.markMethodSent(this.state, 'email');
+              this.rememberDevCode(res);
+              this.paintSlide();
+              this.focusCodeInput();
               return;
             }
             if (res?.error && this.serverkey) {
               this.state = flow.markMethodSent(this.state, 'email');
               this.rememberDevCode(res);
               this.paintSlide();
+              this.focusCodeInput();
               return;
             }
             if (!res) {
@@ -1396,8 +1482,15 @@ class PublishOverlay {
     });
   }
 
+  focusCodeInput() {
+    const input = document.querySelector('[data-verify-signature]');
+    if (input && !input.disabled && typeof input.focus === 'function') {
+      try { input.focus({ preventScroll: true }); } catch (err) {}
+    }
+  }
+
   showMailUnreachable() {
-    this.state = { ...this.state, verifyError: 'error: mail server cannot be reached...' };
+    this.state = { ...this.state, verifyError: 'We could not reach the email service. Please check your connection and try again.' };
     this.paintSlide();
   }
 
@@ -1429,7 +1522,9 @@ class PublishOverlay {
   }
 
   rememberDevCode(res) {
-    if (!this.mod.dev) {
+    // QA: only a server running in development mode marks its reply with
+    // dev: true; the browser no longer decides this for itself.
+    if (res?.dev !== true) {
       return;
     }
     const code = String((res && (res.signature || res.error)) || '').trim();
@@ -1450,22 +1545,44 @@ class PublishOverlay {
     if (this.mod.retired || this.state.checking) {
       return;
     }
-    const signature = document.querySelector('[data-verify-signature]')?.value.trim() || '';
+    const typed = document.querySelector('[data-verify-signature]')?.value.trim() || '';
     const email = this.state.you?.email || '';
     const publickey = this.state.you?.publicKey || '';
-    if (!signature || !email || !publickey || !this.serverkey) {
+    if (!typed || !email || !publickey || !this.serverkey) {
       this.state = {
         ...this.state,
-        pendingCode: signature,
-        verifyError: 'Paste the cryptographic code from the email.'
+        pendingCode: typed,
+        verifyError: 'Enter the 6-digit code from the email.'
       };
       this.paintSlide();
       return;
     }
 
-    this.state = { ...this.state, checking: true, pendingCode: signature, verifyError: '' };
+    this.state = { ...this.state, checking: true, pendingCode: typed, verifyError: '' };
     this.paintSlide();
-    await wait(700);
+
+    // QA: a 6-digit code is exchanged with the server for the signed proof.
+    // A long code pasted from an older email is still accepted as before.
+    let signature = typed;
+    if (isShortCode(typed)) {
+      const redeemed = await this.redeemShortCode(email, publickey, typed.replace(/\s+/g, ''));
+      if (!redeemed.success) {
+        this.state = {
+          ...this.state,
+          checking: false,
+          pendingCode: typed,
+          verifyError: redeemed.error || 'That code could not be checked. Please try again.'
+        };
+        this.paintSlide();
+        return;
+      }
+      signature = redeemed.signature;
+      if (redeemed.publickey) {
+        this.serverkey = redeemed.publickey;
+      }
+    } else {
+      await wait(700);
+    }
 
     const valid = verifyEmailSignature(this.app, email, publickey, signature, this.serverkey);
     if (!valid) {
@@ -1494,10 +1611,49 @@ class PublishOverlay {
     this.mod.persistDraft({ code: signature, document: copy(this.mod.document) }).catch(() => {});
     rememberEmail(this.app, publickey, email);
     this.state = flow.markMethodVerified(
-      { ...this.state, checking: false, pendingCode: '', verifyError: '' },
+      { ...this.state, checking: false, pendingCode: '', verifyError: '', devCode: '' },
       'email'
     );
     this.paintSlide();
+    this.advanceWhenVerified();
+  }
+
+  redeemShortCode(email, publickey, code) {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (value) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(value || { success: false });
+      };
+      const timer = setTimeout(() => finish({ success: false, error: 'The server did not answer. Please try again.' }), 15000);
+      try {
+        Promise.resolve(this.app.network.sendRequestAsTransaction(
+          'saitosign redeem email code',
+          { email, publickey, code },
+          (res) => finish(res)
+        )).catch(() => finish({ success: false, error: 'The server could not be reached. Please try again.' }));
+      } catch (err) {
+        finish({ success: false, error: 'The server could not be reached. Please try again.' });
+      }
+    });
+  }
+
+  // QA: when nothing else is required (the usual email-only case), go on to
+  // signing by itself after a short "verified" pause, saving a click.
+  advanceWhenVerified() {
+    if (this.state.step !== 'verify' || this.state.afterVerify !== 'sign') {
+      return;
+    }
+    if (!flow.requiredComplete(this.withKnownVerifications(this.state))) {
+      return;
+    }
+    setTimeout(() => {
+      if (this.state.step === 'verify' && this.state.afterVerify === 'sign') {
+        this.continueAfterVerification();
+      }
+    }, 1200);
   }
 
   takePhoto() {
@@ -1839,7 +1995,7 @@ function photoNotice(message) {
 
 function duplicateSignerNotice() {
   if (typeof siteMessage === 'function') {
-    siteMessage('Adding multiple users with the same email address is not permitted.', 3000);
+    siteMessage('That email address is already used by another signer on this document. Each signer needs their own email address.', 3000);
   }
 }
 

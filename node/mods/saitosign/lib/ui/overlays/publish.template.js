@@ -50,7 +50,7 @@ function primary(state) {
     case 'verify':
       return { label: 'Continue', action: 'advance', disabled: !flow.requiredComplete(state) };
     case 'ready':
-      return { label: 'Continue', action: 'ready-yes' };
+      return { label: state.entry === 'prepare' && !state.finalized ? 'Send' : 'Continue', action: 'ready-yes' };
     case 'share':
     case 'signer':
     case 'decide-sign':
