@@ -149,6 +149,10 @@
   display: none;
 }
 
+.game-menu > ul > li.game-menu-mobile-only {
+  display: none;
+}
+
 .game-menu .notification::before {
   content: '!';
   color: var(--saito-white);
@@ -300,6 +304,17 @@
 
   .game-menu-mobile-fullscreen-icon {
     display: inline-block;
+  }
+
+  .game-menu > ul > li.game-menu-icon.game-menu-mobile-only {
+    display: flex;
+    /* keep Exit Game at the end of the list, after the game's own options */
+    order: 1;
+  }
+
+  /* Exit is promoted to a top-level item on mobile, so drop the nested copy */
+  .game-menu .game-menu-sub-option.game-exit {
+    display: none;
   }
 
   .game-menu-icon-label,
