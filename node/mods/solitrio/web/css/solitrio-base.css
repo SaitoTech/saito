@@ -85,7 +85,10 @@
     grid-template-rows: 1fr 1fr 1fr 1fr;
     width: 1250px;
     max-width: min(80vw, 156vh);
+    /* dvh = the height actually visible, so mobile browser bars don't push the board off-screen */
+    max-width: min(80vw, 156dvh);
     grid-gap: min(5px, 1vh);
+    grid-gap: min(5px, 1dvh);
     height: fit-content;
     transition: filter 1s;
   }
@@ -98,6 +101,8 @@
   .slot,
   .selected .slot.empty {
     width: 100%;
+    /* without this, the aspect-ratio min size lets columns grow past their 1fr share */
+    min-width: 0;
     cursor: pointer;
     /* keep card proportions (imgs are 200x306) so rows/columns of empty slots don't collapse */
     aspect-ratio: 200 / 306;
@@ -113,6 +118,7 @@
    when the misclick class is removed */
   .slot img,
   .animated_elem img {
+    display: block; /* no inline baseline gap under the card */
     width: 100%;
     transition:
       transform 0.35s,
@@ -139,8 +145,10 @@
       margin-top: unset;
       max-width: 150px;
       max-height: 100vh;
+      max-height: 100dvh;
       height: fit-content;
       top: 50vh;
+      top: 50dvh;
       transform: translateY(-50%);
     }
 
@@ -154,8 +162,12 @@
 
     .rowbox {
       margin-top: 50vh;
+      margin-top: 50dvh;
       transform: translateY(-50%);
       padding: 15px;
+      /* leave room for the padding so the bottom row stays on screen */
+      max-width: min(80vw, calc(156vh - 40px));
+      max-width: min(80vw, calc(156dvh - 40px));
       order: 2;
     }
   }
@@ -209,7 +221,9 @@
       grid-template-rows: repeat(10, 1fr);
       column-gap: min(12px, 3vw);
       row-gap: min(5px, 0.6vh);
+      row-gap: min(5px, 0.6dvh);
       max-width: min(96vw, 27vh);
+      max-width: min(96vw, 27dvh);
     }
   }
 
