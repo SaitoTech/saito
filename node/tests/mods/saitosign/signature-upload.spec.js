@@ -156,6 +156,9 @@ test('a timeout or rejection does not count as server acceptance', () => {
   assert.match(skipped.message, /not connected to a shared copy/);
 });
 
+// Each upload keeps its progress screen up for at least 3 seconds
+// (PROGRESS_MINIMUM_MS) and this test uploads twice, so it needs more than
+// Jest's default 5-second limit.
 test('Continue uploads through the existing shared-document upload and keeps local signatures on failure', async () => {
   const cryptoApp = app();
   const record = await finalizedRecord(cryptoApp);
@@ -184,7 +187,7 @@ test('Continue uploads through the existing shared-document upload and keeps loc
   assert.doesNotMatch(error.body, /Your signature has been added|Everyone has signed/);
   assert.doesNotMatch(error.body, /data-signer-audit/);
   assert.equal(publish.mod.document, record);
-});
+}, 15000);
 
 test('an accepted server upload shows the success screen and ignores a second click while uploading', async () => {
   const cryptoApp = app();
