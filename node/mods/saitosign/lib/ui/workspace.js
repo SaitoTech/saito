@@ -12,6 +12,7 @@ const {
   ACTION_TYPES,
   addUser,
   resolveSigner,
+  adoptTypedName,
   renameUser,
   removeUser,
   addAction,
@@ -164,7 +165,7 @@ class Workspace {
         this.walletRestart = null;
         this.mod.declineWalletRestart();
       }
-    });
+    }, { signed: outcome?.signed === true });
   }
 
   show() {
@@ -416,7 +417,11 @@ class Workspace {
       const decision = resolveSigner(doc, known?.email || name, known ? known.name : undefined);
       if (decision.action === 'existing') {
         if (decision.conflict) {
-          duplicateSignerNotice();
+          if (known?.name && adoptTypedName(doc, decision.index, known.name, this.app.wallet?.publicKey)) {
+            renamedSignerNotice(known.name);
+          } else {
+            duplicateSignerNotice();
+          }
         }
         this.arrived = decision.index;
         this.adding_signer = false;
@@ -610,7 +615,12 @@ class Workspace {
       const decision = resolveSigner(doc, intent.email || intent.newName, intent.email ? intent.newName : undefined);
       if (decision.action === 'existing') {
         if (decision.conflict) {
-          duplicateSignerNotice();
+          if (adoptTypedName(doc, decision.index, intent.newName, this.app.wallet?.publicKey)) {
+            rememberSigner(this.app, doc.users[decision.index].name, doc.users[decision.index].email);
+            renamedSignerNotice(doc.users[decision.index].name);
+          } else {
+            duplicateSignerNotice();
+          }
         }
         user = decision.index;
       } else {
@@ -2105,11 +2115,17 @@ class Workspace {
         return {
           page,
           editable: canConfigure(this.app, doc, this.mod),
-          fields: awaitingIdentity ? [] : actionsOnPage(doc, page).filter(includeAction).map((action) => {
+          // QA 20 Dec: a signer also sees signatures other people have
+          // already made (read-only), not just their own boxes. Before, the
+          // other lines looked blank until the finished PDF.
+          fields: awaitingIdentity ? [] : actionsOnPage(doc, page).filter((action) => {
+            return includeAction(action) || (shared && fieldDone(this.app, action, doc));
+          }).map((action) => {
             const name = doc.users[action.user]?.name || '';
             const signed = fieldDone(this.app, action, doc);
             const kind = typeLabel(action.type, signed);
             return {
+              readonly: !includeAction(action),
               id: action.id,
               type: action.type,
               name,
@@ -2878,6 +2894,12 @@ function signerRelation(app, user, record) {
     recognized,
     verified: recognized && verificationSatisfied(app, record, user)
   };
+}
+
+function renamedSignerNotice(name) {
+  if (typeof siteMessage === 'function') {
+    siteMessage(`Name updated to ${name}.`, 2500);
+  }
 }
 
 function duplicateSignerNotice() {

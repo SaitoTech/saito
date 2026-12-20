@@ -11,10 +11,7 @@ function knownSignerList(people, id) {
   if (!list.length) {
     return '';
   }
-  const options = list.map((person) => `
-    <option value="${escapeHTML(person.name)}">${escapeHTML(person.email)}</option>
-    <option value="${escapeHTML(person.email)}">${escapeHTML(person.name)}</option>
-  `).join('');
+  const options = list.map((person) => `<option value="${escapeHTML(person.name)}" label="${escapeHTML(person.email)}"></option>`).join('');
   return `<datalist id="${id}">${options}</datalist>`;
 }
 
@@ -181,7 +178,7 @@ function fieldsHTML(page) {
   const placed = page.fields
     .map(
       (field) => `
-        <button type="button" class="field${field.signed ? ' signed' : ''}${field.active ? ' active' : ''}${field.confirming ? ' confirming' : ''}" data-field-id="${field.id}" data-box-type="${escapeHTML(field.type || '')}" style="left:${pct(field.x)};top:${pct(field.y)};width:${pct(field.width)};height:${pct(field.height)}${field.signed ? '' : `;background:${field.color};border-color:${field.color}`}">
+        <button type="button" class="field${field.signed ? ' signed' : ''}${field.readonly ? ' readonly' : ''}${field.active ? ' active' : ''}${field.confirming ? ' confirming' : ''}" ${field.readonly ? 'tabindex="-1" aria-disabled="true"' : `data-field-id="${field.id}"`} data-box-type="${escapeHTML(field.type || '')}" style="left:${pct(field.x)};top:${pct(field.y)};width:${pct(field.width)};height:${pct(field.height)}${field.signed ? '' : `;background:${field.color};border-color:${field.color}`}">
           <span class="text">${escapeHTML(field.label)}</span>
           ${handlesHTML(page.editable)}
         </button>

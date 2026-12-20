@@ -270,6 +270,22 @@ const UPLOAD_PROGRESS = {
 const EMAIL_DELIVERY_NOTICE = 'SaitoSign could not send the notification emails. Your document was uploaded successfully. You can still access its status and share it using the available link.';
 
 function signatureUploadSlide(state) {
+  if (state.uploadError && /already signed this document/i.test(state.uploadError)) {
+    return {
+      title: 'Already signed',
+      body: `
+        <div class="share-step share-result">
+          <div class="share-confirm">
+            <p class="share-status">You've already signed this document</p>
+            <p class="share-instruction">Your earlier signature is safe. This page was showing an older version. Open your invitation link again to see the latest version.</p>
+            <div class="share-backup">
+              <button type="button" class="share-text-link" data-publish-action="close">Return to the document</button>
+            </div>
+          </div>
+        </div>
+      `
+    };
+  }
   if (state.uploadError) {
     return {
       title: 'Upload not confirmed',
