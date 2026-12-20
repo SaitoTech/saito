@@ -416,8 +416,16 @@ class SaitoSign extends ModTemplate {
     if (!result?.success || result.is_encrypted || !result.document_hash || result.document_hash === share.serverHash) {
       return false;
     }
+    const previous = this.share;
+    const previousLoad = this.shareLoad;
     this.share = null;
     await this.openSharedLink();
+    if (!this.share) {
+      // Could not load the newer copy: keep the page as it was.
+      this.share = previous;
+      this.shareLoad = previousLoad;
+      return false;
+    }
     if (typeof siteMessage === 'function') {
       siteMessage('This document changed while the page was open. You are now seeing the latest version.', 4000);
     }
