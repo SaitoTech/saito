@@ -168,7 +168,7 @@ class Videocall extends ModTemplate {
 
       if (!this.swarmcastRoute && app.browser.returnURLParameter('stun_video_chat')) {
         this.room_obj = JSON.parse(
-          app.crypto.base64ToString(app.browser.returnURLParameter('stun_video_chat'))
+          app.crypto.base64ToString(app.browser.returnURLParameter('stun_video_chat').replace(/ /g, '+'))
         );
 
         // JOIN THE ROOM
@@ -550,7 +550,7 @@ class Videocall extends ModTemplate {
         if (pair[0] == 'stun_video_chat') {
           return {
             processLink: (link) => {
-              this.room_obj = JSON.parse(this.app.crypto.base64ToString(pair[1]));
+              this.room_obj = JSON.parse(this.app.crypto.base64ToString(pair[1].replace(/ /g, '+')));
               this.renderInto('.saito-overlay');
             }
           };
@@ -1448,7 +1448,7 @@ class Videocall extends ModTemplate {
     let base64obj = this.app.crypto.stringToBase64(JSON.stringify(room_obj));
 
     let call_link = window.location.origin + '/videocall/';
-    call_link = `${call_link}?stun_video_chat=${base64obj}`;
+    call_link = `${call_link}?stun_video_chat=${encodeURIComponent(base64obj)}`;
 
     return call_link;
   }

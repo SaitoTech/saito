@@ -53,6 +53,8 @@ class Storage {
     }
     const response = await fetch('/options');
     let receivedOptions = await response.json();
+    // Old clients allowed a saved bundle URL to replace the browser client.
+    delete receivedOptions.bundle;
     const logPeers = (source: string) => {
       const peers = this.app.options?.peers;
       const n = Array.isArray(peers) ? peers.length : 0;
@@ -78,9 +80,17 @@ class Storage {
       }
     };
     if (typeof Storage !== 'undefined') {
+      let referrer = null;
+      try {
+        referrer = sessionStorage.getItem('saito-referrer');
+        sessionStorage.removeItem('saito-referrer');
+      } catch {
+        // Referral metadata is optional when session storage is unavailable.
+      }
       const data = localStorage.getItem('options');
       if (data != 'null' && data != null) {
         this.app.options = JSON.parse(data);
+        delete this.app.options.bundle;
         this.app.options.consensus = receivedOptions.consensus;
         this.app.options.defaultModule = receivedOptions.defaultModule;
         // Cached wallet previously only refreshed consensus from the server; peers stayed
@@ -98,6 +108,10 @@ class Storage {
         await this.readExternalRecords();
         logPeers('localStorage+merge');
         return;
+      }
+      // Only new installations can inherit a pending contact from /r.
+      if (referrer && /^[1-9A-HJ-NP-Za-km-z]{44,45}$/.test(referrer)) {
+        receivedOptions.encrypt = { ...receivedOptions.encrypt, pending: [referrer] };
       }
     }
     this.app.options = receivedOptions;

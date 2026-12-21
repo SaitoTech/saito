@@ -1,5 +1,5 @@
 module.exports = (app, mod, group, chat_open) => {
-  let id = group.id;
+  const id = app.browser.escapeHTML(group.id);
 
   let last_msg = '<em>new chat</em>';
   let time = '';
@@ -28,7 +28,7 @@ module.exports = (app, mod, group, chat_open) => {
     }
   }
 
-  let identicon_source = id;
+  let identicon_source = group.id;
 
   if (group.members.length == 2 && !group?.member_ids) {
     for (let mem of group.members) {
@@ -58,9 +58,9 @@ module.exports = (app, mod, group, chat_open) => {
   }
 
   let html = `
-  <div class="${classes}" id="saito-user-${id}" data-id="${id}" data-disable="true">
+  <div class="${app.browser.escapeHTML(classes)}" id="saito-user-${id}" data-id="${id}" data-disable="true">
     <div class="saito-identicon-box">
-      <img class="saito-identicon" src="${imgsrc}" data-disable="true"/>
+      <img class="saito-identicon" src="${app.browser.escapeHTML(imgsrc)}" data-disable="true"/>
       <div class="online-status-indicator"><i class="fa-solid fa-bolt-lightning"></i></div>
     </div>
     <div class="saito-address saito-address-long">
@@ -82,7 +82,7 @@ module.exports = (app, mod, group, chat_open) => {
     html += `<div class="saito-notification-dot">@</div>`;
   }
   if (group.unread > 0) {
-    html += `<div class="saito-notification-dot">${group.unread}</div>`;
+    html += `<div class="saito-notification-dot">${app.browser.escapeHTML(group.unread)}</div>`;
   }
 
   html += `</div>

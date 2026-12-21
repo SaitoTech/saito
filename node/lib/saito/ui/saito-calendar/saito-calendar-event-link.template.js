@@ -7,11 +7,11 @@ module.exports = (app, event) => {
             <img class="saito-header-logo" alt="Logo" src="/saito/img/logo.svg" />
         </div>
             <section class="saito-calendar-event-link-body">
-                <h2>${event.identifier}</h2>
+                <h2>${app.browser.escapeHTML(event.identifier)}</h2>
                 <div class="call-details">
                     <p><strong>Start Time:</strong> ${formattedStartTime}</p>
-                    <p><strong>Duration:</strong> ${event.duration}</p>
-                    <p><strong>Description:</strong> ${event.description}</p>
+                    <p><strong>Duration:</strong> ${app.browser.escapeHTML(event.duration)}</p>
+                    <p><strong>Description:</strong> ${app.browser.escapeHTML(event.description)}</p>
                     <div class="time-to-call"></div>
                 </div>
                 `;
