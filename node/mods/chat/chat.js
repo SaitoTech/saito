@@ -13,6 +13,14 @@ const ChatSettings = require('./lib/overlays/chat-manager-menu');
 const ChatSidebar = require('./lib/appspace/chat-sidebar');
 const HomePage = require('./index');
 const FileShare = require('./lib/fileshare');
+const NoticeMention = require('./lib/notice-mention.template');
+const {
+  isChatId,
+  isGroupInvite,
+  decodeGroupInvite,
+  isMemberMap,
+  isStoredChatGroup
+} = require('./lib/group-validation');
 
 class Chat extends ModTemplate {
   constructor(app) {
@@ -216,31 +224,30 @@ class Chat extends ModTemplate {
     let chat_id = this.app.browser.returnURLParameter('chat_id');
 
     if (chat_id) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('chat_id');
+      window.history.replaceState(window.history.state, '', url);
       if (this.app.crypto.isPublicKey(chat_id)) {
-        //data.key = public key(s) of other chat parties
         this.app.connection.emit('open-chat-with', { key: chat_id });
-      } else {
-        let chat_group = JSON.parse(this.app.crypto.base64ToString(chat_id));
-
-        console.log('CHAT LINK:', chat_group);
-
-        let search = this.returnGroup(chat_group.id);
-        if (search) {
-          //data.id = group id
-          this.app.connection.emit('open-chat-with', {
-            id: chat_group.id
-          });
-        } else {
-          // Simulate receiving the original create group transaction
-
-          let newtx = await this.app.wallet.createUnsignedTransactionWithDefaultFee(this.publicKey);
-          newtx.msg = chat_group;
-
-          this.receiveCreateGroupTransaction(newtx);
-        }
+        return;
       }
 
-      window.history.replaceState({}, document.title, '/' + this.slug);
+      const invite = decodeGroupInvite(this.app, chat_id);
+      if (!invite) {
+        siteMessage('Invalid chat invitation', 3000);
+        return;
+      }
+      if (this.returnGroup(invite.id)) {
+        this.app.connection.emit('open-chat-with', { id: invite.id });
+        return;
+      }
+
+      // Simulate receiving the original create group transaction.
+      const newtx = await this.app.wallet.createUnsignedTransactionWithDefaultFee(this.publicKey);
+      if (newtx) {
+        newtx.msg = invite;
+        await this.receiveCreateGroupTransaction(newtx);
+      }
     } else if (
       !mobile &&
       this.groups.length &&
@@ -755,7 +762,7 @@ class Chat extends ModTemplate {
   }
 
   createFreshGroup(name, id) {
-    if (this.returnGroup(id)) {
+    if (!isChatId(id) || this.returnGroup(id)) {
       return;
     }
 
@@ -1075,10 +1082,8 @@ class Chat extends ModTemplate {
     if (tx.isTo(this.publicKey)) {
       let txmsg = tx.returnMessage();
 
-      console.log('Receiving group creation tx', txmsg);
-
-      //I already have the group
-      if (this.returnGroup(txmsg.id)) {
+      // This also handles group creation received directly over the network.
+      if (!isGroupInvite(this.app, txmsg) || this.returnGroup(txmsg.id)) {
         return;
       }
 
@@ -1111,10 +1116,8 @@ class Chat extends ModTemplate {
       this.saveChatGroup(newGroup);
 
       if (tx.isFrom(txmsg.admin)) {
-        tx.msg.message = `<div class="saito-chat-notice"><span class="saito-mention saito-address" data-id="${
-          txmsg.admin
-        }">${this.app.keychain.returnUsername(txmsg.admin)}</span>
-              <span> created the group ${txmsg.name}</span></div>`;
+        tx.msg.message = `<div class="saito-chat-notice">${NoticeMention(this.app, txmsg.admin)}
+              <span> created the group ${this.app.browser.escapeHTML(txmsg.name)}</span></div>`;
         tx.notice = true;
         this.addTransactionToGroup(newGroup, tx);
       }
@@ -1188,13 +1191,9 @@ class Chat extends ModTemplate {
       if (!group.members.includes(new_member)) {
         group.members.push(new_member);
         tx.msg.message = `<div class="saito-chat-notice">
-                      <span class="saito-mention saito-address" data-id="${new_member}">${this.app.keychain.returnUsername(
-                        txmsg.invited_by
-                      )}</span>
+                      ${NoticeMention(this.app, txmsg.invited_by)}
                       <span> added </span>
-                      <span class="saito-mention saito-address" data-id="${new_member}">${this.app.keychain.returnUsername(
-                        new_member
-                      )}</span>
+                      ${NoticeMention(this.app, new_member)}
                       <span> joined the group</span>
                     </div>`;
         tx.notice = true;
@@ -1211,7 +1210,8 @@ class Chat extends ModTemplate {
       this.sendUpdateGroupTransaction(group, new_member);
 
       if (tx.isTo(this.publicKey)) {
-        siteMessage(`${this.app.keychain.returnUsername(new_member)} joined ${group.name}`, 3000);
+        const message = `${this.app.keychain.returnUsername(new_member)} joined ${group.name}`;
+        siteMessage(this.app.browser.escapeHTML(message), 3000);
       }
     }
   }
@@ -1264,8 +1264,11 @@ class Chat extends ModTemplate {
       return;
     }
 
+    if (!group.member_ids || !isMemberMap(this.app, txmsg.member_ids)) {
+      return;
+    }
+
     if (tx.isTo(group.id)) {
-      console.log('CHAT UPDATE:', txmsg);
       let sender = tx.from[0].publicKey;
 
       if (group.member_ids[sender] !== 'admin') {
@@ -1292,9 +1295,7 @@ class Chat extends ModTemplate {
       if (txmsg.group_name !== group.name) {
         const safeName = this.app.browser.escapeHTML(String(txmsg.group_name || ''));
         notice += `<div class="saito-chat-notice">
-        <span class="saito-mention saito-address" data-id="${sender}">${this.app.keychain.returnUsername(
-          sender
-        )}</span>
+        ${NoticeMention(this.app, sender)}
         <span> changed the name of the group to ${safeName}</span></div>`;
         group.name = String(txmsg.group_name || '');
       }
@@ -1305,13 +1306,9 @@ class Chat extends ModTemplate {
           if (txmsg.member_ids[i] == 'admin') {
             group.member_ids[i] = 'admin';
             notice += `<div class="saito-chat-notice">
-                    <span class="saito-mention saito-address" data-id="${sender}">${this.app.keychain.returnUsername(
-                      sender
-                    )}</span>
+                    ${NoticeMention(this.app, sender)}
                     <span>granted admin rights to </span>
-                    <span class="saito-mention saito-address" data-id="${i}">${this.app.keychain.returnUsername(
-                      i
-                    )}</span>
+                    ${NoticeMention(this.app, i)}
                     </div>`;
             add_member = 1;
           }
@@ -1410,20 +1407,14 @@ class Chat extends ModTemplate {
           if (tx.isFrom(txmsg.member_id)) {
             group.member_ids[txmsg.member_id] = 0;
             tx.msg.message = `<div class="saito-chat-notice">
-                          <span class="saito-mention saito-address" data-id="${
-                            txmsg.member_id
-                          }">${this.app.keychain.returnUsername(txmsg.member_id)}</span>
+                          ${NoticeMention(this.app, txmsg.member_id)}
                           <span>left the group</span></div>`;
           } else {
             group.member_ids[txmsg.member_id] = -1;
             tx.msg.message = `<div class="saito-chat-notice">
-                          <span class="saito-mention saito-address" data-id="${sender}">${this.app.keychain.returnUsername(
-                            sender
-                          )}</span>
+                          ${NoticeMention(this.app, sender)}
                           <span> kicked </span>
-                          <span class="saito-mention saito-address" data-id="${
-                            txmsg.member_id
-                          }">${this.app.keychain.returnUsername(txmsg.member_id)}</span>
+                          ${NoticeMention(this.app, txmsg.member_id)}
                           <span> out of the group</span>
                         </div>`;
           }
@@ -1607,6 +1598,10 @@ class Chat extends ModTemplate {
       //console.log(JSON.parse(JSON.stringify(txmsg)));
     }
 
+    if (!isChatId(txmsg?.group_id)) {
+      return;
+    }
+
     if (this.app.modules.moderate(tx) == -1) {
       console.log('Refuse chat message from blocked account');
       return;
@@ -1691,9 +1686,7 @@ class Chat extends ModTemplate {
             !this.communityGroup.members.includes(key)
           ) {
             let new_message = `<div class="saito-chat-notice">
-              <span class="saito-mention saito-address" data-id="${key}">${this.app.keychain.returnUsername(
-                key
-              )}</span>
+              ${NoticeMention(this.app, key)}
               <span> is blocked and cannot respond </span>
             </div>`;
 
@@ -1740,7 +1733,7 @@ class Chat extends ModTemplate {
       if (block?.date) {
         html += `<div class="saito-time-stamp">${block.date}</div>`;
       } else if (block?.notice) {
-        html += `<div class="saito-time-stamp">${block.notice}</div>`;
+        html += `<div class="saito-time-stamp">${this.app.browser.sanitize(block.notice)}</div>`;
       } else {
         if (block.length > 0) {
           let sender = '';
@@ -2480,7 +2473,10 @@ class Chat extends ModTemplate {
       }
     }
 
-    if (this.app.options.chat.groups?.length == 0) {
+    if (!Array.isArray(this.app.options.chat.groups)) {
+      this.app.options.chat.groups = [];
+    }
+    if (this.app.options.chat.groups.length === 0) {
       this.createDefaultChatsFromKeys();
     }
   }
@@ -2499,28 +2495,24 @@ class Chat extends ModTemplate {
       return;
     }
 
-    let chat_self = this;
-    //console.log("Reading local DB");
-    let count = 0;
-    for (let g_id of this.app.options.chat.groups) {
-      let value = await this.app.storage.getLocalForageItem(`chat_${g_id}`);
-      if (value) {
-        let currentGroup = chat_self.returnGroup(g_id);
-        if (currentGroup) {
-          value.members = currentGroup.members;
-          currentGroup = Object.assign(currentGroup, value);
-        } else {
-          chat_self.groups.push(value);
-        }
+    for (const g_id of this.app.options.chat.groups) {
+      if (!isChatId(g_id)) {
+        continue;
+      }
+      const value = await this.app.storage.getLocalForageItem(`chat_${g_id}`);
+      // Leave invalid records on disk for recovery, but never merge or render them.
+      if (!isStoredChatGroup(this.app, g_id, value)) {
+        continue;
+      }
 
-        currentGroup = chat_self.returnGroup(g_id);
-        if (!currentGroup?.last_read_message) {
-          if (currentGroup.txs.length > 0) {
-            currentGroup.last_read_message = currentGroup.txs.slice(-1)[0].signature;
-          }
-        }
-
-        //console.log(value);
+      const currentGroup = this.returnGroup(g_id);
+      if (!value.last_read_message && value.txs.length > 0) {
+        value.last_read_message = value.txs[value.txs.length - 1].signature;
+      }
+      if (currentGroup) {
+        Object.assign(currentGroup, value, { members: currentGroup.members });
+      } else {
+        this.groups.push(value);
       }
     }
     this.createDefaultChatsFromKeys();
@@ -2528,7 +2520,7 @@ class Chat extends ModTemplate {
   }
 
   saveChatGroup(group) {
-    if (!this.app.BROWSER || !group?.id) {
+    if (!this.app.BROWSER || !isChatId(group?.id)) {
       return;
     }
     let chat_self = this;
@@ -2617,7 +2609,7 @@ class Chat extends ModTemplate {
 
     let base64obj = this.app.crypto.stringToBase64(JSON.stringify(obj));
 
-    let link = window.location.origin + '/chat?chat_id=' + base64obj;
+    let link = window.location.origin + '/chat?chat_id=' + encodeURIComponent(base64obj);
     navigator.clipboard.writeText(link);
     siteMessage('Link Copied', 2000);
   }

@@ -28,7 +28,7 @@ module.exports = (app, mod, chat_group) => {
       }
 
       if (mod.black_list.includes(other_party)) {
-        html += `<div id="unblock" class="saito-modal-menu-option" data-id="${other_party}"><i class="fa-regular fa-circle-check"></i><div>Unblock</div></div>`;
+        html += `<div id="unblock" class="saito-modal-menu-option" data-id="${app.browser.escapeHTML(other_party)}"><i class="fa-regular fa-circle-check"></i><div>Unblock</div></div>`;
       } else {
         html += `<div id="block" class="saito-modal-menu-option"><i class="fas fa-ban"></i><div>Block</div></div>`;
       }

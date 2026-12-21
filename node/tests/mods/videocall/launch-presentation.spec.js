@@ -19,6 +19,15 @@ function choice(mod, checked) {
 }
 
 describe('landing screen presentation', () => {
+  test.each([0, 1])('invite IDs stay out of the splash HTML (browser_active=%i)', (browser_active) => {
+    const render = (call_id) => splash({}, { browser_active, room_obj: { call_id } }, []);
+    const html = render('room-123');
+
+    expect(html).toContain('Join Meeting');
+    expect(html).not.toContain('room-123');
+    expect(render('Room "A" & <B>')).toBe(html);
+  });
+
   test('a direct launch defaults to standalone and a host launch defaults to embedded', () => {
     const direct = splash({}, { browser_active: 1 }, []);
     const hosted = splash({}, { browser_active: 0 }, []);

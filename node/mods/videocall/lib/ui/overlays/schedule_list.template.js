@@ -5,6 +5,7 @@ module.exports = (comp, auto_join) => {
             <div class="scheduled-calls">`;
 
   for (let call of comp.keys) {
+    const publicKey = comp.app.browser.escapeHTML(call.publicKey);
     let startTime = new Date(call?.startTime);
     let participants = call?.profile?.participants || [];
 
@@ -31,14 +32,14 @@ module.exports = (comp, auto_join) => {
       mainBtn = 'Copy Link';
     }
 
-    html += `<div class="call-schedule-card-container" data-id="${call.publicKey}">
+    html += `<div class="call-schedule-card-container" data-id="${publicKey}">
                     <div class="call-schedule-card-item">Start Time: <span class="card-value">${startTime.toLocaleString()}</span></div>
-                    <div class="call-schedule-card-item">Duration: <span class="card-value">${call?.duration || ''}</span></div>
-                    <div class="call-schedule-card-item">Description: <span class="card-value">${description}</span></div>
-                    <div class="call-schedule-card-item call-countdown" data-id="${call.publicKey}">Call starts in...</div>
+                    <div class="call-schedule-card-item">Duration: <span class="card-value">${comp.app.browser.escapeHTML(call?.duration || '')}</span></div>
+                    <div class="call-schedule-card-item">Description: <span class="card-value">${comp.app.browser.escapeHTML(description)}</span></div>
+                    <div class="call-schedule-card-item call-countdown" data-id="${publicKey}">Call starts in...</div>
                     <div class="call-schedule-buttons">
-                        <button class="delete-call-button saito-button-secondary" data-id="${call.publicKey}">Delete</button>
-                        <div class="enter-call-button saito-button-primary hidden" data-id="${call.publicKey}">${mainBtn}</div>
+                        <button class="delete-call-button saito-button-secondary" data-id="${publicKey}">Delete</button>
+                        <div class="enter-call-button saito-button-primary hidden" data-id="${publicKey}">${mainBtn}</div>
                     </div>
                 </div>`;
   }

@@ -16,7 +16,7 @@ module.exports = (app, mod, keys) => {
 
   let mode = null;
   if (mod.room_obj) {
-    html += `<div class="saito-button-primary stunx-appspace-launch-call-btn" id="createRoom" data-id="${mod.room_obj?.call_id}">Join Meeting</div>`;
+    html += `<div class="saito-button-primary stunx-appspace-launch-call-btn" id="createRoom">Join Meeting</div>`;
     mode = 'join';
   } else if (keys.length > 0) {
     html += `<div class="saito-button-primary stunx-appspace-launch-call-btn" id="joinScheduleRoom">JOIN CALL</div>`;

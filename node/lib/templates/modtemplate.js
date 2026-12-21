@@ -357,11 +357,10 @@ class ModTemplate {
       await this.components[i].render();
     }
 
-    if (this.app.browser.returnURLParameter('event')) {
-      let event = JSON.parse(
-        this.app.crypto.base64ToString(this.app.browser.returnURLParameter('event'))
-      );
-      if (!this?.eventOverlay) {
+    const invite = this.app.browser.returnURLParameter('event');
+    if (invite && !this.eventOverlay) {
+      const event = SaitoCalendarEvent.parseInvite(this.app, invite);
+      if (event) {
         this.eventOverlay = new SaitoCalendarEvent(this.app, this, event);
         this.eventOverlay.render();
       }
