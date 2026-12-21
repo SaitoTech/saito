@@ -54,9 +54,7 @@ test('archive writes, reads, and deletes preserve large transaction files', () =
   });
 });
 
-test('Archive stores and retrieves large transactions in data/archive', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'saito-archive-location-'));
-  const databaseDir = path.join(root, 'databases');
+function archiveServer(root) {
   const app = {
     BROWSER: 0,
     connection: { on() {} },
@@ -64,19 +62,36 @@ test('Archive stores and retrieves large transactions in data/archive', async ()
     options: { archive: { last_prune: Date.now() } },
     crypto: { generateRandomBytes: async (length) => Buffer.alloc(length, 7) }
   };
-  const storage = new StorageCore(app, root);
-  app.storage = storage;
-  storage.database_dir = databaseDir;
+  app.storage = new StorageCore(app, root);
+  return app;
+}
+
+test.each(['default', 'custom'])('Archive uses the %s SQLite directory', async (location) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'saito-archive-location-'));
+  const databaseDir = location === 'custom' ? path.join(root, 'databases') : root;
+  const app = archiveServer(root);
+  const { storage } = app;
   const archive = new Archive(app);
   const timer = jest.spyOn(global, 'setInterval').mockImplementation(() => 0);
   try {
-    fs.mkdirSync(databaseDir);
+    if (location === 'custom') {
+      fs.mkdirSync(databaseDir);
+      storage.config_dir = path.join(root, 'config');
+      fs.mkdirSync(storage.config_dir);
+      const options = { database_dir: databaseDir + path.sep };
+      fs.writeFileSync(path.join(storage.config_dir, 'options'), JSON.stringify(options));
+      await storage.loadOptions();
+      // A legacy symlink in the default location must not affect the configured directory.
+      fs.symlinkSync(path.join(databaseDir, 'archive'), path.join(root, 'archive'), 'dir');
+    }
     await archive.initialize(app);
+    const archiveDir = path.join(fs.realpathSync(databaseDir), 'archive');
+    assert.equal(archive.directory, archiveDir);
     const db = await storage.returnDatabaseByName('archive');
     await db.exec(fs.readFileSync(path.join(__dirname, '../../mods/archive/sql/archives1.sql'), 'utf8'));
     let body = 'a'.repeat(50001);
     const tx = { signature: validSignature, from: [{ publicKey: 'sender' }], timestamp: 1, serialize_to_web: () => body };
-    const filename = path.join(archive.directory, validSignature);
+    const filename = path.join(archiveDir, validSignature);
     const expectedNonce = Buffer.alloc(12, 7).toString('hex');
     const opened = [];
     const storageFs = storage.returnFileSystem();
@@ -94,7 +109,9 @@ test('Archive stores and retrieves large transactions in data/archive', async ()
       assert.equal((await archive.loadTransactions({ sig: validSignature }))[0].tx, body);
       assert.equal(await archive.deleteTransaction(tx), true);
       assert.equal(fs.existsSync(filename), false);
-      assert.equal(fs.existsSync(path.join(root, 'archive')), false);
+      if (location === 'custom') {
+        assert.equal(fs.lstatSync(path.join(root, 'archive')).isSymbolicLink(), true);
+      }
       const temporaryNames = opened.filter((file) => file.endsWith('.tmp'));
       assert.equal(temporaryNames.length, 2);
       for (const file of temporaryNames) {
@@ -106,6 +123,21 @@ test('Archive stores and retrieves large transactions in data/archive', async ()
   } finally {
     timer.mockRestore();
     await Promise.all(storage.db.map((db) => db.close()));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Archive rejects a symlink beside the configured database', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'saito-archive-symlink-'));
+  const app = archiveServer(root);
+  app.storage.database_dir = path.join(root, 'databases');
+  try {
+    fs.mkdirSync(app.storage.database_dir);
+    fs.symlinkSync(root, path.join(app.storage.database_dir, 'archive'), 'dir');
+    await expect(new Archive(app).initialize(app)).rejects.toThrow(
+      'Archive directory must not be a symlink'
+    );
+  } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

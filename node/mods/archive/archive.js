@@ -145,7 +145,11 @@ class Archive extends ModTemplate {
     await super.initialize(app);
     this.load();
 
-    this.directory = 'data/archive';
+    // File-backed transactions live beside archive.sq3, even with a custom database_dir.
+    if (!app.BROWSER) {
+      const databaseFile = app.storage.resolveDatabaseFilename('archive');
+      this.directory = path.join(path.dirname(databaseFile), 'archive');
+    }
     this.files = new Files(this.directory);
 
     if (app.BROWSER) {
