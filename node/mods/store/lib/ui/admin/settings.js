@@ -169,6 +169,7 @@ class AdminSettings {
     }
     this.attachEvents(host);
     this.paintStatus();
+    this.previewHeaderIdentity();
     if (this.promptOpen) {
       const dialog = host.querySelector('.store-settings-dialog');
       if (dialog && typeof dialog.showModal === 'function' && !dialog.open) {
@@ -223,9 +224,24 @@ class AdminSettings {
     }
   }
 
+  previewHeaderIdentity() {
+    const header = this.mod?.header;
+    if (!header || typeof header.setIdentity !== 'function') {
+      return;
+    }
+    const logo = String(this.logo || '');
+    header.setIdentity({
+      name: this.name,
+      description: this.description,
+      has_logo: logo.startsWith('data:image/') || header.storeIdentity?.has_logo === true,
+      logo_updated_at: header.storeIdentity?.logo_updated_at || 0
+    });
+  }
+
   scheduleIdentitySave() {
     this.identityDirty = true;
     this.markUnsaved();
+    this.previewHeaderIdentity();
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
       void this.flush();
@@ -333,6 +349,13 @@ class AdminSettings {
         void this.flush();
       }
     }
+  }
+
+  dismissCategoryPrompt() {
+    this.promptOpen = false;
+    this.promptError = '';
+    this.promptValue = '';
+    this.render();
   }
 
   addCategory(name) {
@@ -491,10 +514,25 @@ class AdminSettings {
       this.promptValue = '';
       this.render();
     });
-    host.querySelector('[data-action="cancel-category"]')?.addEventListener('click', () => {
-      this.promptOpen = false;
-      this.promptError = '';
-      this.render();
+    host.querySelector('[data-action="close-category"]')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      this.dismissCategoryPrompt();
+    });
+    const dialog = host.querySelector('.store-settings-dialog');
+    dialog?.addEventListener('click', (event) => {
+      const rect = dialog.getBoundingClientRect();
+      const inside =
+        event.clientX >= rect.left &&
+        event.clientX <= rect.right &&
+        event.clientY >= rect.top &&
+        event.clientY <= rect.bottom;
+      if (!inside) {
+        this.dismissCategoryPrompt();
+      }
+    });
+    dialog?.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      this.dismissCategoryPrompt();
     });
     host.querySelector('[data-category-form]')?.addEventListener('submit', (event) => {
       event.preventDefault();

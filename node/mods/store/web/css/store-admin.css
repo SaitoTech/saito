@@ -150,6 +150,20 @@
   min-width: 0;
 }
 
+.store .merchant-welcome-link {
+  flex: 0 0 auto;
+  color: var(--saito-foreground);
+  font-size: var(--font-size-medium);
+  line-height: 1.4;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.store .merchant-welcome-link:hover,
+.store .merchant-welcome-link:focus-visible {
+  color: var(--saito-primary);
+}
+
 .store .merchant-lead {
   margin: 0;
   max-width: 36rem;
@@ -294,8 +308,15 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--saito-space-md);
-  padding: var(--saito-space-md) 0;
+  padding: 0.95rem 0;
   border-top: 1px solid var(--saito-border);
+}
+
+.store .merchant-task-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
 }
 
 .store .merchant-task-mark {
@@ -319,8 +340,8 @@
 .store .merchant-task-title {
   margin: 0;
   font-size: 1.5rem;
-  font-family: var(--saito-font-medium);
-  line-height: 1.35;
+  font-family: var(--saito-font-heavy);
+  line-height: 1.3;
   color: var(--saito-foreground);
 }
 
@@ -329,9 +350,10 @@
 }
 
 .store .merchant-task-body {
-  margin: 0.25rem 0 0;
+  margin: 0;
   font-size: 1.35rem;
-  line-height: 1.45;
+  font-weight: 400;
+  line-height: 1.4;
   color: var(--saito-muted-foreground);
 }
 
@@ -948,7 +970,7 @@
   }
 
   .store .store-admin-page-header .saito-button-primary,
-  .store .merchant-welcome-heading .saito-button-primary,
+  .store .merchant-welcome-heading .merchant-welcome-link,
   .store .store-admin-page-header .store-settings-save {
     width: auto;
   }

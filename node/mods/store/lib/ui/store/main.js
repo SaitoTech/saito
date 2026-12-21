@@ -107,7 +107,8 @@ class Main {
       store.classList.remove('store-moderate');
     }
 
-    const sellerKey = next === 'marketplace' ? '' : String(publicKey || '').trim();
+    const sellerKey =
+      next === 'marketplace' ? '' : String(publicKey || this.mod.publicKey || '').trim();
     this.mod.header?.setStorefront(sellerKey);
 
     if (next === 'admin') {
@@ -115,6 +116,7 @@ class Main {
         dashboardView: this.menu.dashboardView || 'store-admin'
       });
       this.mod.header?.syncOwnStoreBanner?.();
+      void this.mod.header?.refreshIdentity?.();
       return;
     }
 

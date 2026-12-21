@@ -15,7 +15,6 @@ function successBanner() {
       </button>
       <p class="title">Successful Listing!</p>
       <p class="body">Your listing is now live on the Saito Network.</p>
-      <p class="body">If you'd like to modify its price, description or sales terms, you can do so at any time by opening your listing.</p>
     </aside>
   `;
 }
@@ -95,7 +94,7 @@ function taskState(home, progress, loaded) {
     {
       id: 'product',
       title: 'Add your first product',
-      body: 'Publish a product so customers have something to buy.',
+      body: 'List something for sale so customers have something to buy.',
       action: 'list-item',
       label: 'Add product',
       done: published
@@ -103,15 +102,15 @@ function taskState(home, progress, loaded) {
     {
       id: 'customize',
       title: 'Customize your store',
-      body: 'Add your store identity and configure its appearance.',
+      body: 'Give your store a name and configure its appearance.',
       action: 'open-settings',
       label: 'Store settings',
       done: customized
     },
     {
       id: 'preview',
-      title: 'Preview your storefront',
-      body: 'Open the public store and see how your products appear to customers.',
+      title: 'Preview your store',
+      body: 'See what your store looks like to customers.',
       action: 'preview-store',
       label: 'Preview store',
       done: !!progress?.previewed
@@ -119,9 +118,9 @@ function taskState(home, progress, loaded) {
     {
       id: 'share',
       title: 'Share your store',
-      body: 'Open your storefront and share it with customers.',
+      body: 'Open your store and share it with customers.',
       action: 'share-store',
-      label: 'Open storefront',
+      label: 'View Store',
       done: !!progress?.shared
     }
   ];
@@ -205,7 +204,7 @@ function dashboard({
         <h2 class="store-admin-page-title">Welcome to Your Store</h2>
         ${
           shareUrl
-            ? `<a class="saito-button-primary" data-action="preview-store" href="${url}">View Store</a>`
+            ? `<a class="merchant-welcome-link" data-action="preview-store" href="${url}">View your store</a>`
             : ''
         }
       </div>
@@ -274,7 +273,7 @@ function dashboard({
             </div>
             ${
               failed
-                ? '<p class="merchant-checklist-note">Product and storefront setup stay open until the store records can be loaded.</p>'
+                ? '<p class="merchant-checklist-note">Product and store setup stay open until the store records can be loaded.</p>'
                 : ''
             }
             <ol class="merchant-tasks">${taskItems}</ol>`

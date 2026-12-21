@@ -385,7 +385,8 @@
   max-width: calc(100vw - 2rem);
   max-height: calc(100dvh - 2rem);
   margin: auto;
-  padding: 1.2rem;
+  padding: 1.6rem 1.2rem 1.2rem;
+  overflow: visible;
   border: 1px solid var(--settings-border);
   border-radius: 0.6rem;
   background: var(--settings-card);
@@ -396,14 +397,22 @@
   background: color-mix(in srgb, #000 35%, transparent);
 }
 
+.store-settings-dialog .saito-overlay-closebox {
+  display: block;
+  top: 0.55rem;
+  right: 0.55rem;
+}
+
 .store-settings-dialog form {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .store-settings-dialog p {
   margin: 0;
+  padding-right: 3.6rem;
 }
 
 .store-settings-dialog-actions {

@@ -27,8 +27,8 @@ module.exports = ({ showResale = false } = {}) => {
     <div class="listing-choice">
       <header>
         <div class="heading">
-          <h2>What do you want to sell on the store?</h2>
-          <p class="lede">You can sell or rent NFTs, files, applications, or physical items.</p>
+          <h2>What do you want to sell?</h2>
+          <p class="lede">Sell or rent NFTs, applications or physical merchandise...</p>
         </div>
       </header>
       <div class="body">

@@ -127,13 +127,15 @@ module.exports = ({
 
       ${additional}
 
-      <dialog class="store-settings-dialog">
+      <dialog class="store-settings-dialog" aria-labelledby="store-settings-category-title">
+        <button type="button" class="saito-overlay-closebox" data-action="close-category" aria-label="Close">
+          <i class="fas fa-times-circle saito-overlay-closebox-btn" aria-hidden="true"></i>
+        </button>
         <form data-category-form>
-          <p>Category name</p>
+          <p id="store-settings-category-title">Category name</p>
           <input type="text" data-new-name maxlength="40" value="${escapeHtml(promptValue)}" />
           <p class="store-settings-error">${escapeHtml(promptError)}</p>
           <div class="store-settings-dialog-actions">
-            <button type="button" class="saito-button-secondary" data-action="cancel-category">Cancel</button>
             <button type="submit" class="saito-button-primary">Add</button>
           </div>
         </form>
