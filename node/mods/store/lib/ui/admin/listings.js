@@ -198,9 +198,7 @@ class AdminListings {
       host.innerHTML = `
         <div class="storefront-empty storefront-listings-empty">
           <div class="empty store-empty-state">
-            <p>You haven't created any listings yet.</p>
-            <p>Create your first listing to start selling on the Saito Store.</p>
-            <button type="button" class="saito-button-primary" data-action="add-listing">Add Listing</button>
+            <p>You haven't listed anything for sale yet.</p>
           </div>
         </div>
       `;
@@ -208,10 +206,6 @@ class AdminListings {
         footer.hidden = true;
         footer.innerHTML = '';
       }
-      host.querySelector('[data-action="add-listing"]')?.addEventListener('click', (event) => {
-        event.preventDefault();
-        this.onSell?.();
-      });
       return;
     }
 

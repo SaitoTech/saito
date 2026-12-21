@@ -1,5 +1,4 @@
 const MenuTemplate = require('./menu.template');
-const { isStoreWeb3Active } = require('./listing-approval');
 
 class Menu {
   constructor(app, mod, container = '', callbacks = {}) {
@@ -72,8 +71,7 @@ class Menu {
     }
 
     const html = MenuTemplate.dashboard({
-      dashboardView: this.dashboardView,
-      showWithdrawals: isStoreWeb3Active(this.app)
+      dashboardView: this.dashboardView
     });
 
     this.app.browser.replaceElementContentBySelector(html, this.container);
@@ -163,7 +161,7 @@ class Menu {
   setMode(mode = 'browse', { dashboardView = this.dashboardView } = {}) {
     this.mode = mode === 'dashboard' ? 'dashboard' : 'browse';
     if (dashboardView) {
-      this.dashboardView = ['store-admin', 'active', 'sold', 'withdrawals', 'settings'].includes(dashboardView)
+      this.dashboardView = ['store-admin', 'active', 'sold', 'withdrawals', 'shipping', 'settings'].includes(dashboardView)
         ? dashboardView
         : 'store-admin';
     }
@@ -171,7 +169,7 @@ class Menu {
   }
 
   setDashboardView(dashboardView = 'store-admin') {
-    this.dashboardView = ['store-admin', 'active', 'sold', 'withdrawals', 'settings'].includes(dashboardView)
+    this.dashboardView = ['store-admin', 'active', 'sold', 'withdrawals', 'shipping', 'settings'].includes(dashboardView)
       ? dashboardView
       : 'store-admin';
     if (this.mode !== 'dashboard' || !this.container) {
@@ -197,7 +195,7 @@ class Menu {
 
   setActive(view = '') {
     if (this.mode === 'dashboard') {
-      this.dashboardView = ['store-admin', 'active', 'sold', 'withdrawals', 'settings'].includes(view)
+      this.dashboardView = ['store-admin', 'active', 'sold', 'withdrawals', 'shipping', 'settings'].includes(view)
         ? view
         : this.dashboardView;
     } else {

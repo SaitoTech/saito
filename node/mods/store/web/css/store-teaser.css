@@ -263,21 +263,24 @@
   font-size: var(--font-size-medium);
 }
 
-/* Public seller storefront only. Each wrapped row is centered on its own,
-   so a short first or last row stays grouped instead of stretching apart. */
+/* Public seller storefront. Tracks stay at the card width and pack from
+   the left, so one listing does not stretch or sit in the center. */
 .store.user-store .teasers {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: flex-start;
-  align-content: flex-start;
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, var(--store-card-width)), var(--store-card-width))
+  );
+  justify-content: start;
+  justify-items: stretch;
+  align-items: start;
+  align-content: start;
   gap: var(--teaser-gap);
   width: 100%;
 }
 
 .store.user-store .teasers .teaser {
   box-sizing: border-box;
-  flex: 0 0 var(--store-card-width);
-  width: var(--store-card-width);
-  max-width: 100%;
+  width: 100%;
+  max-width: var(--store-card-width);
 }

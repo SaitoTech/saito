@@ -27,7 +27,8 @@ function formatAmount(value) {
 }
 
 module.exports = ({ rows = [] } = {}) => {
-  const body = rows.length
+  const hasEligible = rows.some((row) => decimalIsPositive(row.eligible));
+  const body = hasEligible
     ? rows
         .map((row) => {
           const ticker = escapeHtml(row.ticker);
@@ -53,16 +54,26 @@ module.exports = ({ rows = [] } = {}) => {
             </tr>`;
         })
         .join('')
-    : `<tr><td class="empty" colspan="2">No web3 currencies are available from this server.</td></tr>`;
+    : '';
 
   return `
     <div class="storefront-admin">
-    <section class="store-withdrawals">
-      <h2 class="store-admin-page-title">Your web3 crypto balance:</h2>
-      <table class="balances">
-        <tbody>${body}</tbody>
-      </table>
-    </section>
+      <div class="store-admin-page-header">
+        <h2 class="store-admin-page-title">Withdrawals</h2>
+      </div>
+      ${
+        hasEligible
+          ? `<section class="store-withdrawals">
+        <table class="balances">
+          <tbody>${body}</tbody>
+        </table>
+      </section>`
+          : `<div class="storefront-empty">
+        <div class="empty store-empty-state">
+          <p>You have no balance in non-SAITO cryptocurrencies.</p>
+        </div>
+      </div>`
+      }
     </div>
   `;
 };

@@ -590,6 +590,7 @@ impl Transaction {
         if self.transaction_type != TransactionType::ATR {
             self.payout_fee_contribution = self.total_fees;
         }
+
     }
     /// calculate cumulative routing work in block
     pub fn generate_total_work(&mut self, public_key: &SaitoPublicKey) {

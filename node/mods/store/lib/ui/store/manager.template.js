@@ -7,6 +7,7 @@ module.exports = () => {
     <section data-panel="admin-listings"></section>
     <section data-panel="sales"></section>
     <section data-panel="withdrawals"></section>
+    <section data-panel="shipping"></section>
     <section data-panel="moderate"></section>
   `;
 };

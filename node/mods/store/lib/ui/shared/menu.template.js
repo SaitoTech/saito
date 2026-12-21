@@ -1,6 +1,6 @@
-/** Seller sidebar. Home is the merchant dashboard. Withdrawals appear only when web3 payouts exist. */
-function dashboardTemplate({ dashboardView = 'store-admin', showWithdrawals = false } = {}) {
-  const view = ['store-admin', 'active', 'sold', 'withdrawals', 'settings'].includes(dashboardView)
+/** Seller sidebar. Home is the merchant dashboard. */
+function dashboardTemplate({ dashboardView = 'store-admin' } = {}) {
+  const view = ['store-admin', 'active', 'sold', 'withdrawals', 'shipping', 'settings'].includes(dashboardView)
     ? dashboardView
     : 'store-admin';
 
@@ -17,7 +17,8 @@ function dashboardTemplate({ dashboardView = 'store-admin', showWithdrawals = fa
       ${item('store-admin', 'Home')}
       ${item('active', 'Listings')}
       ${item('sold', 'Sales')}
-      ${showWithdrawals ? item('withdrawals', 'Withdrawals') : ''}
+      ${item('shipping', 'Shipping')}
+      ${item('withdrawals', 'Withdrawals')}
       ${item('settings', 'Settings', { action: 'settings' })}
     </ul>
   `;

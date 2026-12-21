@@ -86,7 +86,7 @@
 }
 
 .store.user-store {
-  --store-card-width: 18rem;
+  --store-card-width: calc(18rem * 1.15);
   --store-user-rhythm: var(--saito-space-lg);
   grid-template-columns: minmax(0, 1fr);
   gap: var(--store-user-rhythm);
@@ -136,6 +136,7 @@
 .store > .main-column > .manager > [data-panel='admin-listings'].is-active,
 .store > .main-column > .manager > [data-panel='sales'].is-active,
 .store > .main-column > .manager > [data-panel='withdrawals'].is-active,
+.store > .main-column > .manager > [data-panel='shipping'].is-active,
 .store > .main-column > .manager > [data-panel='moderate'].is-active {
   display: contents;
 }

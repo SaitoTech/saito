@@ -170,6 +170,9 @@ class Main {
     this.listing_choice.onPhysical = (defaults) => {
       this.startPhysicalListing(defaults || {});
     };
+    this.listing_choice.onResale = (defaults) => {
+      this.nft_picker.render(defaults || {});
+    };
     this.nft_picker.onSelect = (nft, defaults) => {
       if (normalizeListingMode(defaults?.listing_mode) === 'rent') {
         this.rental_listing.render({ source_nft: nft, defaults });
@@ -246,6 +249,11 @@ class Main {
 
     if (view === 'withdrawals') {
       this.openWithdrawals();
+      return;
+    }
+
+    if (view === 'shipping') {
+      this.openShipping();
       return;
     }
 
@@ -472,6 +480,15 @@ class Main {
     this.menu.dashboardView = 'withdrawals';
     this.setComposition('admin');
     this.manager.showWithdrawals();
+    if (this.mod.publicKey) {
+      this.setAdminUrl(this.mod.publicKey);
+    }
+  }
+
+  openShipping() {
+    this.menu.dashboardView = 'shipping';
+    this.setComposition('admin');
+    this.manager.showShipping();
     if (this.mod.publicKey) {
       this.setAdminUrl(this.mod.publicKey);
     }
