@@ -348,6 +348,8 @@
   justify-content: space-between;
   gap: var(--saito-space-xl);
   flex-wrap: wrap;
+  position: static;
+  padding-right: 0;
 }
 
 .listing-detail .purchase-price,
@@ -483,11 +485,6 @@
   width: 100%;
 }
 
-.listing-detail.view .purchase-controls {
-  position: static;
-  padding-right: 0;
-}
-
 .listing-detail .amount {
   margin: 0;
   font-size: 2.5rem;
@@ -538,15 +535,6 @@
 
 .listing-detail .facts dt::after {
   content: none;
-}
-
-.listing-detail .seller-key {
-  font-family: var(--saito-font-mono, ui-monospace, monospace);
-  font-size: 1.15rem;
-  line-height: 1.4;
-  word-break: break-all;
-  overflow-wrap: anywhere;
-  white-space: normal;
 }
 
 /* Rental purchase checkout — same shell as sale; no quantity control */

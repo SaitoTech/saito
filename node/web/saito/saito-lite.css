@@ -221,13 +221,18 @@ html .saito-sync .saito-overlay-form-header-title {
   color: var(--saito-primary-foreground);
 }
 
-html .saito-overlay-closebox::before,
-html .saito-overlay-closebox::after {
-  background: #6e1616;
+html .saito-overlay-closebox {
+  background: var(--saito-primary);
 }
 
-html .saito-overlay-closebox:hover::before,
-html .saito-overlay-closebox:hover::after {
+html .saito-overlay-closebox:hover {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--saito-white) 18%, transparent), transparent),
+    var(--saito-primary);
+}
+
+html .saito-overlay-closebox::before,
+html .saito-overlay-closebox::after {
   background: #ffffff;
 }
 
@@ -362,7 +367,7 @@ html img.saito-identicon {
 
 /* Generic site toast. Success banners stay green in the app that owns them. */
 html #site-message-wrapper {
-  background: var(--saito-card);
-  color: var(--saito-foreground);
+  background: var(--saito-primary);
+  color: #ffffff;
   border: 1px solid var(--saito-primary);
 }

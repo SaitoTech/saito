@@ -1,17 +1,100 @@
 const ModTemplate = require('../../lib/templates/modtemplate');
-const StoreHeader = require('./lib/ui/header');
+const StoreHeader = require('./lib/ui/shared/header');
 const PeerService = require('saito-js/lib/peer_service').default;
-const Main = require('./lib/ui/main');
-const Warehouse = require('./lib/warehouse');
-const transactions = require('./lib/transactions');
-const { serveCachedImageResponse } = require('./lib/images');
-const { normalizeOffset, normalizePageSize } = require('./lib/categories');
-const { parseStorePath, isCategoryId } = require('./lib/navigation');
+const Main = require('./lib/ui/store/main');
+const Database = require('./lib/database');
+const Merchant = require('./lib/merchant');
+const Listings = require('./lib/listings');
+const Moderation = require('./lib/moderation');
+const Orders = require('./lib/orders');
+const Withdrawals = require('./lib/withdrawals');
+const storeProtocol = require('./lib/transactions');
+const { serveCachedImageResponse, initializeImageCache } = require('./lib/images');
+const { isCategoryId, isNftId, isListingSignature } = require('./lib/categories');
 const index = require('./index');
-const StoreWithdrawals = require('./lib/withdrawal');
-const StoreAdmin = require('./lib/admin/store-admin');
+const SaitoAdmin = require('./lib/ui/saito-admin');
 const Transaction = require('../../lib/saito/transaction').default;
 const { TransactionType } = require('saito-js/lib/transaction');
+
+function loadTransactionFromPeer(app, signature, peer = 'localhost') {
+  return new Promise((resolve) => {
+    if (!signature || !app?.storage?.loadTransactions) {
+      resolve(null);
+      return;
+    }
+
+    app.storage.loadTransactions(
+      { sig: signature },
+      (txs) => {
+        resolve(txs?.[0] || null);
+      },
+      peer
+    );
+  });
+}
+
+function parseStorePath(slug = 'store', pathname = '') {
+  const empty = {
+    publicKey: '',
+    admin: false,
+    moderate: false,
+    category: '',
+    featured: false,
+    signature: '',
+    nft_id: ''
+  };
+  const base = '/' + String(slug || 'store');
+  const path = String(pathname || '');
+  if (path !== base && !path.startsWith(`${base}/`)) {
+    return empty;
+  }
+  const segments = path
+    .substring(base.length)
+    .split('/')
+    .filter((segment) => segment.length > 0)
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch (err) {
+        return segment;
+      }
+    });
+
+  if (!segments.length) {
+    return { ...empty, featured: true };
+  }
+  if (segments.length === 1 && segments[0] === 'moderate') {
+    return { ...empty, moderate: true };
+  }
+  if (segments.length === 1 && segments[0] === 'cache') {
+    return { ...empty, featured: true };
+  }
+  if (segments.length === 2 && segments[0] === 'listing') {
+    return { ...empty, signature: segments[1] };
+  }
+  if (segments.length === 2 && segments[0] === 'category' && isCategoryId(segments[1])) {
+    return { ...empty, category: segments[1], featured: false };
+  }
+  if (segments.length === 1) {
+    return { ...empty, publicKey: segments[0], featured: true };
+  }
+  if (segments.length === 2 && segments[1] === 'admin') {
+    return { ...empty, publicKey: segments[0], admin: true };
+  }
+  if (segments.length === 2) {
+    const tail = segments[1];
+    if (isListingSignature(tail)) {
+      return { ...empty, publicKey: segments[0], signature: tail };
+    }
+    if (isNftId(tail)) {
+      return { ...empty, publicKey: segments[0], nft_id: tail };
+    }
+    if (isCategoryId(tail)) {
+      return { ...empty, publicKey: segments[0], category: tail, featured: false };
+    }
+  }
+  return empty;
+}
 
 class Store extends ModTemplate {
   constructor(app) {
@@ -35,9 +118,9 @@ class Store extends ModTemplate {
 
     this.main = null;
     this.header = null;
-    this.summaries = {};
     this.image_cache = {};
     this.store_public_key = '';
+    this.physical_nft_descriptor = null;
     // Saved treasury identity that signs Web3 purchase transactions. Empty until
     // an administrator confirms the Mixin issuance key. Checkout stays off until then.
     this.web3_treasury_publickey = '';
@@ -50,16 +133,53 @@ class Store extends ModTemplate {
     // How long the same saved refund may be rebroadcast. Expiry stops retries.
     // It does not authorize another signed refund.
     this.refund_retry_ms = 6 * 60 * 60 * 1000;
-    // Longest-chain blocks searched for a settlement whose order update was missed.
+    // Longest-chain blocks searched when replaying recent ATR listings.
     this.fulfillment_reconcile_blocks = 512;
     // Saito blocks after a web3 sale's inclusion before those proceeds are eligible.
     this.web3_withdrawal_blocks = 5;
     // User-store chrome is read-only; edits stay on Profile / Red Square hosts.
     this.enable_profile_edits = false;
 
-    this.warehouse = new Warehouse(app, this);
-    this.withdrawals = new StoreWithdrawals(this);
-    Object.assign(this, transactions);
+    this.database = new Database(app, this);
+    this.merchant = new Merchant(app, this);
+    this.listings = new Listings(app, this);
+    this.moderation = new Moderation(app, this);
+    this.orders = new Orders(app, this);
+    this.withdrawals = new Withdrawals(app, this);
+    this.withdrawalQuoteSequence = 0;
+    this.pendingSpendRecovery = [];
+    this._summary_mutation_tail = Promise.resolve();
+    for (const methodName of Object.keys(storeProtocol)) {
+      if (typeof storeProtocol[methodName] === 'function') {
+        this[methodName] = storeProtocol[methodName];
+      }
+    }
+  }
+
+  /**
+   * Load a transaction from the Archive module (localhost first, then a remote peer).
+   * Used for media/tx hydration and settlement — not as an inventory source.
+   */
+  async loadTransactionFromArchive(signature) {
+    if (!signature) {
+      return null;
+    }
+
+    let tx = await loadTransactionFromPeer(this.app, signature, 'localhost');
+    if (tx) {
+      return tx;
+    }
+
+    try {
+      const peers = await this.app.network.getPeers();
+      if (peers?.length) {
+        tx = await loadTransactionFromPeer(this.app, signature, peers[0]);
+      }
+    } catch (err) {
+      // fall through
+    }
+
+    return tx || null;
   }
 
   async initialize(app) {
@@ -68,17 +188,19 @@ class Store extends ModTemplate {
     if (!this.app.BROWSER) {
       this.store_public_key = this.publicKey;
       this.loadWeb3PaymentOptions();
-      await this.warehouse.initialize();
+      await this.database.ensureSchema();
+      await this.rebuildSummaryTable();
+      await initializeImageCache(this);
       await this.recoverRecentAtrListings();
     }
 
     if (this.app.BROWSER) {
       const SaitoTransactionMonitor = require('../../lib/saito/ui/saito-transaction-monitor/saito-transaction-monitor');
-      const PurchaseMonitor = require('./lib/ui/overlays/purchase-monitor');
+      const PurchaseMonitor = require('./lib/ui/store/overlays/purchase-monitor');
       this.transaction_monitor = new SaitoTransactionMonitor(this.app, this);
       this.purchase_monitor = new PurchaseMonitor(this.app, this);
 
-      const DelistOverlay = require('./lib/ui/overlays/delist-overlay');
+      const DelistOverlay = require('./lib/ui/admin/overlays/delist');
       this.delist_overlay = new DelistOverlay(this.app, this);
 
       // TEMP: prove store-nft-rental arrives self-contained with Vault fields.
@@ -246,7 +368,7 @@ class Store extends ModTemplate {
     }
 
     try {
-      const { loadListingsPage } = require('./lib/ui/browse-listings');
+      const { loadListingsPage } = require('./lib/ui/shared/listing-pages');
       const result = await loadListingsPage(this.app, this, {
         public_key: this.publicKey,
         category: '',
@@ -284,7 +406,9 @@ class Store extends ModTemplate {
     this.store_public_key = peer.publicKey;
     this.store_peer_index = peer.peerIndex;
     console.log('Store: onPeerServiceUp store_public_key=', this.store_public_key);
-    this.requestWeb3PaymentStatus();
+    this.requestMerchant({ include: ['web3'] }).then((response) => {
+      this.web3_payments_enabled = response?.web3_payments_enabled === true;
+    }).catch(() => {});
 
     if (this.browser_active || Number(this.app.options?.store?.moderator) === 1) {
       this.requestStoreModerationState();
@@ -298,48 +422,35 @@ class Store extends ModTemplate {
     const listingPath = window.location.pathname;
     if ((route.signature || route.nft_id) && this.shared_listing_path !== listingPath) {
       this.shared_listing_path = listingPath;
-      app.network.sendRequestAsTransaction(
-        'load-listing',
-        { module: this.name, signature: route.signature, seller: route.publicKey, nft_id: route.nft_id },
-        async (response) => {
-          if (window.location.pathname !== listingPath) {
-            return;
-          }
-          if (!response?.listing) {
-            siteMessage(response?.err || 'Listing unavailable', 5000);
-            return;
-          }
-          const Summary = require('./lib/summary');
-          await this.main.openStorefront(response.listing.seller, { updateUrl: false });
-          if (window.location.pathname !== listingPath) {
-            return;
-          }
-          this.main.listing_detail.open(new Summary(app, this, response.listing));
-        },
-        peer.publicKey
-      );
+      this.requestListingsPage({
+        signature: route.signature,
+        public_key: route.publicKey,
+        nft_id: route.nft_id
+      }).then(async (response) => {
+        if (window.location.pathname !== listingPath) {
+          return;
+        }
+        const listing = Array.isArray(response?.listings) ? response.listings[0] : null;
+        if (!listing) {
+          siteMessage(response?.err || 'Listing unavailable', 5000);
+          return;
+        }
+        const Listing = Listings.Listing;
+        await this.main.openStorefront(listing.seller, { updateUrl: false });
+        if (window.location.pathname !== listingPath) {
+          return;
+        }
+        this.main.listing_detail.open(new Listing(app, this, listing));
+      }).catch((err) => {
+        if (window.location.pathname !== listingPath) {
+          return;
+        }
+        siteMessage(err?.message || 'Listing unavailable', 5000);
+      });
     }
 
     // Peer readiness only enables fetch — do not change which Store context is active.
-    const manager = this.main.manager;
-    if (manager.activePanel === 'my-listings') {
-      void manager.storefront.reloadInventory();
-      return;
-    }
-    if (manager.activePanel === 'sales') {
-      void manager.sales.show();
-      return;
-    }
-    if (manager.activePanel === 'moderate') {
-      void manager.moderate?.reload?.();
-      return;
-    }
-    void manager.browse.loadPage({
-      category: manager.browse.category,
-      page: manager.browse.page || 1,
-      featured: !!manager.browse.featured,
-      scroll: false
-    });
+    void this.main.manager.reloadActivePanel();
   }
 
   async handlePeerTransaction(app, tx = null, peer, mycallback = null) {
@@ -347,459 +458,12 @@ class Store extends ModTemplate {
       return 0;
     }
 
-    let txmsg = tx.returnMessage();
-
-    if (txmsg?.request === 'store-web3-status') {
-      if (!this.app.BROWSER && mycallback != null) {
-        mycallback({ enabled: this.web3PaymentsEnabled() });
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'store-moderation-response') {
-      if (this.app.BROWSER) {
-        this.applyStoreModerationResponse(txmsg.data && typeof txmsg.data === 'object' ? txmsg.data : txmsg);
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'store-moderation') {
-      if (!this.app.BROWSER && mycallback != null) {
-        const authorized = this.canModerateStore(tx) ? 1 : 0;
-        let pending = 0;
-        if (authorized) {
-          pending = await this.warehouse.db.countPendingModerationListings();
-        }
-        mycallback({
-          request: 'store-moderation-response',
-          authorized,
-          pending
-        });
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'load-pending-listings') {
-      if (!this.app.BROWSER && mycallback != null) {
-        if (!this.canModerateStore(tx)) {
-          mycallback({
-            err: 'Unauthorized access',
-            authorized: 0,
-            pending: 0,
-            listings: []
-          });
-          return 1;
-        }
-
-        const data = txmsg.data && typeof txmsg.data === 'object' ? txmsg.data : {};
-        const result = await this.warehouse.returnPendingModerationPage({
-          offset: normalizeOffset(data.offset),
-          page_size: normalizePageSize(data.page_size),
-          sort: data.sort,
-          direction: data.direction
-        });
-        const pending = await this.warehouse.db.countPendingModerationListings();
-        mycallback({
-          authorized: 1,
-          pending,
-          listings: result.listings.map((summary) => summary.serialize()),
-          sort: result.sort,
-          direction: result.direction,
-          pagination: result.pagination
-        });
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'moderate-listings') {
-      if (!this.app.BROWSER && mycallback != null) {
-        if (!this.canModerateStore(tx)) {
-          mycallback({
-            err: 'Unauthorized access',
-            authorized: 0,
-            pending: 0,
-            results: []
-          });
-          return 1;
-        }
-
-        const data = txmsg.data && typeof txmsg.data === 'object' ? txmsg.data : {};
-        const action = String(data.action || '')
-          .trim()
-          .toLowerCase();
-        if (action !== 'approve' && action !== 'reject') {
-          mycallback({ err: 'Invalid action', results: [] });
-          return 1;
-        }
-
-        const signatures = Array.isArray(data.signatures)
-          ? [...new Set(data.signatures.map((sig) => String(sig || '').trim()).filter(Boolean))]
-          : [];
-        const market_category = String(data.market_category || '').trim();
-        if (action === 'approve' && market_category) {
-          if (!isCategoryId(market_category)) {
-            mycallback({ err: 'Invalid category', results: [] });
-            return 1;
-          }
-          const category = await this.warehouse.db.returnStoreCategory('', market_category);
-          if (!category) {
-            mycallback({ err: 'Unknown main Store category', results: [] });
-            return 1;
-          }
-        }
-
-        const results = [];
-        for (const signature of signatures) {
-          const result = await this.warehouse.db.moderatePendingListing(signature, action);
-          if (result?.ok && action === 'approve' && market_category) {
-            await this.warehouse.db.setListingMarketCategory(signature, market_category);
-          }
-          results.push({
-            signature,
-            ok: !!result?.ok,
-            approved: result?.approved,
-            err: result?.err || ''
-          });
-        }
-
-        const pending = await this.warehouse.db.countPendingModerationListings();
-        mycallback({
-          authorized: 1,
-          pending,
-          results
-        });
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'store-modify-navigation' || txmsg?.request === 'store-modify-featured') {
-      if (!this.app.BROWSER && mycallback != null) {
-        try {
-          const result =
-            txmsg.request === 'store-modify-navigation'
-              ? await this.receiveModifyStoreNavigationTransaction(app, tx)
-              : await this.receiveModifyStoreFeaturedListingsTransaction(app, tx);
-          mycallback(result);
-        } catch (err) {
-          mycallback({ err: err?.message || 'Unable to update store' });
-        }
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'store-search') {
-      if (!this.app.BROWSER && mycallback != null) {
-        const data = txmsg.data && typeof txmsg.data === 'object' ? txmsg.data : {};
-        const public_key = String(data.public_key || '').trim();
-        try {
-          const result = await this.warehouse.db.search({
-            search_term: data.search_term || '',
-            public_key,
-            offset: data.offset,
-            whitelist_sellers: public_key ? [] : this.returnMarketplaceWhitelist()
-          });
-          mycallback(result);
-        } catch (err) {
-          mycallback({ err: err?.message || 'Unable to search' });
-        }
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'load-listings') {
-      if (!this.app.BROWSER && mycallback != null) {
-        const data = txmsg.data && typeof txmsg.data === 'object' ? txmsg.data : {};
-        const public_key = String(data.public_key || '').trim();
-        let result;
-        const featured = Number(data.featured) === 1 || data.featured === true;
-        if (public_key) {
-          result = await this.warehouse.returnActiveListingsPage({
-            sellers: [public_key],
-            category: data.category || '',
-            offset: normalizeOffset(data.offset),
-            page_size: normalizePageSize(data.page_size),
-            status: data.status,
-            featured
-          });
-        } else {
-          result = await this.warehouse.returnMarketplaceListingsPage({
-            whitelist_sellers: this.returnMarketplaceWhitelist(),
-            category: data.category || '',
-            offset: normalizeOffset(data.offset),
-            page_size: normalizePageSize(data.page_size),
-            featured
-          });
-        }
-        const store_key = public_key;
-        const categories = await this.warehouse.db.returnStoreCategories(store_key);
-        const featuredConfig = await this.warehouse.db.returnFeaturedConfig(store_key);
-        const featured_ids = await this.warehouse.db.returnFeaturedNftIds(store_key);
-        const listings = result.listings.map((summary) => summary.serialize());
-        mycallback({
-          listings,
-          public_key,
-          category: result.category,
-          categories,
-          featured_name: featuredConfig.name,
-          featured_visible: featuredConfig.visible,
-          featured: featured_ids,
-          pagination: result.pagination
-        });
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'load-merchant-home') {
-      if (!this.app.BROWSER && mycallback != null) {
-        const seller = String(tx.from?.[0]?.publicKey || '').trim();
-        if (!seller) {
-          mycallback({ err: 'Unauthorized' });
-          return 1;
-        }
-        try {
-          const home = await this.warehouse.db.returnMerchantHome(seller);
-          mycallback(home);
-        } catch (err) {
-          mycallback({ err: err?.message || 'Unable to load store home' });
-        }
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'load-web3-proceeds') {
-      if (!this.app.BROWSER && mycallback != null) {
-        const seller = String(tx.from?.[0]?.publicKey || '').trim();
-        let latestBlockId = null;
-        try {
-          latestBlockId = Number(await this.app.blockchain?.getLatestBlockId?.());
-        } catch (err) {
-          latestBlockId = null;
-        }
-        const balances = seller
-          ? await this.warehouse.db.returnWeb3WithdrawalBalances(
-              seller,
-              latestBlockId,
-              this.web3_withdrawal_blocks
-            )
-          : { pending: {}, eligible: {} };
-        mycallback(balances);
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'store-withdrawal-quote') {
-      if (!this.app.BROWSER && mycallback != null) {
-        const seller = String(tx.from?.[0]?.publicKey || '').trim();
-        const data = txmsg.data && typeof txmsg.data === 'object' ? txmsg.data : {};
-        const quote = await this.withdrawals.createQuote({
-          seller,
-          ticker: data.ticker,
-          withdrawalAddress: data.withdrawal_address
-        });
-        mycallback(quote);
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'store-withdrawal') {
-      if (!this.app.BROWSER && mycallback != null) {
-        const result = await this.withdrawals.acceptSubmittedTransaction(tx);
-        mycallback(result);
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'submit-listing') {
-      if (!this.app.BROWSER && mycallback != null) {
-        const data = txmsg.data && typeof txmsg.data === 'object' ? txmsg.data : {};
-        const signature = String(data.signature || '').trim();
-        const requester = String(tx.from?.[0]?.publicKey || '').trim();
-
-        if (!signature) {
-          mycallback({ err: 'Listing signature required' });
-          return 1;
-        }
-        if (!requester) {
-          mycallback({ err: 'Unauthorized' });
-          return 1;
-        }
-
-        const row = await this.warehouse.db.returnCanonicalListingBySignature(signature);
-        if (!row) {
-          mycallback({ err: 'Listing not found' });
-          return 1;
-        }
-        if (String(row.seller || '') !== requester) {
-          mycallback({ err: 'Unauthorized' });
-          return 1;
-        }
-
-        const result = await this.warehouse.db.submitListingForMainStore(signature);
-        if (!result?.ok) {
-          mycallback({ err: result?.err || 'Unable to submit listing' });
-          return 1;
-        }
-
-        mycallback({
-          ok: true,
-          signature,
-          approved: result.approved,
-          unchanged: !!result.unchanged
-        });
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'review-listing') {
-      if (!this.app.BROWSER && mycallback != null) {
-        if (!this.canModerateStore(tx)) {
-          mycallback({ err: 'Unauthorized access' });
-          return 1;
-        }
-
-        const data = txmsg.data && typeof txmsg.data === 'object' ? txmsg.data : {};
-        const signature = String(data.signature || '').trim();
-        const action = String(data.action || '')
-          .trim()
-          .toLowerCase();
-
-        if (!signature) {
-          mycallback({ err: 'Listing signature required' });
-          return 1;
-        }
-        if (action !== 'approve' && action !== 'unapprove') {
-          mycallback({ err: 'Invalid action' });
-          return 1;
-        }
-
-        const row = await this.warehouse.db.returnCanonicalListingBySignature(signature);
-        if (!row) {
-          mycallback({ err: 'Listing not found' });
-          return 1;
-        }
-
-        const approved = action === 'approve';
-        const market_category = String(data.market_category || '').trim();
-        if (approved && market_category) {
-          if (!isCategoryId(market_category)) {
-            mycallback({ err: 'Invalid category' });
-            return 1;
-          }
-          const category = await this.warehouse.db.returnStoreCategory('', market_category);
-          if (!category) {
-            mycallback({ err: 'Unknown main Store category' });
-            return 1;
-          }
-        }
-        const ok = await this.warehouse.db.setListingApproved(signature, approved);
-        if (!ok) {
-          mycallback({ err: 'Unable to update listing' });
-          return 1;
-        }
-        if (approved && market_category) {
-          await this.warehouse.db.setListingMarketCategory(signature, market_category);
-        }
-
-        mycallback({
-          signature,
-          approved: approved ? 1 : 0,
-          market_category: approved ? market_category : String(row.market_category || '')
-        });
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'load-listing' && txmsg?.data?.module === this.name) {
-      if (!this.app.BROWSER && mycallback != null) {
-        try {
-          const row = txmsg.data.signature
-            ? await this.warehouse.db.returnCanonicalListingBySignature(txmsg.data.signature)
-            : txmsg.data.seller && txmsg.data.nft_id
-              ? (await this.warehouse.db.returnActiveListingsForSeller(txmsg.data.seller, txmsg.data.nft_id))[0]
-              : null;
-          const Listing = require('./lib/listing');
-          if (!row || !new Listing(row).isAvailable() || Number(row.quantity) <= 0) {
-            mycallback({ err: 'Listing unavailable' });
-            return 1;
-          }
-          const summary = await this.warehouse.summaryFromListingRow(row);
-          mycallback({ listing: summary.serialize() });
-        } catch (err) {
-          console.error('Store: shared listing lookup failed', err);
-          mycallback({ err: 'Unable to load listing' });
-        }
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'load-seller-inventory') {
-      if (!this.app.BROWSER && mycallback != null) {
-        const data = txmsg.data && typeof txmsg.data === 'object' ? txmsg.data : {};
-        const seller = String(data.seller || '').trim();
-        const result = await this.warehouse.returnSellerInventory(seller);
-        mycallback({
-          seller: result.seller,
-          active: (result.active || []).map((summary) => summary.serialize()),
-          sold: (result.sold || []).map((summary) => summary.serialize())
-        });
-        return 1;
-      }
-    }
-
-    if (txmsg?.request === 'load-listing-spend') {
-      if (!this.app.BROWSER && mycallback != null) {
-        const data = txmsg.data && typeof txmsg.data === 'object' ? txmsg.data : {};
-        const signature = String(data.signature || '').trim();
-        const requester = String(tx.from?.[0]?.publicKey || '').trim();
-        // Only the longest-chain inclusion holds slips the chain can still spend.
-        const row = signature
-          ? await this.warehouse.db.returnCanonicalListingBySignature(signature)
-          : null;
-        const Listing = require('./lib/listing');
-        const listing = row ? new Listing(row) : null;
-        if (!listing || !listing.isAvailable() || !requester || listing.seller !== requester) {
-          mycallback(null);
-          return 1;
-        }
-        mycallback({
-          signature: listing.signature,
-          nft_id: listing.nft_id,
-          seller: listing.seller,
-          quantity: listing.quantity,
-          price: listing.price,
-          category: listing.category,
-          access_script: listing.access_script,
-          access_hash: listing.access_hash,
-          p2sh_address: listing.p2sh_address,
-          utxo_slip1: listing.utxo_slip1,
-          utxo_slip2: listing.utxo_slip2,
-          utxo_slip3: listing.utxo_slip3
-        });
-        return 1;
-      }
+    const handled = await this.receiveStorePeerTransaction(tx, mycallback);
+    if (handled) {
+      return handled;
     }
 
     return super.handlePeerTransaction(app, tx, peer, mycallback);
-  }
-
-  requestStoreModerationState() {
-    if (!this.app.BROWSER) {
-      return;
-    }
-    const peerKey = this.store_public_key;
-    if (!peerKey || !this.app?.network?.sendRequestAsTransaction) {
-      return;
-    }
-
-    this.app.network.sendRequestAsTransaction(
-      'store-moderation',
-      { module: 'Store' },
-      (response) => {
-        this.applyStoreModerationResponse(response);
-      },
-      peerKey,
-      true
-    );
   }
 
   applyStoreModerationResponse(response = {}) {
@@ -937,24 +601,6 @@ class Store extends ModTemplate {
     return this.returnWeb3AdminConfig();
   }
 
-  requestWeb3PaymentStatus() {
-    if (!this.app.BROWSER) {
-      return;
-    }
-    const peerKey = this.store_public_key;
-    if (!peerKey || !this.app.network?.sendRequestAsTransaction) {
-      return;
-    }
-    this.app.network.sendRequestAsTransaction(
-      'store-web3-status',
-      { module: this.name },
-      (response) => {
-        this.web3_payments_enabled = response?.enabled === true;
-      },
-      peerKey
-    );
-  }
-
   isStoreAdmin(tx) {
     const admins = Array.isArray(this.app.options?.admin) ? this.app.options.admin : [];
     return this.txIsFromAnyKey(tx, admins);
@@ -1010,7 +656,7 @@ class Store extends ModTemplate {
         name: this.name,
         render: () => {
           if (!this.admin_ui) {
-            this.admin_ui = new StoreAdmin(this.app, this);
+            this.admin_ui = new SaitoAdmin(this.app, this);
           }
           this.admin_ui.render();
         }
@@ -1080,6 +726,9 @@ class Store extends ModTemplate {
     }
 
     if (type === 'saito-create-nft') {
+      if (this.physical_nft_descriptor) {
+        return this.physical_nft_descriptor;
+      }
       return {
         title: 'Store Rental NFT',
         class: ['store-nft-rental'],
@@ -1159,9 +808,9 @@ class Store extends ModTemplate {
           }
 
           if (!this.listing_overlay) {
-            const NftPickerOverlay = require('./lib/ui/overlays/nft-picker');
-            const ListingDetailOverlay = require('./lib/ui/overlays/listing-detail');
-            const RentalListingOverlay = require('./lib/ui/overlays/rental-listing');
+            const NftPickerOverlay = require('./lib/ui/store/overlays/nft-picker');
+            const ListingDetailOverlay = require('./lib/ui/store/overlays/listing-detail');
+            const RentalListingOverlay = require('./lib/ui/store/overlays/rental-listing');
             const { normalizeListingMode } = require('./lib/categories');
             const nft_picker = new NftPickerOverlay(this.app, this);
             const listing_detail = new ListingDetailOverlay(this.app, this);
@@ -1416,7 +1065,7 @@ class Store extends ModTemplate {
     }
 
     if (Number(tx?.type) === TransactionType.ATR) {
-      await this.receiveATRListAssetTransaction(blk, tx);
+      await this.receiveListAssetTransaction(blk, tx);
       return;
     }
 
@@ -1448,7 +1097,7 @@ class Store extends ModTemplate {
         console.log('Store: onConfirmation order-refund conf=0', tx.signature);
         if (!this.app.BROWSER) {
           try {
-            await this.warehouse.refunds.observeInclusion(blk, tx);
+            await this.receiveOrderRefundTransaction(blk, tx);
           } catch (err) {
             console.error('Store: refund inclusion was not recorded', {
               refund_tx_sig: tx.signature,
@@ -1478,9 +1127,11 @@ class Store extends ModTemplate {
           await this.onConfirmation(blk, tx, 0);
         }
       }
-    }
 
-    await this.warehouse.onNewBlock(blk, lc);
+      await this.listings.recoverListingsAfterReorganization();
+      await this.orders.resumeRefunds();
+      await this.orders.processOrders();
+    }
   }
 
   async recoverRecentAtrListings() {
@@ -1494,9 +1145,9 @@ class Store extends ModTemplate {
       return;
     }
 
-    const stored = await this.warehouse.db.returnListingRowsForSpendMatch();
+    const stored = await this.listings.load({ spend_match: true }, { internal: true });
     const signatures = new Set(
-      (stored || []).map((row) => String(row.signature || '')).filter(Boolean)
+      (stored || []).map((listing) => String(listing.signature || listing.listing_signature || '')).filter(Boolean)
     );
     if (!signatures.size) {
       return;
@@ -1528,7 +1179,8 @@ class Store extends ModTemplate {
       return;
     }
 
-    await this.warehouse.onChainReorganization(block_id, block_hash, lc);
+    await this.listings.onChainReorganization(block_id, block_hash, lc);
+    await this.orders.onChainReorganization(block_id, block_hash, lc);
   }
 
   async returnShortLinkSocial(row, req) {
@@ -1539,25 +1191,52 @@ class Store extends ModTemplate {
     }
 
     const route = this.returnStoreRouteFromPath(target);
-    const listing = route.signature
-      ? await this.warehouse.db.returnCanonicalListingBySignature(route.signature)
+    const listings = route.signature
+      ? await this.listings.load({ signature: route.signature, canonical: true }, { internal: true })
       : route.publicKey && route.nft_id
-        ? (await this.warehouse.db.returnActiveListingsForSeller(route.publicKey, route.nft_id))[0]
-        : null;
-    if (!listing) {
+        ? await this.listings.load(
+            {
+              public_key: route.publicKey,
+              nft_id: route.nft_id,
+              active_for_seller: true
+            },
+            { internal: true }
+          )
+        : [];
+    const listingView = listings[0];
+    if (!listingView) {
       return null;
     }
-    const summary = await this.warehouse.summaryFromListingRow(listing);
     let image = '/store/img/store.png';
-    if (this.image_cache[summary.nft_id]?.startsWith('data:image/')) {
-      image = summary.returnCacheImageUrl();
-    } else if (/^(https?:\/\/|\/)/i.test(summary.image || '')) {
-      image = summary.image;
+    if (this.image_cache[listingView.nft_id]?.startsWith('data:image/')) {
+      image = listingView.getCacheImageUrl();
+    } else if (/^(https?:\/\/|\/)/i.test(listingView.image || '')) {
+      image = listingView.image;
     }
+    const ticker = String(listingView.web3_ticker || '').trim().toUpperCase();
+    const web3_amount = String(listingView.web3_amount || '').trim();
+    let price = '';
+    if (ticker && ticker !== 'SAITO' && web3_amount) {
+      price = `${web3_amount} ${ticker}`;
+    } else {
+      try {
+        const nolan = BigInt(listingView.price ?? 0);
+        if (nolan > 0n && this.app?.wallet?.convertNolanToSaito) {
+          price = `${this.app.wallet.convertNolanToSaito(nolan)} SAITO`;
+        } else if (nolan > 0n) {
+          price = String(nolan);
+        }
+      } catch (err) {
+        if (listingView.price != null && listingView.price !== '' && Number(listingView.price) !== 0) {
+          price = String(listingView.price);
+        }
+      }
+    }
+    const title = String(listingView.title || '').trim() || 'Untitled Item';
     return {
       ...this.social,
-      title: summary.returnTitle(),
-      description: [summary.returnPrice(), summary.returnDescription()].filter(Boolean).join(' — '),
+      title,
+      description: [price, listingView.description].filter(Boolean).join(' — '),
       url: `${origin}${target.pathname}`,
       image: new URL(image, origin).href
     };
@@ -1600,6 +1279,32 @@ class Store extends ModTemplate {
       res.charset = 'UTF-8';
       return res.send(html);
     };
+
+    const sendStoreLogo = async (req, res) => {
+      const store_key = String(req.params.publickey || '').trim();
+      try {
+        const merchant = await self.merchant.load({
+          public_key: store_key,
+          include: ['identity']
+        });
+        const logo = String(merchant.logo || '');
+        const comma = logo.indexOf(',');
+        if (!logo.startsWith('data:image/') || comma === -1) {
+          return res.status(404).end();
+        }
+        const mime = logo.slice(5, comma).split(';')[0] || 'image/png';
+        const bytes = Buffer.from(logo.slice(comma + 1), 'base64');
+        res.setHeader('Content-Type', mime);
+        res.setHeader('Cache-Control', 'public, max-age=60');
+        return res.send(bytes);
+      } catch (err) {
+        console.error('Store: logo lookup failed', err);
+        return res.status(500).end();
+      }
+    };
+
+    expressapp.get(`${uri}/logo`, sendStoreLogo);
+    expressapp.get(`${uri}/logo/:publickey`, sendStoreLogo);
 
     expressapp.get(`${uri}/cache/:nft_id.img`, function (req, res) {
       const nft_id = decodeURIComponent(String(req.params.nft_id || ''));
