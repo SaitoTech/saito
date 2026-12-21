@@ -1,7 +1,9 @@
 module.exports = ({ loading = false } = {}) => {
   return `
     <div class="storefront-admin">
-      <h2 class="store-admin-page-title">Your Sales</h2>
+      <div class="store-admin-page-header">
+        <h2 class="store-admin-page-title">Your Sales</h2>
+      </div>
       <section class="catalog storefront-catalog">
         <div class="storefront-status" data-sales-status ${loading ? '' : 'hidden'} role="status" aria-live="polite">
           ${

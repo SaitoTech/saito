@@ -190,24 +190,22 @@ function dashboard({
   home = null,
   loading = false,
   failed = false,
-  progress = {},
-  setupOpen = false
+  progress = {}
 } = {}) {
   const loaded = !!home && !loading && !failed;
   const tasks = taskState(home, progress, loaded);
   const doneCount = tasks.filter((task) => task.done).length;
   const complete = loaded && doneCount === tasks.length;
-  const showTasks = !complete || setupOpen;
   const lines = loaded ? revenueLines(app, home) : [];
   const url = escapeHtml(shareUrl);
 
   const welcome = `
     <header class="merchant-welcome">
-      <div class="merchant-welcome-heading">
-        <h2 class="store-admin-page-title">Welcome to your store</h2>
+      <div class="store-admin-page-header merchant-welcome-heading">
+        <h2 class="store-admin-page-title">Welcome to Your Store</h2>
         ${
           shareUrl
-            ? `<a class="saito-button-primary" data-action="preview-store" href="${url}">View storefront</a>`
+            ? `<a class="saito-button-primary" data-action="preview-store" href="${url}">View Store</a>`
             : ''
         }
       </div>
@@ -241,27 +239,36 @@ function dashboard({
       ? 'Store records are unavailable'
       : `${doneCount} of ${tasks.length} complete`;
 
-  const checklist = `
-    <section class="merchant-checklist${complete ? ' is-complete' : ''}${showTasks ? '' : ' is-collapsed'}" data-merchant-checklist>
+  const shareField = shareUrl
+    ? `<div class="merchant-share">
+        <input class="merchant-share-url" type="text" readonly value="${url}" aria-label="Public storefront link" />
+        <button type="button" class="saito-icon-button merchant-share-copy" data-action="copy-store-link" title="Copy store link" aria-label="Copy store link">
+          <i class="fas fa-copy" aria-hidden="true"></i>
+        </button>
+      </div>`
+    : '';
+
+  const checklist = complete
+    ? `
+    <section class="merchant-checklist is-complete" data-merchant-checklist>
+      <div class="merchant-ready">
+        <h3>Your store is ready!</h3>
+        <p>You've finished setting up your store. You can return to this management console anytime to add new listings, check the status of your sales, manage orders, and withdraw proceeds in supported third-party cryptocurrencies when applicable.</p>
+        <p>When you're ready to share your store with customers, give them the following link. Anyone who opens it will arrive at your public storefront.</p>
+        ${shareField}
+      </div>
+    </section>
+  `
+    : `
+    <section class="merchant-checklist" data-merchant-checklist>
       <div class="merchant-checklist-head">
         <div>
-          <h3>${complete ? 'Your store is ready' : 'Things to do next'}</h3>
-          <p>${
-            complete && !showTasks
-              ? 'Setup is finished. Your overview below follows confirmed listings and sales.'
-              : escapeHtml(progressNote)
-          }</p>
+          <h3>Things to do next</h3>
+          <p>${escapeHtml(progressNote)}</p>
         </div>
-        ${
-          complete
-            ? `<button type="button" class="saito-button-secondary" data-action="toggle-setup">${
-                showTasks ? 'Hide setup' : 'Review setup'
-              }</button>`
-            : ''
-        }
       </div>
       ${
-        showTasks && !loading
+        !loading
           ? `<div class="merchant-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${tasks.length}" aria-valuenow="${doneCount}">
               <span style="width:${Math.round((doneCount / tasks.length) * 100)}%"></span>
             </div>
@@ -360,8 +367,7 @@ module.exports = ({
   home = null,
   loading = false,
   failed = false,
-  progress = {},
-  setupOpen = false
+  progress = {}
 } = {}) => {
   if (denied) {
     return `
@@ -375,7 +381,7 @@ module.exports = ({
   return `
     <div class="storefront-admin">
       ${success}
-      ${dashboard({ app, shareUrl, home, loading, failed, progress, setupOpen })}
+      ${dashboard({ app, shareUrl, home, loading, failed, progress })}
     </div>
   `;
 };

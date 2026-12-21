@@ -47,6 +47,13 @@ class AdminListings {
       this.container
     );
 
+    document
+      .querySelector(`${this.container} .store-admin-page-header [data-action="add-listing"]`)
+      ?.addEventListener('click', (event) => {
+        event.preventDefault();
+        this.onSell?.();
+      });
+
     if (this.loading || (!this.inventoryLoaded && !this.loadFailed)) {
       return;
     }

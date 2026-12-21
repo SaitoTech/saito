@@ -10,7 +10,10 @@ function catalogStatus({ loading = true } = {}) {
 module.exports = ({ loading = true } = {}) => {
   return `
     <div class="storefront-admin admin-listings-page">
-      <h2 class="store-admin-page-title">Your Listings</h2>
+      <div class="store-admin-page-header">
+        <h2 class="store-admin-page-title">Your Listings</h2>
+        <button type="button" class="saito-button-primary" data-action="add-listing">Add Listing</button>
+      </div>
       <section class="catalog storefront-catalog">
         ${catalogStatus({ loading })}
         <div data-listings-table></div>

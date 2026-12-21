@@ -161,6 +161,12 @@ class AdminSettings {
       promptError: this.promptError,
       logoError: this.logoError
     });
+    if (!this.saveControl()) {
+      host.insertAdjacentHTML(
+        'afterbegin',
+        '<button type="button" class="store-settings-save" data-action="save-settings">Save</button>'
+      );
+    }
     this.attachEvents(host);
     this.paintStatus();
     if (this.promptOpen) {
@@ -172,17 +178,36 @@ class AdminSettings {
     }
   }
 
-  paintStatus() {
+  saveControl() {
     const host = this.host();
-    const status = host?.querySelector('[data-save-status]');
-    const retry = host?.querySelector('[data-action="retry-save"]');
-    if (status) {
-      status.textContent = this.status;
-      status.classList.toggle('is-error', this.statusKind === 'failed');
-      status.classList.toggle('is-ok', this.statusKind === 'saved');
+    return (
+      host?.closest('.storefront-admin')?.querySelector('[data-action="save-settings"]') ||
+      host?.querySelector('[data-action="save-settings"]') ||
+      null
+    );
+  }
+
+  paintStatus() {
+    const button = this.saveControl();
+    if (!button) {
+      return;
     }
-    if (retry) {
-      retry.hidden = this.statusKind !== 'failed';
+    const saved = this.statusKind === 'saved';
+    const failed = this.statusKind === 'failed';
+    const saving = this.statusKind === 'saving';
+    button.classList.toggle('is-saved', saved);
+    button.classList.toggle('is-error', failed);
+    button.disabled = saving;
+    if (saved) {
+      button.textContent = 'Saved';
+    } else if (saving) {
+      button.textContent = 'Saving…';
+    } else if (failed) {
+      button.textContent = 'Retry';
+      button.title = this.status || 'Could not save changes';
+    } else {
+      button.textContent = 'Save';
+      button.removeAttribute('title');
     }
   }
 
@@ -192,8 +217,15 @@ class AdminSettings {
     this.paintStatus();
   }
 
+  markUnsaved() {
+    if (this.statusKind !== 'saving') {
+      this.setStatus('dirty', 'Save');
+    }
+  }
+
   scheduleIdentitySave() {
     this.identityDirty = true;
+    this.markUnsaved();
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
       void this.flush();
@@ -342,6 +374,7 @@ class AdminSettings {
     this.promptError = '';
     this.promptValue = '';
     this.navigationDirty = true;
+    this.markUnsaved();
     this.render();
     void this.flush();
   }
@@ -358,6 +391,7 @@ class AdminSettings {
     host.querySelector('[data-field="featured-name"]')?.addEventListener('input', (event) => {
       this.featuredName = event.target.value;
       this.navigationDirty = true;
+      this.markUnsaved();
       clearTimeout(this.saveTimer);
       this.saveTimer = setTimeout(() => {
         void this.flush();
@@ -372,6 +406,7 @@ class AdminSettings {
     host.querySelector('[data-action="toggle-featured"]')?.addEventListener('change', (event) => {
       this.featuredVisible = !!event.target.checked;
       this.navigationDirty = true;
+      this.markUnsaved();
       host.querySelector('[data-featured-row]')?.classList.toggle('is-disabled', !this.featuredVisible);
       void this.flush();
     });
@@ -385,6 +420,7 @@ class AdminSettings {
           this.logo = logo;
           this.logoError = '';
           this.logoDirty = true;
+          this.markUnsaved();
           this.render();
           return this.flush();
         })
@@ -428,16 +464,26 @@ class AdminSettings {
       this.logo = '';
       this.logoError = '';
       this.logoDirty = true;
+      this.markUnsaved();
       this.render();
       void this.flush();
     });
-    host.querySelector('[data-action="retry-save"]')?.addEventListener('click', () => {
-      if (!this.identityDirty && !this.logoDirty && !this.navigationDirty && !this.profileDirty) {
-        this.identityDirty = true;
-        this.navigationDirty = true;
-      }
-      void this.flush();
-    });
+    const saveButton = this.saveControl();
+    if (saveButton) {
+      saveButton.onclick = () => {
+        if (
+          this.statusKind === 'failed' &&
+          !this.identityDirty &&
+          !this.logoDirty &&
+          !this.navigationDirty &&
+          !this.profileDirty
+        ) {
+          this.identityDirty = true;
+          this.navigationDirty = true;
+        }
+        void this.flush();
+      };
+    }
 
     host.querySelector('[data-action="add-category"]')?.addEventListener('click', () => {
       this.promptOpen = true;
@@ -456,6 +502,7 @@ class AdminSettings {
     });
     const scheduleNavigationSave = () => {
       this.navigationDirty = true;
+      this.markUnsaved();
       clearTimeout(this.saveTimer);
       this.saveTimer = setTimeout(() => {
         void this.flush();
@@ -483,6 +530,7 @@ class AdminSettings {
         this.categories[index].visible = !!event.target.checked;
         event.target.closest('[data-category-row]')?.classList.toggle('is-disabled', !this.categories[index].visible);
         this.navigationDirty = true;
+        this.markUnsaved();
         void this.flush();
       });
     });
@@ -518,6 +566,7 @@ class AdminSettings {
         const index = Number(button.closest('[data-category-row]')?.getAttribute('data-index'));
         this.categories = this.categories.filter((_, rowIndex) => rowIndex !== index);
         this.navigationDirty = true;
+        this.markUnsaved();
         this.render();
         void this.flush();
       });
@@ -547,6 +596,7 @@ class AdminSettings {
         this.categories = next;
         this.dragIndex = null;
         this.navigationDirty = true;
+        this.markUnsaved();
         this.render();
         void this.flush();
       });
@@ -555,6 +605,7 @@ class AdminSettings {
     host.querySelector('[data-action="toggle-profile-link"]')?.addEventListener('change', (event) => {
       this.profileLinkChecked = !!event.target.checked;
       this.profileDirty = true;
+      this.markUnsaved();
       void this.flush();
     });
     host.querySelector('[data-action="toggle-auto-submit"]')?.addEventListener('change', (event) => {

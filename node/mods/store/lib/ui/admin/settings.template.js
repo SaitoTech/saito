@@ -18,10 +18,6 @@ function tagIcon() {
   return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.8 12.2 12.2 3.8h6.4v6.4L10.2 18.6a1.8 1.8 0 0 1-2.5 0L3.8 14.7a1.8 1.8 0 0 1 0-2.5z"/><circle cx="16.2" cy="7.8" r="1.2"/></svg>`;
 }
 
-function cubeIcon() {
-  return `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 54 20v24L32 56 10 44V20L32 8z"/><path d="M32 8v24L54 20M32 32 10 20M32 32v24"/></svg>`;
-}
-
 function toggleMarkup({ checked = false, action = '', index = '' } = {}) {
   const attrs = action
     ? `data-action="${escapeHtml(action)}"`
@@ -81,7 +77,7 @@ module.exports = ({
 } = {}) => {
   const logoPreview = logo
     ? `<img class="store-settings-logo-image" src="${escapeHtml(logo)}" alt="Store logo" />`
-    : `${cubeIcon()}<span>Drag-and-drop logo</span>`;
+    : `<img class="store-settings-logo-default" src="/saito/img/logo.svg" alt="Saito" />`;
 
   const additional =
     context === 'merchant'
@@ -101,11 +97,6 @@ module.exports = ({
 
   return `
     <div class="store-settings-editor">
-      <div class="store-settings-status-row">
-        <p class="store-settings-status" data-save-status role="status" aria-live="polite"></p>
-        <button type="button" class="store-settings-text-button" data-action="retry-save" hidden>Retry</button>
-      </div>
-
       <section class="store-settings-identity">
         <div class="store-settings-logo-drop${logo ? ' has-logo' : ''}" data-logo-drop tabindex="0" role="button" aria-label="Drag-and-drop logo">
           ${logoPreview}

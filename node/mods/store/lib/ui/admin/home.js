@@ -65,7 +65,6 @@ class AdminHome {
     this.loading = false;
     this.failed = false;
     this.token = 0;
-    this.setupOpen = false;
     this.successArmed = false;
     this.successVisible = false;
     this.successDismissed = false;
@@ -95,7 +94,7 @@ class AdminHome {
       return;
     }
 
-    const shareUrl = this.publicKey ? this.mod.returnStorefrontUrl?.(this.publicKey) || '' : '';
+    const shareUrl = this.mod.returnStorefrontUrl?.(this.publicKey) || '';
     this.app.browser.replaceElementContentBySelector(
       AdminHomeTemplate({
         denied: this.denied,
@@ -105,8 +104,7 @@ class AdminHome {
         home: this.home,
         loading: this.loading || (!this.home && !this.failed),
         failed: this.failed && !this.home,
-        progress: readProgress(this.app, this.publicKey),
-        setupOpen: this.setupOpen
+        progress: readProgress(this.app, this.publicKey)
       }),
       this.container
     );
@@ -221,13 +219,57 @@ class AdminHome {
           this.mod.main?.onNavigate?.('sold');
           return;
         }
-        if (action === 'toggle-setup') {
+        if (action === 'copy-store-link') {
           event.preventDefault();
-          this.setupOpen = !this.setupOpen;
-          this.render();
+          void this.copyStoreLink(shareUrl, button);
         }
       });
     });
+  }
+
+  async copyStoreLink(shareUrl = '', button = null) {
+    const url = String(shareUrl || '').trim();
+    if (!url) {
+      return;
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const input = document.createElement('textarea');
+        const focused = document.activeElement;
+        input.value = url;
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.appendChild(input);
+        try {
+          input.select();
+          if (!document.execCommand('copy')) {
+            throw new Error('Copy failed');
+          }
+        } finally {
+          input.remove();
+          focused?.focus();
+        }
+      }
+      const icon = button?.querySelector('i');
+      if (icon) {
+        icon.classList.remove('fa-copy');
+        icon.classList.add('fa-check');
+        setTimeout(() => {
+          icon.classList.remove('fa-check');
+          icon.classList.add('fa-copy');
+        }, 800);
+      }
+      if (typeof siteMessage === 'function') {
+        siteMessage('Store link copied', 2000);
+      }
+    } catch (err) {
+      console.warn('Store: copy store link failed', err?.message || err);
+      if (typeof siteMessage === 'function') {
+        siteMessage('Unable to copy the store link. Select the text and copy it manually.', 4000);
+      }
+    }
   }
 }
 

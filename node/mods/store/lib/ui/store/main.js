@@ -807,7 +807,10 @@ class Main {
     this.app.browser.replaceElementContentBySelector(
       `
         <div class="storefront-admin">
-          <h2 class="store-admin-page-title">Settings</h2>
+          <div class="store-admin-page-header">
+            <h2 class="store-admin-page-title">Store Settings</h2>
+            <button type="button" class="store-settings-save" data-action="save-settings">Save</button>
+          </div>
           <div class="store-settings">
             <div data-store-settings></div>
           </div>
