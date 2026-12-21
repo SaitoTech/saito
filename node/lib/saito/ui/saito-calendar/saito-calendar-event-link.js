@@ -11,8 +11,14 @@ class SaitoCalendarEvent {
         return null;
       }
 
-      const { publicKey, identifier, startTime, duration, description = '', link } =
-        JSON.parse(decoded);
+      const {
+        publicKey,
+        identifier,
+        startTime,
+        duration,
+        description = '',
+        link
+      } = JSON.parse(decoded);
       if (
         !app.crypto.isPublicKey(publicKey) ||
         typeof identifier !== 'string' ||
