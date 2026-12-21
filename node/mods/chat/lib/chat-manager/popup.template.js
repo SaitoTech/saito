@@ -6,6 +6,7 @@ module.exports = (app, mod, group, isStatic = false) => {
     group.name = '';
   }
 
+  const id = app.browser.escapeHTML(group.id);
   let class_name = 'chat-container';
 
   if (isStatic) {
@@ -35,16 +36,16 @@ module.exports = (app, mod, group, isStatic = false) => {
     }
   }
 
-  let html = `<div class="${class_name} chat-popup ${dm ? 'saito-dm-chat' : ''}" id="chat-popup-${group.id}">
-          			<div class="chat-header" id="chat-header-${group.id}">
+  let html = `<div class="${class_name} chat-popup ${dm ? 'saito-dm-chat' : ''}" id="chat-popup-${id}">
+            <div class="chat-header" id="chat-header-${id}">
 			            	<div class="chat-mobile-back"><i class="fa-solid fa-arrow-left"></i></div>
               			<div class="chat-details">
               				${encrypted}
-              				<div id="chat-group-${group.id}" class="chat-group${dm ? ' saito-address' : ''}" data-id="${app.browser.escapeHTML(dm ? dm_counterparty : group.name)}">${app.browser.escapeHTML(group.name)}</div>
+                <div id="chat-group-${id}" class="chat-group${dm ? ' saito-address' : ''}" data-id="${app.browser.escapeHTML(dm ? dm_counterparty : group.name)}">${app.browser.escapeHTML(group.name)}</div>
               			</div>
 			              <div class="chat-action-icons">
 			                <div class="chat-actions"></div>
-			                <div class="chat-action-menu" data-id="${group.id}"><i class="fa-solid fa-ellipsis-vertical"></i></div>
+			                <div class="chat-action-menu" data-id="${id}"><i class="fa-solid fa-ellipsis-vertical"></i></div>
 				             </div>
             			<div class="chat-header-nav">
 				            <i class="fa-solid fa-window-minimize chat-sizing-icon chat-minimizer-icon"></i>
@@ -55,7 +56,6 @@ module.exports = (app, mod, group, isStatic = false) => {
           ${unknown_contact}
 
           <div class="chat-body">
-            <!--div id="load-older-chats" class="saito-chat-button" data-id="${group.id}">check for earlier messages</div-->
             ${mod.returnChatBody(group.id)}
           </div>
 

@@ -49,6 +49,7 @@ class Address {
     const rawRows = this.mod.addressRows || [];
     const balanceNolan = this.balanceFetched ? this.currentBalanceNolan : null;
     const summary = formatAddressSummary(this.app, this.publicKey, rawRows, balanceNolan);
+    summary.publicKeyFull = this.app.browser.escapeHTML(summary.publicKeyFull);
     const rows = formatAddressActivityRows(this.app, rawRows, balanceNolan);
 
     this.app.browser.replaceElementContentBySelector(

@@ -87,6 +87,111 @@
   border-bottom: 1px solid #3a3a3a;
 }
 
+#gamebot-inspector-root .gamebot-inspector-views {
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+#gamebot-inspector-root .gamebot-inspector-views[hidden],
+#gamebot-inspector-root .gamebot-review-text[hidden],
+#gamebot-inspector-root .gamebot-review-actions[hidden],
+#gamebot-inspector-root .gamebot-tree[hidden],
+#gamebot-inspector-root .gamebot-click[hidden],
+#gamebot-inspector-root .gamebot-inspector-infer[hidden] {
+  display: none;
+}
+
+#gamebot-inspector-root .gamebot-view {
+  min-height: 2.4rem;
+  padding: 0.35rem 0.8rem;
+  background: #1a1a1a;
+  color: #ffd84a;
+  border: 2px solid #ffd84a;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#gamebot-inspector-root .gamebot-view.is-active {
+  background: #ffd84a;
+  color: #1a1a1a;
+}
+
+#gamebot-inspector-root .gamebot-review-text {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  overflow: auto;
+  padding: 0.75rem 0.9rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #f5f5f5;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+#gamebot-inspector-root .gamebot-review-actions {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  padding: 0.75rem;
+  border-top: 1px solid #3a3a3a;
+  background: #1c1c1c;
+}
+
+#gamebot-inspector-root .gamebot-review-submit {
+  width: 100%;
+  min-height: 3rem;
+  background: #ffd84a;
+  color: #1a1a1a;
+  border: 2px solid #1a1a1a;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#gamebot-inspector-root .gamebot-review-submit:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+#gamebot-inspector-root .gamebot-review-result {
+  min-height: 1.2rem;
+  margin-top: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+#gamebot-inspector-root .gamebot-inspector-infer {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.4rem;
+  height: 2.4rem;
+  padding: 0 0.7rem;
+  background: #ffd84a;
+  color: #1a1a1a;
+  border: 2px solid #1a1a1a;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#gamebot-inspector-root .gamebot-inspector-infer:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 #gamebot-inspector-root .gamebot-inspector-copy {
   flex: none;
   display: inline-flex;
@@ -136,6 +241,11 @@
   max-width: 100%;
   overflow: auto;
   padding: 0.75rem 0.9rem;
+}
+
+#gamebot-inspector-root .gamebot-tree.gamebot-remote-response {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 #gamebot-inspector-root .jsontree_tree,

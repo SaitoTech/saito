@@ -12,6 +12,7 @@ const {
   ACTION_TYPES,
   addUser,
   resolveSigner,
+  adoptTypedName,
   renameUser,
   removeUser,
   addAction,
@@ -50,7 +51,13 @@ function decisionEntryFor(app, doc, mod) {
   const shared = !imported && (mod?.receivedBy === 'link' || Boolean(mod?.share?.id));
   const index = recognizedSignerIndex(app, doc);
   const pending = index == null ? [] : unsignedPlacements(app, doc, index);
-  if (index != null && pending.length === 0 && (shared || imported)) {
+  // QA C5: only report success when this person actually has fields and
+  // every one of them is signed. A matched record with no fields (e.g. a
+  // remembered creator who is not signing) used to produce a false
+  // "Document Signed Successfully" with zero signatures applied.
+  const mine = index == null ? [] : (doc?.actions || []).filter((action) =>
+    Number(action.user) === index && (action.type === 'signature' || action.type === 'initial'));
+  if (index != null && mine.length > 0 && pending.length === 0 && (shared || imported)) {
     return imported ? 'signature-export' : 'signature-complete';
   }
   const creator = String(doc?.creator || '').trim();
@@ -158,7 +165,7 @@ class Workspace {
         this.walletRestart = null;
         this.mod.declineWalletRestart();
       }
-    });
+    }, { signed: outcome?.signed === true });
   }
 
   show() {
@@ -352,6 +359,13 @@ class Workspace {
         return;
       }
 
+      if (event.target.closest('[data-not-invitee]')) {
+        event.preventDefault();
+        this.notice = 'This link was sent to someone else. Please close this page and let the sender know, so they can send it to you.';
+        this.update(root);
+        return;
+      }
+
       if (event.target.closest('[data-verify-identity]')) {
         event.preventDefault();
         this.requestIdentityVerification();
@@ -403,7 +417,11 @@ class Workspace {
       const decision = resolveSigner(doc, known?.email || name, known ? known.name : undefined);
       if (decision.action === 'existing') {
         if (decision.conflict) {
-          duplicateSignerNotice();
+          if (known?.name && adoptTypedName(doc, decision.index, known.name, this.app.wallet?.publicKey)) {
+            renamedSignerNotice(known.name);
+          } else {
+            duplicateSignerNotice();
+          }
         }
         this.arrived = decision.index;
         this.adding_signer = false;
@@ -597,7 +615,12 @@ class Workspace {
       const decision = resolveSigner(doc, intent.email || intent.newName, intent.email ? intent.newName : undefined);
       if (decision.action === 'existing') {
         if (decision.conflict) {
-          duplicateSignerNotice();
+          if (adoptTypedName(doc, decision.index, intent.newName, this.app.wallet?.publicKey)) {
+            rememberSigner(this.app, doc.users[decision.index].name, doc.users[decision.index].email);
+            renamedSignerNotice(doc.users[decision.index].name);
+          } else {
+            duplicateSignerNotice();
+          }
         }
         user = decision.index;
       } else {
@@ -1049,7 +1072,9 @@ class Workspace {
       return;
     }
     if (candidates.length === 1) {
-      this.confirmRecipientIdentity(candidates[0]);
+      // QA: the first screen already names the person ("Start as Jane
+      // Seller"), so pressing it is the confirmation.
+      this.openIdentityVerification(candidates[0].index);
       return;
     }
     const rows = candidates.map((candidate) => ({
@@ -1074,7 +1099,9 @@ class Workspace {
         return;
       }
       this.publish.whoOverlay.close();
-      this.confirmRecipientIdentity(candidate);
+      // QA: the person just picked their own name; don't ask "Is this you?"
+      // a second time.
+      this.openIdentityVerification(candidate.index);
     };
   }
 
@@ -1165,6 +1192,11 @@ class Workspace {
     const root = document.querySelector('.saito-container > .workspace');
     if (root) {
       this.update(root);
+    }
+    // QA: the signer has just confirmed who they are; go straight to the
+    // first box instead of making them find and click "CLICK HERE".
+    if (canSignAction(this.app, guided, doc.users[guided.user], doc)) {
+      this.openSignPrompt(guided);
     }
   }
 
@@ -1269,11 +1301,20 @@ class Workspace {
     this.dismissSignOverlay();
     const overlay = new SignOverlay(this.app, this.mod);
     this.sign_overlay = overlay;
+    // QA: tell the signer where they are ("Signature 1 of 3") and offer
+    // "Sign all" whenever more than one box is left.
+    const remaining = unsignedPlacements(this.app, doc, start.user).length;
+    const total = (doc.actions || []).filter((item) => {
+      return item.user === start.user && (item.type === 'signature' || item.type === 'initial');
+    }).length;
     overlay.render(
       {
         name: user?.name || '',
         email: user?.email || '',
-        signAll: signerCoversAllPages(doc, start.user)
+        signAll: signerCoversAllPages(doc, start.user),
+        remaining,
+        total,
+        position: Math.max(1, total - remaining + 1)
       },
       {
         onSign: () => this.signThenAdvance(start),
@@ -1337,10 +1378,7 @@ class Workspace {
         if (current) {
           this.update(current);
         }
-        const entry = this.decisionEntry();
-        if (entry !== 'signature-complete') {
-          this.publish.openStatus('', entry);
-        }
+        this.afterLastSignature();
         return true;
       }
       const guided = this.sign_guide_ready && !this.sign_guide_off;
@@ -1353,9 +1391,9 @@ class Workspace {
       if (this.sign_step !== token || !document.querySelector('.saito-container > .workspace')) {
         return true;
       }
-      if (guided) {
-        return true;
-      }
+      // QA: keep the signer moving. The next box's prompt opens by itself,
+      // the way the established services walk a signer from box to box.
+      // Closing the prompt stops the sequence.
       this.openSignPrompt(next, { sequence: true });
       return true;
     } finally {
@@ -1517,10 +1555,21 @@ class Workspace {
     if (root) {
       this.update(root);
     }
+    this.afterLastSignature();
+  }
+
+  // QA: once the signer's last box is signed, send the signatures straight
+  // away when the document is shared, instead of asking for one more
+  // "Continue" click in the side panel.
+  afterLastSignature() {
     const entry = this.decisionEntry();
-    if (entry !== 'signature-complete') {
-      this.publish.openStatus('', entry);
+    if (entry === 'signature-complete') {
+      if (this.mod.share?.id && !this.mod.retired) {
+        this.publish.uploadCompletedSignatures();
+      }
+      return;
     }
+    this.publish.openStatus('', entry);
   }
 
   focusSigningTarget(root, action) {
@@ -1556,8 +1605,8 @@ class Workspace {
     const user = this.mod.document?.users?.[action.user];
     const name = String(user?.name || '').trim();
     const kind = typeLabel(action.type, true);
-    const listLabel = name ? `${kind} - ${name} - page ${action.page}` : `${kind} - page ${action.page}`;
-    const pageLabel = name ? `${kind} - ${name}` : kind;
+    const rowLabel = listLabel(action.type, name, action.page, true);
+    const pageLabel = signedBoxLabel(action.type, name, kind);
     const button = root.querySelector(`.rail [data-open-field="${CSS.escape(String(action.id))}"]`);
     const row = button?.closest('.row');
     if (row) {
@@ -1567,7 +1616,7 @@ class Workspace {
     }
     const label = button?.querySelector('.label');
     if (label) {
-      label.textContent = listLabel;
+      label.textContent = rowLabel;
     }
     const swatch = button?.querySelector('.swatch');
     if (swatch) {
@@ -1850,7 +1899,7 @@ class Workspace {
     const name = chosen === 'new' ? '' : doc.users[index]?.name || '';
     const text = el.querySelector('.text');
     if (text) {
-      text.textContent = name ? `${typeLabel(type)} - ${name}` : typeLabel(type);
+      text.textContent = boxLabel(type, name);
     }
   }
 
@@ -1994,9 +2043,20 @@ class Workspace {
     // temporary marks directly while the pointer is down.
     const draft = null;
 
+    // QA: when the link was sent to exactly one person who still has to
+    // sign, say so on the first screen and start from there. This replaces
+    // "Verify your identity" followed by a separate "Is this you?" step.
+    const invitees = awaitingIdentity ? eligibleIdentitySigners(this.app, doc) : [];
+    const invitee = invitees.length === 1 ? invitees[0] : null;
+    const inviteeName = String(invitee?.user?.name || invitee?.user?.email || '').trim();
+    const boxCount = invitee
+      ? (doc.actions || []).filter((action) => action.user === invitee.index && (action.type === 'signature' || action.type === 'initial')).length
+      : 0;
     return {
-      file_name: awaitingIdentity ? 'Verify your identity' : (doc.document.name || 'Document'),
+      file_name: awaitingIdentity ? (doc.document.name || 'Document') : (doc.document.name || 'Document'),
       awaiting_identity: awaitingIdentity,
+      invitee_name: inviteeName,
+      invitee_email: invitee ? maskAddress(invitee.user?.email) : '',
       can_edit: canConfigure(this.app, doc, this.mod),
       finalized: doc.finalized === true,
       verified: documentFullyVerified(this.app, doc),
@@ -2007,7 +2067,9 @@ class Workspace {
       page_count: doc.document.page_count,
       notice: this.notice || '',
       guide: awaitingIdentity
-        ? 'Please verify your identity before signing this document.'
+        ? (inviteeName
+          ? `You have been asked to sign this document (${boxCount === 1 ? '1 signature' : `${boxCount} signatures`}). First we will email you a code to confirm it is you.`
+          : 'You have been asked to sign this document. First we will email you a code to confirm it is you.')
         : this.guideText(doc),
       placing: this.placing,
       adding_signer: this.adding_signer,
@@ -2033,7 +2095,7 @@ class Workspace {
       }),
       field_list: awaitingIdentity ? [] : doc.actions.filter(includeAction).map((action) => {
         const name = doc.users[action.user]?.name || '';
-        const signed = verifyActionSignature(this.app, action, doc.users[action.user], doc);
+        const signed = fieldDone(this.app, action, doc);
         const kind = typeLabel(action.type, signed);
         return {
           id: action.id,
@@ -2041,7 +2103,7 @@ class Workspace {
           type: action.type,
           name,
           color: signerColor(doc.users[action.user] ? action.user : doc.users.length),
-          label: name ? `${kind} - ${name} - page ${action.page}` : `${kind} - page ${action.page}`,
+          label: listLabel(action.type, name, action.page, signed),
           signed,
           active: selected(action.id),
           confirming: marked(action.id),
@@ -2053,15 +2115,21 @@ class Workspace {
         return {
           page,
           editable: canConfigure(this.app, doc, this.mod),
-          fields: awaitingIdentity ? [] : actionsOnPage(doc, page).filter(includeAction).map((action) => {
+          // QA 20 Dec: a signer also sees signatures other people have
+          // already made (read-only), not just their own boxes. Before, the
+          // other lines looked blank until the finished PDF.
+          fields: awaitingIdentity ? [] : actionsOnPage(doc, page).filter((action) => {
+            return includeAction(action) || (shared && fieldDone(this.app, action, doc));
+          }).map((action) => {
             const name = doc.users[action.user]?.name || '';
-            const signed = verifyActionSignature(this.app, action, doc.users[action.user], doc);
+            const signed = fieldDone(this.app, action, doc);
             const kind = typeLabel(action.type, signed);
             return {
+              readonly: !includeAction(action),
               id: action.id,
               type: action.type,
               name,
-              label: name ? `${kind} - ${name}` : kind,
+              label: signed ? signedBoxLabel(action.type, name, kind) : boxLabel(action.type, name),
               signed,
               color: signerColor(doc.users[action.user] ? action.user : doc.users.length),
               x: action.x,
@@ -2189,7 +2257,7 @@ class Workspace {
         if (!cue) {
           const marker = document.createElement('span');
           marker.className = 'cue';
-          marker.textContent = 'CLICK HERE';
+          marker.textContent = 'SIGN';
           button.appendChild(marker);
         }
       } else if (cue) {
@@ -2554,6 +2622,16 @@ function isDocumentCreator(app, doc) {
   return Boolean(creator && walletKeys(app).includes(creator));
 }
 
+function maskAddress(value) {
+  const email = String(value || '').trim();
+  const at = email.indexOf('@');
+  if (at < 1) {
+    return '';
+  }
+  const local = email.slice(0, at);
+  return `${local.slice(0, 1)}${'*'.repeat(Math.max(2, Math.min(6, local.length - 1)))}${email.slice(at)}`;
+}
+
 function eligibleIdentitySigners(app, doc) {
   const keys = walletKeys(app);
   return (doc?.users || []).map((user, index) => ({ user, index })).filter(({ user, index }) => {
@@ -2609,7 +2687,7 @@ function signingReady(app, doc) {
 function signingGuideText(finalized, started, signing, complete = false) {
   if (finalized) {
     if (complete) {
-      return 'You have signed this document. Click continue to proceed.';
+      return 'You have signed this document. Click the button below to continue.';
     }
     return signing
       ? 'Click below to add your signatures.'
@@ -2818,9 +2896,15 @@ function signerRelation(app, user, record) {
   };
 }
 
+function renamedSignerNotice(name) {
+  if (typeof siteMessage === 'function') {
+    siteMessage(`Name updated to ${name}.`, 2500);
+  }
+}
+
 function duplicateSignerNotice() {
   if (typeof siteMessage === 'function') {
-    siteMessage('Adding multiple users with the same email address is not permitted.', 3000);
+    siteMessage('That email address is already used by another signer on this document. Each signer needs their own email address.', 3000);
   }
 }
 
@@ -2837,9 +2921,54 @@ function signerColor(index) {
   return SIGNER_COLORS[n % SIGNER_COLORS.length];
 }
 
+// QA: a Date box needs no action from the signer. Per the decision with
+// David, the process is time-stamped once, when signing is complete, and
+// every Date box shows that time. So a Date box counts as done once its
+// signer has signed (on the same page if they have a field there, otherwise
+// anywhere). It used to stay an orange "to do" row that could never be done.
+function fieldDone(app, action, doc) {
+  const user = doc?.users?.[action?.user];
+  if (action?.type !== 'date') {
+    return verifyActionSignature(app, action, user, doc);
+  }
+  const mine = (doc?.actions || []).filter((item) => Number(item.user) === Number(action.user)
+    && (item.type === 'signature' || item.type === 'initial'));
+  const samePage = mine.filter((item) => Number(item.page) === Number(action.page));
+  const pool = samePage.length ? samePage : mine;
+  return pool.length > 0 && pool.some((item) => verifyActionSignature(app, item, user, doc));
+}
+
+// QA: once signed, a box on the page shows the signer's name (as it will
+// appear in the finished PDF) instead of "signed - Arn...", so it is obvious
+// who signed where. Date boxes say they are dated on completion.
+function signedBoxLabel(type, name, kind) {
+  if (type === 'date') {
+    return 'dated on completion';
+  }
+  return name || kind;
+}
+
+// QA: lead with the person's name. "signature - Arnold B..." was cut off
+// before the part that matters, and lower-case type words read as jargon.
+function boxLabel(type, name) {
+  const who = String(name || '').trim();
+  if (type === 'date') {
+    return who ? `Date: ${who}` : 'Date';
+  }
+  return who ? `${who}: sign here` : 'Sign here';
+}
+
+function listLabel(type, name, page, signed) {
+  const who = String(name || '').trim() || 'Signer';
+  const what = type === 'date'
+    ? (signed ? 'dated on completion' : 'date')
+    : (signed ? 'signed' : 'to sign');
+  return `${who} · ${what} · page ${page}`;
+}
+
 function typeLabel(type, signed) {
   if (type === 'date') {
-    return signed ? 'dated' : 'date / time';
+    return signed ? 'dated' : 'date';
   }
   if (type === 'initial') {
     return signed ? 'initialed' : 'initial';
@@ -2881,9 +3010,12 @@ function defaultFieldBox(drag, clientX, clientY, type) {
   const width = type === 'initial' ? CLICK_HEIGHT : CLICK_WIDTH;
   const cx = (clientX - box.left) / box.width;
   const cy = (clientY - box.top) / box.height;
+  // QA: start the box where the user clicked (people click at the start of
+  // the line they want signed) rather than centring it on the click, which
+  // covered printed labels such as "Signature:" and "Date:".
   return fitBox({
-    x: cx - width / 2,
-    y: cy - height / 2,
+    x: cx - Math.min(0.01, width * 0.05),
+    y: cy - height * 0.7,
     width,
     height
   });

@@ -10,10 +10,10 @@ class WalletRestartPrompt {
     this.hooks = {};
   }
 
-  render(name, hooks = {}) {
+  render(name, hooks = {}, options = {}) {
     this.hooks = hooks;
     this.chosen = false;
-    this.overlay.show(WalletRestartTemplate(name), () => {
+    this.overlay.show(WalletRestartTemplate(name, options), () => {
       if (!this.chosen && this.hooks.onClose) {
         this.hooks.onClose();
       }

@@ -5,6 +5,7 @@ module.exports = (app, chat_mod) => {
               `;
 
   for (let group of chat_mod.groups) {
+    const id = app.browser.escapeHTML(group.id);
     let identicon_source = group.id;
 
     if (group.members.length == 2) {
@@ -23,11 +24,11 @@ module.exports = (app, chat_mod) => {
       group.id !== chat_mod.communityGroup?.id;
 
     html += `
-			 <div class="saito-contact" data-id="${group.id}">
-			 <div class="saito-user" data-id="${group.id}" data-disable="true">
+			 <div class="saito-contact" data-id="${id}">
+			 <div class="saito-user" data-id="${id}" data-disable="true">
 			    ${encrypted ? `<i class="fa-solid fa-lock chat-encrypted-icon" title="Encrypted" aria-label="Encrypted"></i>` : ''}
 			    <div class="saito-identicon-box">
-			      <img class="saito-identicon" src="${imgsrc}" data-disable="true"/>
+			      <img class="saito-identicon" src="${app.browser.escapeHTML(imgsrc)}" data-disable="true"/>
 			    </div>
 			    <div class="saito-address saito-address-long" data-id="${app.browser.escapeHTML(group.name)}" data-disable="true">${app.browser.escapeHTML(group.name)}</div>
 			    <div class="saito-userline">${group.txs.length} messages</div>    

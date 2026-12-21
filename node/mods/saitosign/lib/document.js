@@ -143,6 +143,33 @@ function resolveSigner(record, value, explicitName, exceptIndex = -1) {
   return { action: 'existing', index, conflict };
 }
 
+// QA 20 Dec: the same email means the same person, so a different name typed
+// with an email already on the document corrects that person's name (only
+// before they have signed). It used to be refused, leaving "ashuchat" stuck.
+function adoptTypedName(record, index, name, actorKey) {
+  const user = record?.users?.[index];
+  const next = String(name || '').trim();
+  if (!user || !next || isEmailAddress(next) || record.finalized === true) {
+    return false;
+  }
+  if ((user.signatures || []).length || user.signed === true) {
+    return false;
+  }
+  if (!canEdit(record, actorKey)) {
+    return false;
+  }
+  if (sameLabel(next, user.name)) {
+    return false;
+  }
+  const local = String(user.email || '').split('@')[0].replace(/[._+-]+/g, ' ').trim().toLowerCase();
+  if (local && next.toLowerCase() === local) {
+    return false;
+  }
+  user.name = next;
+  record.edited = true;
+  return true;
+}
+
 function renameUser(record, index, name, actorKey) {
   if (!canEdit(record, actorKey)) {
     return;
@@ -918,6 +945,7 @@ function pageSize(text) {
 }
 
 module.exports = {
+  adoptTypedName,
   ACTION_TYPES,
   emptyDocument,
   isPdf,

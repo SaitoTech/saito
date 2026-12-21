@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use rayon::iter::{IndexedParallelIterator, IntoParallelRefIterator, ParallelIterator};
 
+use crate::core::consensus::block::CONSENSUS_TRANSITION_V1V2_BLOCK_ID;
 use crate::core::consensus::hop::{Hop, HOP_SIZE};
 use crate::core::consensus::slip::{Slip, SlipType, SLIP_SIZE};
 use crate::core::defs::{
@@ -521,14 +522,22 @@ impl Transaction {
         self.generate_total_fees(tx_index, block_id);
 
         // routing work for asserted public_key (creator)
-        self.generate_total_work(public_key);
+        self.generate_total_work(public_key, block_id);
 
         true
     }
 
     // calculate cumulative fee share in block
-    pub fn generate_cumulative_fees(&mut self, cumulative_fees: Currency) -> Currency {
-        self.cumulative_fees = cumulative_fees + self.payout_fee_contribution;
+    pub fn generate_cumulative_fees(
+        &mut self,
+        cumulative_fees: Currency,
+        block_id: u64,
+    ) -> Currency {
+        if block_id < CONSENSUS_TRANSITION_V1V2_BLOCK_ID {
+            self.cumulative_fees = cumulative_fees + self.total_fees;
+        } else {
+            self.cumulative_fees = cumulative_fees + self.payout_fee_contribution;
+        }
         self.cumulative_fees
     }
 
@@ -592,7 +601,7 @@ impl Transaction {
         }
     }
     /// calculate cumulative routing work in block
-    pub fn generate_total_work(&mut self, public_key: &SaitoPublicKey) {
+    pub fn generate_total_work(&mut self, public_key: &SaitoPublicKey, block_id: u64) {
         //
         // if there is no routing path, then the transaction contains
         // no usable work for producing a block, and any payout associated
@@ -617,8 +626,12 @@ impl Transaction {
             return;
         }
 
-        let payout_fee_contribution = self.payout_fee_contribution;
-        let mut routing_work_available_to_public_key = payout_fee_contribution;
+        let mut routing_work_available_to_public_key;
+        if block_id < CONSENSUS_TRANSITION_V1V2_BLOCK_ID {
+            routing_work_available_to_public_key = self.total_fees;
+        } else {
+            routing_work_available_to_public_key = self.payout_fee_contribution;
+        }
 
         //
         // first hop gets ALL the routing work, so we start
@@ -1928,7 +1941,7 @@ mod tests {
     #[test]
     fn transaction_generate_cumulative_fees_test() {
         let mut tx = Transaction::default();
-        tx.generate_cumulative_fees(1_0000);
+        tx.generate_cumulative_fees(1_0000, 0);
         assert_eq!(tx.cumulative_fees, 1_0000);
     }
 

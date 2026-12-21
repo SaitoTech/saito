@@ -1,4 +1,3 @@
-const Order = require('./order');
 const Slip = require('../../../lib/saito/slip').default;
 const Transaction = require('../../../lib/saito/transaction').default;
 const SaitoNFT = require('../../../lib/saito/ui/saito-nft/saito-nft');
@@ -7,79 +6,61 @@ const { TransactionType } = require('saito-js/lib/transaction');
 const {
   createListingScript,
   createPurchaseScript,
-  executeListingScript,
-  returnCreatedNftTuples,
-  returnSpentNftTuples,
   signAccessScriptWitness
 } = require('./scripting');
+const { listingDescriptionForNft, normalizeOffset, normalizePageSize } = require('./categories');
 const {
-  transactionIndexInBlock,
-  returnAmountPaidInPurchase,
-  returnPaymentUtxoFromPurchase,
   slipPublicKey,
-  serializeSlip,
   paymentInputFromOrder,
   listingInputSlipJsonFromRecord,
   listingTxmsg,
   listRustP2shInputIndexes
 } = require('./helpers');
+const Withdrawals = require('./withdrawals');
+
+function verifyTransactionSender(app, tx) {
+  try {
+    const signer = String(tx?.from?.[0]?.publicKey || '').trim();
+    if (
+      !signer ||
+      !tx?.signature ||
+      typeof app?.crypto?.fromBase58 !== 'function' ||
+      typeof tx.getHashForSignature !== 'function'
+    ) {
+      return '';
+    }
+    if (typeof tx.generateHashForSignature === 'function') {
+      tx.generateHashForSignature();
+    }
+    const hash = Buffer.from(tx.getHashForSignature() || []);
+    const signature = Buffer.from(String(tx.signature), 'hex');
+    const publicKey = Buffer.from(app.crypto.fromBase58(signer), 'hex');
+    if (hash.length !== 32 || signature.length !== 64 || publicKey.length !== 33) {
+      return '';
+    }
+    if (app.core.crypto.verifySignature(hash, signature.toString('hex'), signer) !== true) {
+      return '';
+    }
+    if (typeof tx.isFrom === 'function' && tx.isFrom(signer) !== true) {
+      return '';
+    }
+    return signer;
+  } catch (err) {
+    return '';
+  }
+}
+
+function requestData(tx) {
+  const txmsg = typeof tx?.returnMessage === 'function' ? tx.returnMessage() : tx?.msg;
+  if (txmsg?.data && typeof txmsg.data === 'object' && !Array.isArray(txmsg.data)) {
+    return txmsg.data;
+  }
+  return txmsg && typeof txmsg === 'object' && !Array.isArray(txmsg) ? txmsg : {};
+}
 
 function partitionCustodyDeposit(row_custody, take_qty, row_qty) {
   const buyer = row_qty > 0 ? (row_custody * BigInt(take_qty)) / BigInt(row_qty) : 0n;
   return { buyer, remaining: row_custody - buyer };
-}
-
-function isWeb3PurchaseMessage(txmsg = {}) {
-  const ticker = String(txmsg.web3_ticker || '').trim().toUpperCase();
-  return ticker !== '' && ticker !== 'SAITO';
-}
-
-// inbound_payment_uuid is the external Mixin transaction hash.
-// transfer_uuid is the decimal transfers.id. Other shapes are not retained.
-function storePaymentIdentifiers(txmsg = {}) {
-  const inbound =
-    typeof txmsg.inbound_payment_uuid === 'string' ? txmsg.inbound_payment_uuid.trim() : '';
-  const rawTransfer = txmsg.transfer_uuid;
-  let transfer = '';
-  if (typeof rawTransfer === 'number' && Number.isSafeInteger(rawTransfer) && rawTransfer > 0) {
-    transfer = String(rawTransfer);
-  } else if (typeof rawTransfer === 'string' && /^[1-9]\d*$/.test(rawTransfer.trim())) {
-    const parsed = Number(rawTransfer.trim());
-    transfer = Number.isSafeInteger(parsed) ? rawTransfer.trim() : '';
-  }
-  return {
-    inbound_payment_uuid: inbound,
-    transfer_uuid: transfer
-  };
-}
-
-function web3RefundRecipient(app, txmsg = {}) {
-  for (const candidate of [txmsg.refund, txmsg.buyer]) {
-    const key = String(candidate || '').trim();
-    if (key && typeof app?.crypto?.isPublicKey === 'function' && app.crypto.isPublicKey(key)) {
-      return key;
-    }
-  }
-  return '';
-}
-
-function purchaseSenderPublicKey(tx) {
-  const from = tx?.from || [];
-  for (const slip of from) {
-    const key = String(slip?.publicKey || '').trim();
-    if (key) {
-      return key;
-    }
-  }
-  return '';
-}
-
-function web3PaymentProcessorKeys(mod) {
-  const key =
-    typeof mod?.returnWeb3TreasuryPublicKey === 'function'
-      ? String(mod.returnWeb3TreasuryPublicKey() || '').trim()
-      : '';
-  return key ? [key] : [];
 }
 
 function p2shPaymentRecipient(app, p2sh_address, context) {
@@ -95,12 +76,29 @@ function p2shPaymentRecipient(app, p2sh_address, context) {
   return recipient;
 }
 
+function wantsSignedMerchantLoad(data = {}) {
+  const include = data.include;
+  if (include == null || include === '') {
+    return false;
+  }
+  const values = Array.isArray(include) ? include : String(include).split(',');
+  return values.map((value) => String(value || '').trim().toLowerCase()).includes('dashboard');
+}
+
+function wantsSignedListingsLoad(data = {}) {
+  return (
+    data.include_spend === true ||
+    data.include_spend === 1 ||
+    data.include_spend === '1'
+  );
+}
+
+function wantsPrivateSoldListings(data = {}) {
+  return String(data.status || '').toLowerCase() === 'sold';
+}
+
 module.exports = {
   async createListAssetTransaction(nft, listing = {}) {
-    //
-    // Wallet NFT records keep slips + tx_sig only. Listing needs the mint/transfer
-    // tx (txmsg). Prefer a tx already attached; otherwise hydrate from Archive.
-    //
     if (!nft?.tx && typeof nft?.fetchTransaction === 'function') {
       await new Promise((resolve) => {
         let settled = false;
@@ -127,18 +125,11 @@ module.exports = {
       throw new Error('NFT transaction message is missing — cannot list without original NFT data');
     }
 
-    //
-    // create the listing script
-    //
     const script_info = createListingScript(this.app, {
       seller_publickey: await this.app.wallet.getPublicKey(),
       store_publickey: this.store_public_key
     });
 
-    //
-    // create the listing txmsg — keep NFT payload from prior tx, but never carry
-    // prior Store control fields (e.g. delist-asset request / spent access_scripts).
-    //
     const txmsg = JSON.parse(JSON.stringify(nft.txmsg));
     delete txmsg.request;
     delete txmsg.access_script;
@@ -153,11 +144,12 @@ module.exports = {
     txmsg.access_script = script_info.access_script;
     txmsg.access_hash = script_info.access_hash;
     txmsg.p2sh_address = script_info.p2sh_address;
-    txmsg.listing = listing;
+    const listing_for_tx = {
+      ...listing,
+      description: listingDescriptionForNft(this.app, nft, listing)
+    };
+    txmsg.listing = listing_for_tx;
 
-    //
-    // create the listing tx
-    //
     const slip_public_key = p2shPaymentRecipient(
       this.app,
       script_info.p2sh_address,
@@ -171,21 +163,17 @@ module.exports = {
       BigInt(0),
       txmsg
     );
-    // wallet.createNFTTransaction does Object.assign(tx_msg, nft.txmsg), which can
-    // reintroduce stale Store fields from a prior delist/list. Force list-asset values.
     newtx.msg = newtx.msg || {};
     newtx.msg.module = 'Store';
     newtx.msg.request = 'list-asset';
     newtx.msg.access_script = script_info.access_script;
     newtx.msg.access_hash = script_info.access_hash;
     newtx.msg.p2sh_address = script_info.p2sh_address;
-    newtx.msg.listing = listing;
+    newtx.msg.listing = listing_for_tx;
     delete newtx.msg.access_scripts;
     delete newtx.msg.fulfill_sale;
     delete newtx.msg.listing_signature;
 
-    // Listing user → Store for store-nft-rental is the authorized/delegated hop.
-    // Other NFT types leave data default (no delegated flag).
     const is_store_rental =
       (typeof nft.returnType === 'function' && nft.returnType() === 'store-nft-rental') ||
       String(listing?.listing_mode || '').toLowerCase() === 'rent';
@@ -203,7 +191,7 @@ module.exports = {
     newtx.msg.access_script = script_info.access_script;
     newtx.msg.access_hash = script_info.access_hash;
     newtx.msg.p2sh_address = script_info.p2sh_address;
-    newtx.msg.listing = listing;
+    newtx.msg.listing = listing_for_tx;
     delete newtx.msg.access_scripts;
     delete newtx.msg.fulfill_sale;
     delete newtx.msg.listing_signature;
@@ -215,153 +203,11 @@ module.exports = {
   },
 
   async receiveListAssetTransaction(blk, tx) {
-    console.log('Store: receiveListAssetTransaction start', tx.signature);
-
-    const nft = new SaitoNFT(this.app, this, tx, null);
-    const txmsg = tx.returnMessage();
-
-    if (txmsg.fulfill_sale) {
-      await this.receiveFulfillmentTransaction(blk, tx);
-    } else {
-      //
-      // determine if existing inventory is being modified
-      //
-      try {
-        const spent_tuples = returnSpentNftTuples(tx);
-        const created_tuples = returnCreatedNftTuples(tx);
-        const slip_key =
-          slipPublicKey(this.app, txmsg.p2sh_address || '') || txmsg.p2sh_address || '';
-
-        //
-        // inventory moved from one listing position to another
-        //
-        if (
-          spent_tuples.some((tuple) => tuple.custody_public_key === slip_key) &&
-          created_tuples.some((tuple) => tuple.custody_public_key === slip_key) &&
-          (await executeListingScript(this.app, txmsg.access_script || '', this.store_public_key))
-        ) {
-          await this.warehouse.removeListing(nft, tx, txmsg, blk);
-        }
-
-        //
-        // new inventory position observed
-        //
-        await this.warehouse.addListing(nft, tx, txmsg, blk);
-      } catch (err) {
-        console.error('Store: receiveListAssetTransaction failed', err);
-        if (err?.stack) {
-          console.error(err.stack);
-        }
-      }
-    }
-
-    //
-    // Stage 1 rental checkout: if this list-asset transfers a store-nft-rental
-    // to the current user, ask Vault to build a checkout tx and submit it.
-    //
-    try {
-      const my_key = String(this.publicKey || '').trim();
-      const nft_type =
-        (typeof nft.returnType === 'function' ? nft.returnType() : '') || nft.nft_type || '';
-      const is_store_rental =
-        nft_type === 'store-nft-rental' ||
-        String(txmsg?.listing?.listing_mode || '').toLowerCase() === 'rent';
-
-      if (!is_store_rental || !my_key) {
-        return;
-      }
-
-      const created_tuples = returnCreatedNftTuples(tx);
-      const to_me =
-        String(txmsg?.fulfill_sale?.buyer || '') === my_key ||
-        created_tuples.some((tuple) => tuple.custody_public_key === my_key);
-
-      if (!to_me) {
-        return;
-      }
-
-      const archive_mod = this.app.modules.returnModule('Archive');
-      const vault_mod = archive_mod?.vault;
-      if (!vault_mod || typeof vault_mod.createCheckOutRentalTransaction !== 'function') {
-        return;
-      }
-
-      const newTx = await vault_mod.createCheckOutRentalTransaction(tx);
-      if (!newTx) {
-        return;
-      }
-
-      if (!vault_mod.peer?.publicKey) {
-        return;
-      }
-
-      this.app.network.sendRequestAsTransaction(
-        'vault checkout rental',
-        newTx.serialize_to_web(this.app),
-        (res) => {
-          const file_id = res?.file_id || '';
-          if (res && res.status === 'ok') {
-            alert(
-              `Vault checkout: Archive update succeeded${file_id ? ` (${file_id})` : ''}`
-            );
-          } else {
-            const err = res?.err || 'unknown';
-            alert(
-              `Vault checkout: Archive update failed${file_id ? ` (${file_id})` : ''}: ${err}`
-            );
-          }
-        },
-        vault_mod.peer.publicKey
-      );
-    } catch (err) {}
+    return this.listings.listAsset(blk, tx);
   },
 
   async receiveATRListAssetTransaction(blk, atr_tx) {
-    try {
-      const source_tx = new Transaction();
-      source_tx.deserialize(atr_tx.data);
-      if (!source_tx.signature || source_tx.signature !== atr_tx.signature) {
-        return;
-      }
-
-      const txmsg = source_tx.returnMessage();
-      if (txmsg?.module !== 'Store' || txmsg?.request !== 'list-asset') {
-        return;
-      }
-
-      const listing_key =
-        slipPublicKey(this.app, txmsg.p2sh_address || '') || txmsg.p2sh_address || '';
-      const owns_listing_tuple = returnCreatedNftTuples(atr_tx).some(
-        (tuple) => tuple.custody_public_key === listing_key
-      );
-      if (!listing_key || !owns_listing_tuple) {
-        return;
-      }
-
-      const nft = new SaitoNFT(this.app, this, source_tx, null);
-      const spent_rows = await this.warehouse.matchSpentListings(atr_tx, { includeSold: true });
-      await this.warehouse.removeListing(spent_rows, atr_tx, txmsg, blk, { event_type: 'atr' });
-      await this.warehouse.resetSettlementsForRebroadcast(spent_rows);
-      await this.warehouse.addListingFromTransaction(nft, atr_tx, txmsg, blk, {
-        sourceTx: source_tx,
-        archive: false
-      });
-    } catch (err) {
-      console.error('Store: ATR listing processing failed', {
-        signature: atr_tx?.signature,
-        error: err?.message || String(err)
-      });
-    }
-  },
-
-  async receiveFulfillmentTransaction(blk, tx) {
-    console.log('Store: receiveFulfillmentTransaction start', tx.signature);
-
-    const nft = new SaitoNFT(this.app, this, tx, null);
-    const txmsg = tx.returnMessage();
-
-    await this.warehouse.confirmSettlement(blk, tx);
-    await this.warehouse.addListing(nft, tx, txmsg, blk);
+    return this.listings.listAsset(blk, atr_tx);
   },
 
   attachFulfillmentTxmsg(fulfillment_tx, order_row, listing_rows = [], listing_tx = null) {
@@ -449,10 +295,6 @@ module.exports = {
     return fulfillment_tx;
   },
 
-  /**
-   * Build a fulfillment transaction from order and listing database rows.
-   * Witnesses attach only to payment escrow and NFT custody slips (never Bound).
-   */
   async createFulfillmentTransaction(order_row, listing_rows = [], listing_tx = null) {
     if (!order_row) {
       throw new Error('order_row is required');
@@ -665,15 +507,11 @@ module.exports = {
       fulfillment_tx.addToSlip(seller_slip);
     }
 
-    // Finalize output slip indices the same way Transaction::sign does.
     const outputs = fulfillment_tx.to || [];
     for (let i = 0; i < outputs.length; i++) {
       outputs[i].index = i;
     }
 
-    // Blake3 over concat(serialize_output_for_signature) for every output.
-    // Spec: saito-core get_p2sh_auth_hash / Slip::serialize_output_for_signature —
-    //   public_key || amount_be_u64 || slip_index_u8 || slip_type_u8
     const auth_parts = [];
     for (let i = 0; i < outputs.length; i++) {
       const slip = outputs[i];
@@ -691,7 +529,6 @@ module.exports = {
     }
     const p2sh_auth_hash = String(this.app.crypto.hash(Buffer.concat(auth_parts)));
 
-    // CHECKMULTISIG verifies signatures over: utxoset_key|p2sh_auth_hash
     const access_scripts = [];
     for (const job of access_script_jobs) {
       const auth_message = `${job.message}|${p2sh_auth_hash}`;
@@ -713,8 +550,6 @@ module.exports = {
       this.attachFulfillmentTxmsg(fulfillment_tx, order_row, listing_rows, listing_tx);
     }
 
-    // Store → renter: append hop with delegated = 0 via the same transfer hook.
-    // Does not create a second transaction; mutates fulfillment_tx before sign.
     if (listing_tx) {
       const listing_txmsg = listingTxmsg(listing_tx);
       const rental_nft = new SaitoNFT(this.app, this, listing_tx, null);
@@ -723,7 +558,6 @@ module.exports = {
           rental_nft.returnType() === 'store-nft-rental') ||
         String(listing_txmsg?.listing?.listing_mode || '').toLowerCase() === 'rent';
       if (is_store_rental) {
-        // Ensure hook class match even if slip type parsing fell back to "image".
         rental_nft.nft_type = 'store-nft-rental';
         const buyer = String(order_row?.buyer || '').trim();
         const mutated = await rental_nft.modifyBeforeSend(fulfillment_tx, buyer);
@@ -737,11 +571,10 @@ module.exports = {
     return fulfillment_tx;
   },
 
-  /**
-   * Seller reclaim: spend the listing NFT P2SH triple back to the seller wallet.
-   * listing_row must include utxo_slip1/2/3 + access_script (from Store DB / peer).
-   * listing_tx (Archive) supplies NFT txmsg payload (data/image/etc.) and rental hops.
-   */
+  async receiveFulfillmentTransaction(blk, tx) {
+    return this.orders.confirmOrder(blk, tx);
+  },
+
   async createDelistAssetTransaction(listing_row, listing_tx = null) {
     if (!listing_row?.signature) {
       throw new Error('listing row is required');
@@ -832,7 +665,6 @@ module.exports = {
       );
     }
 
-    // Carry NFT payload forward (data/image/title/etc.) like list-asset / fulfillment.
     const listing_txmsg = listing_tx ? listingTxmsg(listing_tx) : {};
     const nft_msg = JSON.parse(JSON.stringify(listing_txmsg || {}));
     delete nft_msg.request;
@@ -866,7 +698,6 @@ module.exports = {
         if (!mutated) {
           throw new Error('store-nft-rental delist transfer hop blocked');
         }
-        // Keep delist control fields after hop mutation; preserve NFT data payload.
         delist_tx.msg = delist_tx.msg || {};
         delist_tx.msg.module = 'Store';
         delist_tx.msg.request = 'delist-asset';
@@ -887,64 +718,7 @@ module.exports = {
   },
 
   async receiveDelistAssetTransaction(blk, tx) {
-    console.log('Store: receiveDelistAssetTransaction start', tx?.signature);
-
-    const txmsg = tx?.returnMessage?.() || {};
-    if (txmsg.module !== 'Store' || txmsg.request !== 'delist-asset') {
-      return;
-    }
-
-    if (this.app.BROWSER) {
-      this.app.connection.emit('store-delist-asset', { blk, tx, conf: 0 });
-      return;
-    }
-
-    try {
-      const spent_rows = await this.warehouse.matchSpentListings(tx);
-      if (!spent_rows.length) {
-        console.warn('Store: delist matched no active listing', tx.signature);
-        return;
-      }
-
-      const created_tuples = returnCreatedNftTuples(tx);
-      for (const row of spent_rows) {
-        const seller = String(row.seller || '').trim();
-        if (!seller) {
-          console.warn('Store: delist listing missing seller', row.signature);
-          continue;
-        }
-
-        const returned_to_seller = created_tuples.some(
-          (tuple) => tuple.custody_public_key === seller
-        );
-        if (!returned_to_seller) {
-          console.warn(
-            'Store: delist custody not returned to seller; skipping',
-            row.signature,
-            seller
-          );
-          continue;
-        }
-
-        if (
-          txmsg.listing_signature &&
-          String(txmsg.listing_signature) !== String(row.signature)
-        ) {
-          console.warn(
-            'Store: delist listing_signature mismatch; consuming slip-matched row',
-            txmsg.listing_signature,
-            row.signature
-          );
-        }
-
-        await this.warehouse.consumeDelistedListing(row, tx, blk);
-      }
-    } catch (err) {
-      console.error('Store: receiveDelistAssetTransaction failed', err);
-      if (err?.stack) {
-        console.error(err.stack);
-      }
-    }
+    return this.listings.delistAsset(blk, tx);
   },
 
   async createPurchaseAssetTransaction(summary, sale = {}, nolan_to_send = 0n) {
@@ -953,7 +727,7 @@ module.exports = {
     }
 
     if (!summary?.nft_id) {
-      throw new Error('Summary nft_id is required for purchase');
+      throw new Error('Listing nft_id is required for purchase');
     }
 
     const web3_ticker = String(summary.web3_ticker || '').trim().toUpperCase();
@@ -965,7 +739,7 @@ module.exports = {
         throw new Error('Web3 price is required for purchase');
       }
     } else if (!Number.isFinite(bucket_price) || bucket_price <= 0) {
-      throw new Error('Summary price is required for purchase');
+      throw new Error('Listing price is required for purchase');
     }
 
     const buyer_publickey = await this.app.wallet.getPublicKey();
@@ -980,9 +754,6 @@ module.exports = {
       'createPurchaseAssetTransaction'
     );
 
-    // A buyer without spendable SAITO still needs this purchase message. BuySaito
-    // copies it onto its own payment, so the carrier itself sends nothing.
-    // A web3 sale is the same kind of carrier: the crypto deposit is what gets paid.
     const unfunded = web3_sale || sale.unfunded === true;
     const newtx = unfunded
       ? await this.app.wallet.createUnsignedTransactionWithDefaultFee(payment_recipient, 0n, 0n)
@@ -1038,41 +809,8 @@ module.exports = {
     return newtx;
   },
 
-  orderFromPurchaseTx(
-    tx,
-    txmsg,
-    payment_utxo,
-    { received_block_id = 0, received_block_hash = '', received_transaction_id = 0 } = {}
-  ) {
-    const web3_purchase = isWeb3PurchaseMessage(txmsg);
-    const buyer = web3_purchase
-      ? web3RefundRecipient(this.app, txmsg)
-      : txmsg.buyer || tx.from?.[0]?.publicKey || '';
-    if (web3_purchase && !buyer) {
-      throw new Error('Store purchase refund recipient is missing');
-    }
-    const payment_slip = tx.to?.[payment_utxo.payment_output_index];
-    const identifiers = web3_purchase
-      ? storePaymentIdentifiers(txmsg)
-      : { inbound_payment_uuid: '', transfer_uuid: '' };
-    return new Order({
-      order_tx_sig: tx.signature,
-      buyer,
-      note: String(txmsg.note || ''),
-      inbound_payment_uuid: identifiers.inbound_payment_uuid,
-      transfer_uuid: identifiers.transfer_uuid,
-      payment_tx_sig: payment_utxo.payment_tx_sig,
-      payment_output_index: payment_utxo.payment_output_index,
-      payment_amount: Number(payment_utxo.payment_amount),
-      utxo_slip: payment_slip ? serializeSlip(payment_slip) : '',
-      access_hash: txmsg.access_hash || '',
-      access_script: payment_utxo.access_script || txmsg.access_script || '',
-      p2sh_address: payment_utxo.p2sh_address || txmsg.p2sh_address || '',
-      block_id_received: Number(received_block_id ?? 0),
-      block_hash_received: String(received_block_hash || ''),
-      transaction_id_received: Number(received_transaction_id ?? 0),
-      longest_chain_received: 1
-    });
+  async receivePurchaseAssetTransaction(blk, tx) {
+    return this.orders.addOrder(blk, tx);
   },
 
   async createOrderRefundTransaction({
@@ -1129,15 +867,11 @@ module.exports = {
       payment_amount: String(order.payment_amount ?? 0)
     };
 
-    // Finalize output slip indices the same way Transaction::sign does.
     const refund_outputs = tx.to || [];
     for (let i = 0; i < refund_outputs.length; i++) {
       refund_outputs[i].index = i;
     }
 
-    // Blake3 over concat(serialize_output_for_signature) for every output.
-    // Spec: saito-core get_p2sh_auth_hash / Slip::serialize_output_for_signature —
-    //   public_key || amount_be_u64 || slip_index_u8 || slip_type_u8
     const refund_auth_parts = [];
     for (let i = 0; i < refund_outputs.length; i++) {
       const slip = refund_outputs[i];
@@ -1168,248 +902,462 @@ module.exports = {
     return tx;
   },
 
-  async propagateOrderRefund(order, { refund_public_key = '', reason = 'unable-to-fulfill' } = {}) {
-    if (this.app.BROWSER) {
-      return;
-    }
-    return this.warehouse.refunds.issue(order, { refund_public_key, reason });
+  async receiveOrderRefundTransaction(blk, tx) {
+    return this.orders.receiveRefund(blk, tx);
   },
 
-  async receivePurchaseAssetTransaction(blk, tx) {
-    if (this.app.BROWSER) {
-      return;
-    }
+  async rebuildSummaryTable() {
+    return this.listings.rebuildSummaryTable();
+  },
 
-    const txmsg = tx.returnMessage?.() || {};
-
-    if (txmsg.module !== 'Store' || txmsg.request !== 'purchase-asset') {
-      return;
-    }
-
-    const web3_purchase = isWeb3PurchaseMessage(txmsg);
-    const web3_refund_recipient = web3_purchase ? web3RefundRecipient(this.app, txmsg) : '';
-    if (web3_purchase && !web3_refund_recipient) {
-      console.warn('Store: web3 purchase has no refund recipient');
-      return;
-    }
-    const buyer = web3_purchase
-      ? web3_refund_recipient
-      : txmsg.buyer || tx.from?.[0]?.publicKey;
-    const nft_id = String(txmsg.nft_id || '').trim();
-    const quantity = Number(txmsg.quantity) || 1;
-    const unit_price = BigInt(this.app.wallet.convertSaitoToNolan(txmsg.price) ?? 0);
-    const fee = BigInt(this.app.wallet.convertSaitoToNolan(txmsg.fee) ?? 0);
-    const total = unit_price * BigInt(quantity) + fee;
-    const received_block_id = Number(blk?.id ?? 0);
-    const received_block_hash = String(blk?.hash ?? '');
-    const received_transaction_id = transactionIndexInBlock(blk, tx);
-    const refund_public_key = web3_purchase ? web3_refund_recipient : txmsg.refund || buyer;
-
-    if (!buyer || !nft_id) {
-      console.warn('Store: purchase missing buyer or nft_id');
-      return;
-    }
-
-    if (!web3_purchase && unit_price <= 0n) {
-      console.warn('Store: purchase invalid price');
-      return;
-    }
-
-    const amount_paid = returnAmountPaidInPurchase(tx, txmsg, this.app);
-    const payment_utxo = returnPaymentUtxoFromPurchase(tx, txmsg, this.app);
-    const refund_order = payment_utxo
-      ? this.orderFromPurchaseTx(tx, txmsg, payment_utxo, {
-          received_block_id,
-          received_block_hash,
-          received_transaction_id
-        })
-      : null;
-
-    const refund = async (reason) => {
-      if (!refund_order) {
-        console.error('Store: refund requires manual investigation because the purchase has no payment output', {
-          purchase_tx_sig: tx?.signature || '',
-          block_hash: received_block_hash,
-          reason
-        });
-        return;
+  sendStorePeerRequest(request, data, callback, signed = false) {
+    const peerKey = this.store_public_key;
+    if (!peerKey || !this.app?.network?.sendRequestAsTransaction) {
+      if (typeof callback === 'function') {
+        callback({ err: 'Store peer unavailable' });
       }
+      return null;
+    }
+    return this.app.network.sendRequestAsTransaction(request, data, callback, peerKey, signed);
+  },
+
+  requestStorePeer(request, data, signed = false) {
+    return new Promise((resolve, reject) => {
+      this.sendStorePeerRequest(request, data, (response) => resolve(response), signed);
+    }).then((response) => {
+      if (response?.err === 'Store peer unavailable') {
+        throw new Error('Store peer unavailable');
+      }
+      return response;
+    });
+  },
+
+  requestMerchant({ public_key = '', include = null, signed = false } = {}) {
+    const data = {
+      module: 'Store',
+      public_key: String(public_key || '')
+    };
+    if (include != null) {
+      data.include = include;
+    }
+    return this.requestStorePeer('store-load-merchant', data, signed || wantsSignedMerchantLoad(data));
+  },
+
+  async receiveLoadMerchantRequest(tx, mycallback = null) {
+    if (!this.app.BROWSER && mycallback != null) {
       try {
-        await this.propagateOrderRefund(refund_order, {
-          refund_public_key,
-          reason
+        const data = requestData(tx);
+        const sender = wantsSignedMerchantLoad(data) ? verifyTransactionSender(this.app, tx) : '';
+        if (wantsSignedMerchantLoad(data) && !sender) {
+          mycallback({ err: 'Unauthorized' });
+          return 1;
+        }
+        mycallback(await this.merchant.load(data, { sender }));
+      } catch (err) {
+        mycallback({ err: err?.message || 'Unable to load store' });
+      }
+      return 1;
+    }
+    return 0;
+  },
+
+  createUpdateStoreMerchantTransaction(fields = {}, scope = '', callback = null) {
+    const data = { module: 'Store' };
+    if (scope) {
+      data.scope = scope;
+    }
+    if (Object.prototype.hasOwnProperty.call(fields, 'name')) {
+      data.name = fields.name;
+    }
+    if (Object.prototype.hasOwnProperty.call(fields, 'description')) {
+      data.description = fields.description;
+    }
+    if (fields.logo_unchanged) {
+      data.logo_unchanged = 1;
+    } else if (Object.prototype.hasOwnProperty.call(fields, 'logo')) {
+      data.logo = fields.logo;
+    }
+    if (Object.prototype.hasOwnProperty.call(fields, 'categories')) {
+      data.categories = fields.categories;
+    }
+    if (Object.prototype.hasOwnProperty.call(fields, 'featured_name')) {
+      const featured_name = String(fields.featured_name || '').trim();
+      if (featured_name) {
+        data.featured_name = featured_name;
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(fields, 'featured_visible')) {
+      data.featured_visible =
+        fields.featured_visible === false || fields.featured_visible === 0 ? 0 : 1;
+    }
+    if (Object.prototype.hasOwnProperty.call(fields, 'featured')) {
+      data.featured = fields.featured;
+    }
+    const peerKey = this.store_public_key;
+    if (!peerKey || !this.app?.network?.sendRequestAsTransaction) {
+      if (typeof callback === 'function') {
+        callback({ err: 'Store peer unavailable' });
+      }
+      return null;
+    }
+    return this.app.network.sendRequestAsTransaction(
+      'store-update-merchant',
+      data,
+      callback,
+      peerKey,
+      true
+    );
+  },
+
+  async receiveUpdateMerchantRequest(tx, mycallback = null) {
+    if (!this.app.BROWSER && mycallback != null) {
+      try {
+        const sender = verifyTransactionSender(this.app, tx);
+        mycallback(await this.merchant.update(tx, requestData(tx), sender));
+      } catch (err) {
+        mycallback({ err: err?.message || 'Unable to update store' });
+      }
+      return 1;
+    }
+    return 0;
+  },
+
+  requestListingsPage({
+    public_key = '',
+    category = '',
+    offset = 0,
+    page_size = 24,
+    status = 'active',
+    featured = false,
+    signature = '',
+    nft_id = '',
+    search_term = '',
+    include_spend = false,
+    sort = '',
+    direction = '',
+    signed = false
+  } = {}) {
+    const data = {
+      module: 'Store',
+      public_key: String(public_key || ''),
+      category: String(category || ''),
+      offset: normalizeOffset(offset),
+      page_size: normalizePageSize(page_size),
+      status: String(status || 'active').toLowerCase(),
+      featured: featured ? 1 : 0
+    };
+    if (signature) {
+      data.signature = String(signature);
+    }
+    if (nft_id) {
+      data.nft_id = String(nft_id);
+    }
+    if (search_term) {
+      data.search_term = String(search_term);
+    }
+    if (include_spend) {
+      data.include_spend = 1;
+    }
+    if (sort) {
+      data.sort = sort;
+    }
+    if (direction) {
+      data.direction = direction;
+    }
+    return this.requestStorePeer(
+      'store-load-listings',
+      data,
+      signed || wantsSignedListingsLoad(data) || wantsPrivateSoldListings(data)
+    );
+  },
+
+  async receiveLoadListingsRequest(tx, mycallback = null) {
+    if (!this.app.BROWSER && mycallback != null) {
+      try {
+        const data = requestData(tx);
+        const required = wantsSignedListingsLoad(data) || wantsPrivateSoldListings(data);
+        const sender = verifyTransactionSender(this.app, tx);
+        if (required && !sender) {
+          mycallback({
+            err: 'Unauthorized',
+            listings: []
+          });
+          return 1;
+        }
+        const result = await this.listings.load(data, { sender });
+        const include_spend =
+          data.include_spend === true || data.include_spend === 1 || data.include_spend === '1';
+        mycallback({
+          ...result,
+          listings: (result.listings || []).map((listing) => {
+            const payload = {
+              nft_id: listing.nft_id,
+              seller: listing.seller,
+              category: listing.category || '',
+              title: listing.title,
+              description: listing.description,
+              listing_signature: listing.listing_signature || '',
+              price: listing.price,
+              web3_ticker: listing.web3_ticker || '',
+              web3_amount: listing.web3_amount || '',
+              quantity: listing.quantity,
+              quantity_total: listing.quantity_total,
+              quantity_available: listing.quantity_available,
+              status: listing.status,
+              created_at: listing.created_at,
+              updated_at: listing.updated_at,
+              subtitle: listing.subtitle,
+              badge: listing.badge,
+              note: listing.note || '',
+              buyer: listing.buyer || '',
+              quantity_sold: listing.quantity_sold || 0,
+              sold_at: listing.sold_at || 0,
+              approved: Number.isFinite(listing.approved) ? listing.approved : 0,
+              risk: listing.risk || ''
+            };
+            if (include_spend) {
+              Object.assign(payload, {
+                signature: listing.signature || listing.listing_signature,
+                nft_id: listing.nft_id,
+                seller: listing.seller,
+                quantity: listing.quantity_total ?? listing.quantity,
+                price: listing.price,
+                category: listing.category,
+                access_script: listing.access_script,
+                access_hash: listing.access_hash,
+                p2sh_address: listing.p2sh_address,
+                utxo_slip1: listing.utxo_slip1,
+                utxo_slip2: listing.utxo_slip2,
+                utxo_slip3: listing.utxo_slip3
+              });
+            }
+            return payload;
+          })
         });
       } catch (err) {
-        console.warn('Store: purchase refund failed', reason, err?.message);
+        mycallback({
+          err: err?.message || 'Unable to load listings',
+          listings: []
+        });
       }
+      return 1;
+    }
+    return 0;
+  },
+
+  requestModerateSubmit(signature = '') {
+    return this.requestStorePeer(
+      'store-moderate-submit',
+      {
+        module: 'Store',
+        signature: String(signature || '').trim()
+      },
+      true
+    );
+  },
+
+  async receiveModerateSubmitRequest(tx, mycallback = null) {
+    if (!this.app.BROWSER && mycallback != null) {
+      try {
+        const sender = verifyTransactionSender(this.app, tx);
+        const data = requestData(tx);
+        mycallback(await this.moderation.submit(data.signature, sender));
+      } catch (err) {
+        mycallback({ err: err?.message || 'Unable to submit listing' });
+      }
+      return 1;
+    }
+    return 0;
+  },
+
+  requestModerateListings({
+    offset = 0,
+    page_size = 24,
+    sort = '',
+    direction = '',
+    moderation_only = false
+  } = {}) {
+    const data = {
+      module: 'Store',
+      offset: normalizeOffset(offset),
+      page_size: normalizePageSize(page_size)
     };
+    if (sort) {
+      data.sort = sort;
+    }
+    if (direction) {
+      data.direction = direction;
+    }
+    if (moderation_only) {
+      data.moderation_only = 1;
+    }
+    return this.requestStorePeer('store-moderate-listings', data, true);
+  },
 
-    if (isWeb3PurchaseMessage(txmsg)) {
-      const processors = web3PaymentProcessorKeys(this);
-      const sender = purchaseSenderPublicKey(tx);
-      if (!processors.includes(sender)) {
-        console.warn('Store: web3 purchase is not from the authorized processor', {
-          sender,
-          authorized: processors
+  async receiveModerateListingsRequest(tx, mycallback = null) {
+    if (!this.app.BROWSER && mycallback != null) {
+      try {
+        const sender = verifyTransactionSender(this.app, tx);
+        const moderator = Boolean(sender && this.moderation.isModerationAuthorized(tx));
+        mycallback(await this.moderation.load(requestData(tx), { sender, moderator }));
+      } catch (err) {
+        mycallback({
+          err: err?.message || 'Unable to load moderation queue',
+          authorized: 0,
+          pending: 0,
+          listings: []
         });
-        await refund('web3-purchase-unauthorized');
-        return;
       }
+      return 1;
     }
+    return 0;
+  },
 
-    if (web3_purchase) {
-      if (amount_paid <= 0n || amount_paid < fee) {
-        console.warn(`Store: web3 purchase underpaid. got=${amount_paid} fee=${fee}`);
-        await refund('underpaid');
-        return;
-      }
-    } else if (amount_paid < total) {
-      console.warn(`Store: purchase underpaid. got=${amount_paid} need=${total}`);
-      await refund('underpaid');
-      return;
+  requestModerateReview({ action = '', signatures = [], signature = '', market_category = '' } = {}) {
+    const payload = {
+      module: 'Store',
+      action,
+      signatures
+    };
+    if (signature) {
+      payload.signature = signature;
     }
-
-    if (!payment_utxo) {
-      console.warn('Store: purchase payment UTXO not found');
-      return;
+    if ((action === 'approve' || action === 'unapprove') && market_category) {
+      payload.market_category = market_category;
     }
+    return this.requestStorePeer('store-moderate-review', payload, true);
+  },
 
-    const summary = await this.warehouse.returnSummaryByBucket(nft_id, Number(unit_price));
-    const available = summary
-      ? await this.warehouse.returnAvailableQuantity(summary.nft_id, summary.price)
-      : 0;
-
-    if (!summary || available <= 0) {
-      console.warn('Store: purchase summary inactive or missing', nft_id, unit_price.toString());
-      await refund('listing-inactive');
-      return;
-    }
-
-    if (web3_purchase) {
-      const listing_ticker = String(summary.web3_ticker || '').trim().toUpperCase();
-      const listing_amount = Number(summary.web3_amount);
-      const message_amount = Number(txmsg.web3_amount);
-      const message_ticker = String(txmsg.web3_ticker || '').trim().toUpperCase();
-      if (
-        listing_ticker !== message_ticker ||
-        !Number.isFinite(listing_amount) ||
-        !Number.isFinite(message_amount) ||
-        listing_amount !== message_amount
-      ) {
-        console.warn('Store: web3 purchase does not match the listing', {
-          listing_ticker,
-          message_ticker,
-          listing_amount,
-          message_amount
+  async receiveModerateReviewRequest(tx, mycallback = null) {
+    if (!this.app.BROWSER && mycallback != null) {
+      if (!verifyTransactionSender(this.app, tx) || !this.moderation.isModerationAuthorized(tx)) {
+        mycallback({
+          err: 'Unauthorized access',
+          authorized: 0,
+          pending: 0,
+          results: []
         });
-        await refund('web3-listing-mismatch');
-        return;
+        return 1;
       }
+      mycallback(await this.moderation.review(requestData(tx)));
+      return 1;
     }
+    return 0;
+  },
 
-    if (available < quantity) {
-      console.warn(
-        'Store: purchase insufficient available quantity',
-        nft_id,
-        unit_price.toString()
-      );
-      await refund('insufficient-quantity');
+  requestStoreModerationState() {
+    if (!this.app.BROWSER) {
       return;
     }
+    this.requestModerateListings({ moderation_only: true })
+      .then((response) => {
+        this.applyStoreModerationResponse(response);
+      })
+      .catch(() => {});
+  },
 
-    const now = Date.now();
+  requestProceeds() {
+    return this.requestStorePeer('store-load-proceeds', { module: 'Store' }, true);
+  },
 
-    try {
-      const order = this.orderFromPurchaseTx(tx, txmsg, payment_utxo, {
-        received_block_id,
-        received_block_hash,
-        received_transaction_id
+  async receiveProceedsRequest(tx, mycallback = null) {
+    if (!this.app.BROWSER && mycallback != null) {
+      const sender = verifyTransactionSender(this.app, tx);
+      if (!sender) {
+        mycallback({ err: 'Unauthorized', pending: {}, eligible: {} });
+        return 1;
+      }
+      mycallback(await this.withdrawals.loadProceeds(sender));
+      return 1;
+    }
+    return 0;
+  },
+
+  requestWithdrawalQuote({ ticker = '', withdrawal_address = '' } = {}) {
+    return this.requestStorePeer(
+      'store-withdrawal-quote',
+      {
+        module: 'Store',
+        ticker,
+        withdrawal_address
+      },
+      true
+    );
+  },
+
+  async receiveWithdrawalQuoteRequest(tx, mycallback = null) {
+    if (!this.app.BROWSER && mycallback != null) {
+      const seller = verifyTransactionSender(this.app, tx);
+      const data = requestData(tx);
+      const withdrawal = await this.withdrawals.createWithdrawal({
+        seller,
+        ticker: data.ticker,
+        withdrawalAddress: data.withdrawal_address
       });
-      order.nft_id = summary.nft_id;
-      order.price = Number(summary.price ?? 0);
-      order.quantity = quantity;
-      order.note = String(txmsg.note || '');
-      order.created_at = now;
-      order.updated_at = now;
-      if (web3_purchase && (!order.inbound_payment_uuid || !order.transfer_uuid)) {
-        console.warn('Store: web3 purchase is missing a valid inbound payment id or transfer id', {
-          inbound_payment_uuid: txmsg.inbound_payment_uuid,
-          transfer_uuid: txmsg.transfer_uuid
-        });
-      }
-      // A different block hash is a new inclusion and gets its own row with its own
-      // payment slip; the same block hash is a repeat delivery of one we already hold.
-      if (!(await this.warehouse.addOrder(order))) {
-        console.log('Store: escrow payment already recorded', tx.signature);
-        return;
-      }
-      console.log('Store: escrow payment recorded', tx.signature);
-    } catch (err) {
-      console.warn('Store: escrow payment record failed', err?.message);
-      await refund('queue-failed');
+      mycallback(withdrawal);
+      return 1;
     }
+    return 0;
   },
 
-  createModifyStoreNavigationTransaction(
-    categories = [],
-    scope = '',
-    callback = null,
-    featuredName = '',
-    featuredVisible = true
-  ) {
-    const data = { module: 'Store', categories };
-    if (scope) {
-      data.scope = scope;
-    }
-    const featured_name = String(featuredName || '').trim();
-    if (featured_name) {
-      data.featured_name = featured_name;
-    }
-    data.featured_visible = featuredVisible === false || featuredVisible === 0 ? 0 : 1;
-    const peerKey = this.store_public_key;
-    if (!peerKey || !this.app?.network?.sendRequestAsTransaction) {
-      if (typeof callback === 'function') {
-        callback({ err: 'Store peer unavailable' });
-      }
-      return null;
-    }
-    return this.app.network.sendRequestAsTransaction(
-      'store-modify-navigation',
-      data,
-      callback,
-      peerKey,
+  attachWithdrawalMessage(tx, withdrawal, email = '') {
+    return this.withdrawals.attachWithdrawalMessage(tx, withdrawal, email);
+  },
+
+  requestWithdrawalRequest(serialized) {
+    return this.requestStorePeer(
+      'store-withdrawal-request',
+      {
+        module: 'Store',
+        transaction: serialized
+      },
       true
     );
   },
 
-  async receiveModifyStoreNavigationTransaction(app, tx) {
-    const { receiveModifyStoreNavigation } = require('./navigation');
-    return receiveModifyStoreNavigation(this, tx);
+  async receiveWithdrawalRequest(tx, mycallback = null) {
+    if (!this.app.BROWSER && mycallback != null) {
+      mycallback(await this.withdrawals.submitWithdrawal(tx));
+      return 1;
+    }
+    return 0;
   },
 
-  createModifyStoreFeaturedListingsTransaction(featured = [], scope = '', callback = null) {
-    const data = { module: 'Store', featured };
-    if (scope) {
-      data.scope = scope;
-    }
-    const peerKey = this.store_public_key;
-    if (!peerKey || !this.app?.network?.sendRequestAsTransaction) {
-      if (typeof callback === 'function') {
-        callback({ err: 'Store peer unavailable' });
-      }
-      return null;
-    }
-    return this.app.network.sendRequestAsTransaction(
-      'store-modify-featured',
-      data,
-      callback,
-      peerKey,
-      true
-    );
-  },
+  async receiveStorePeerTransaction(tx, mycallback = null) {
+    const txmsg = tx.returnMessage();
+    const request = txmsg?.request;
 
-  async receiveModifyStoreFeaturedListingsTransaction(app, tx) {
-    const { receiveModifyStoreFeatured } = require('./navigation');
-    return receiveModifyStoreFeatured(this, tx);
+    if (request === 'store-load-merchant') {
+      return this.receiveLoadMerchantRequest(tx, mycallback);
+    }
+    if (request === 'store-update-merchant') {
+      return this.receiveUpdateMerchantRequest(tx, mycallback);
+    }
+    if (request === 'store-load-listings') {
+      return this.receiveLoadListingsRequest(tx, mycallback);
+    }
+    if (request === 'store-moderate-submit') {
+      return this.receiveModerateSubmitRequest(tx, mycallback);
+    }
+    if (request === 'store-moderate-listings') {
+      return this.receiveModerateListingsRequest(tx, mycallback);
+    }
+    if (request === 'store-moderate-review') {
+      return this.receiveModerateReviewRequest(tx, mycallback);
+    }
+    if (request === 'store-load-proceeds') {
+      return this.receiveProceedsRequest(tx, mycallback);
+    }
+    if (request === 'store-withdrawal-quote') {
+      return this.receiveWithdrawalQuoteRequest(tx, mycallback);
+    }
+    if (request === 'store-withdrawal-request') {
+      return this.receiveWithdrawalRequest(tx, mycallback);
+    }
+
+    return 0;
   }
 };
+
+module.exports.quote = Withdrawals.quote;
+module.exports.verifyTransactionSender = verifyTransactionSender;

@@ -53,7 +53,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS orders_payment_utxo_block_hash_uidx
 
 CREATE INDEX IF NOT EXISTS orders_pending_idx
   ON orders (status, longest_chain_received, id)
-  WHERE status IN ('pending', 'settling');
+  WHERE status IN ('pending', 'unconfirmed');
 
 CREATE INDEX IF NOT EXISTS orders_received_chain_idx
   ON orders (block_id_received, block_hash_received);

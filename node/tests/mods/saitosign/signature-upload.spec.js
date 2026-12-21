@@ -156,6 +156,9 @@ test('a timeout or rejection does not count as server acceptance', () => {
   assert.match(skipped.message, /not connected to a shared copy/);
 });
 
+// Each upload keeps its progress screen up for at least 3 seconds
+// (PROGRESS_MINIMUM_MS) and this test uploads twice, so it needs more than
+// Jest's default 5-second limit.
 test('Continue uploads through the existing shared-document upload and keeps local signatures on failure', async () => {
   const cryptoApp = app();
   const record = await finalizedRecord(cryptoApp);
@@ -181,10 +184,10 @@ test('Continue uploads through the existing shared-document upload and keeps loc
   assert.match(error.subtitle, /not yet been confirmed as uploaded/);
   assert.match(error.body, /retry-signature-upload/);
   assert.match(error.body, /Return to the document/);
-  assert.doesNotMatch(error.body, /Document Signed Successfully/);
+  assert.doesNotMatch(error.body, /Your signature has been added|Everyone has signed/);
   assert.doesNotMatch(error.body, /data-signer-audit/);
   assert.equal(publish.mod.document, record);
-});
+}, 15000);
 
 test('an accepted server upload shows the success screen and ignores a second click while uploading', async () => {
   const cryptoApp = app();
@@ -231,9 +234,9 @@ test('an accepted server upload shows the success screen and ignores a second cl
   assert.match(publish.state.shareLink, /share=doc-1/);
   const success = signatureUploadedSlide(publish.state);
   assert.match(success.body, /fa-circle-check share-mark/);
-  assert.match(success.body, /Document Signed Successfully/);
+  assert.match(success.body, /Your signature has been added|Everyone has signed/);
   assert.doesNotMatch(success.body, /You have successfully signed the document\./);
-  assert.match(success.body, /You will receive an email when everyone has finished signing\./);
+  assert.match(success.body, /We'll email you the signed copy as soon as everyone else has signed\.|Download signed copy/);
   assert.match(success.body, /It is now safe to close this browser tab\./);
   assert.match(success.body, /data-publish-action="return-home">Return to home page/);
   assert.doesNotMatch(success.body, /view-document-status/);
@@ -265,8 +268,12 @@ test('a successful upload with a failed notification stays on the success screen
   assert.equal(publish.state.documentComplete, true);
   assert.equal(publish.state.emailNotice, EMAIL_DELIVERY_NOTICE);
   const success = signatureUploadedSlide(publish.state);
-  assert.match(success.body, /could not send the notification emails/);
-  assert.match(success.body, /uploaded successfully/);
+  // QA: with every signature in, the screen offers the download and says
+  // plainly that the copy could not be emailed.
+  assert.match(success.body, /Everyone has signed/);
+  assert.match(success.body, /data-publish-action="download-completed"/);
+  assert.match(success.body, /could not be emailed\. Please download it now/);
+  assert.doesNotMatch(success.body, /A copy has also been sent/);
   assert.doesNotMatch(success.body, /Upload not confirmed/);
   assert.doesNotMatch(success.body, /all parties have provided their signatures/);
 });

@@ -70,37 +70,9 @@ function decimalIsPositive(value) {
   return /[1-9]/.test(raw);
 }
 
-/**
- * A canonical sale becomes eligible once `waitBlocks` Saito blocks have been
- * produced after its inclusion block. Anything else unprocessed stays pending.
- */
-function classifyWeb3Proceeds(rows = [], latestBlockId, waitBlocks = 0) {
-  const wait = Math.max(0, Math.floor(Number(waitBlocks) || 0));
-  const latest = Number(latestBlockId);
-  const pending = {};
-  const eligible = {};
-
-  for (const row of rows || []) {
-    const ticker = web3SaleTicker(row?.web3_ticker);
-    const earned = multiplyDecimalAmount(row?.web3_amount, row?.quantity_sold);
-    if (!ticker || !decimalIsPositive(earned)) {
-      continue;
-    }
-    const soldBlock = Number(row?.block_id_sold);
-    const canonical = Number(row?.longest_chain_sold) === 1;
-    const matured =
-      canonical && Number.isFinite(latest) && soldBlock > 0 && latest >= soldBlock + wait;
-    const bucket = matured ? eligible : pending;
-    bucket[ticker] = addDecimalAmounts(bucket[ticker] || '0', earned);
-  }
-
-  return { pending, eligible };
-}
-
 module.exports = {
   multiplyDecimalAmount,
   addDecimalAmounts,
   web3SaleTicker,
-  decimalIsPositive,
-  classifyWeb3Proceeds
+  decimalIsPositive
 };

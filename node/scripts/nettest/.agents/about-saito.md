@@ -40,8 +40,7 @@ The compile script is Saito's combined build/reset/bundling driver. It does more
 - reset runtime data
 - reset persistent app/database state
 - rebuild the lite-client bundler directory
-- run webpack
-- prepend boot code into the generated browser bundle
+- run webpack to produce the final browser client directly
 - reset issuance for local/prod setup modes
 
 ## Project paths
@@ -118,7 +117,6 @@ reset_nonpersistent
 reset_persistent
 reset_bundler
 run webpack
-post_compile
 ```
 
 Command inside script:
@@ -141,7 +139,6 @@ run tsc
 reset_nonpersistent
 reset_bundler
 run webpack
-post_compile
 ```
 
 This resets blockchain/nonpersistent runtime state and rebuilds the bundler, but does not call `reset_persistent`.
@@ -153,7 +150,6 @@ Flow:
 ```text
 reset_bundler
 run webpack
-post_compile
 ```
 
 This is a lighter rebuild. It does not clear runtime data or persistent DBs.
@@ -185,16 +181,6 @@ npm run setuplocal
 ```
 
 ## Helper functions
-
-### `post_compile`
-
-Prepends boot code into the generated browser bundle:
-
-```bash
-cp lib/saito/boot.js web/saito/saito2.js
-cat web/saito/saito.js >> web/saito/saito2.js
-mv -f web/saito/saito2.js web/saito/saito.js
-```
 
 ### `reset_nonpersistent`
 

@@ -123,18 +123,3 @@
   opacity: 0.55;
   cursor: default;
 }
-
-.store > .store-catalog-nav .store-search-slot {
-  flex: 0 1 16rem;
-  width: 16rem;
-  max-width: 100%;
-  margin: 0 0 0 auto;
-}
-
-@media (max-width: 720px) {
-  .store > .store-catalog-nav .store-search-slot {
-    flex-basis: 100%;
-    width: 100%;
-    margin-left: 0;
-  }
-}
