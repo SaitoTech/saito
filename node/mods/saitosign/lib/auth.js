@@ -9,7 +9,9 @@ async function verifyEmail(app, email, publickey, shortCode = '') {
   const link = verificationLink(app, signature);
   // QA: lay users could not type or reliably copy the 128-character code, so
   // the email leads with the link and, when the server issued one, a 6-digit
-  // code. The long code stays at the bottom for older clients.
+  // code. QA 20 Dec: the 128-character code for older clients is only added
+  // when there is no link; with a link it looked like spam and the link
+  // already carries it.
   const text = [
     'Hello,',
     '',
@@ -25,7 +27,7 @@ async function verifyEmail(app, email, publickey, shortCode = '') {
     '',
     'Thanks,',
     'SaitoSign',
-    ...(shortCode
+    ...(shortCode && !link
       ? ['', '', 'For older versions of SaitoSign, the full code is:', signature]
       : [])
   ].join('\n');
@@ -412,6 +414,7 @@ function imageEvidence(app, user) {
 }
 
 const { configuredPublicOrigin } = require('./recovery');
+const { rememberedName } = require('./known-signers');
 
 const verificationCache = new WeakMap();
 
@@ -590,8 +593,10 @@ function myKeychainEmail(app) {
       continue;
     }
     const keys = walletKeys(app);
+    // QA 20 Dec: use the name the person typed for themselves before
+    // ("Arnold Shuchat"), not one made from the email ("ashuchat").
     return {
-      name: nameFromEmail(email) || email,
+      name: rememberedName(app, email) || nameFromEmail(email) || email,
       email,
       publickey: keys[keys.length - 1]
     };

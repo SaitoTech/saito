@@ -366,9 +366,14 @@ async function sendCompletionEmail(mod, share, record, signerEmail) {
       return { sent: 0, failed: true };
     }
     const link = shareLink(configuredPublicOrigin(mod.app), share.document_id, share.token);
-    const subject = 'Your SaitoSign document has been completed';
+    // QA 20 Dec: name the document, so separate documents do not merge into
+    // one Gmail conversation and people can tell which one finished.
+    const docName = String(record?.document?.name || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
+    const subject = docName
+      ? `Completed: everyone has signed ${docName}`
+      : 'Your SaitoSign document has been completed';
     const text = [
-      'Your document has been successfully completed.',
+      docName ? `"${docName}" has been signed by everyone.` : 'Your document has been successfully completed.',
       '',
       'All required parties have provided their signatures, and SaitoSign has cryptographically finalized the document.',
       '',

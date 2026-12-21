@@ -374,10 +374,62 @@ class SaitoSign extends ModTemplate {
       const hydrated = await hydrate(await documentFromStored(this.app, result.document, ''));
       rememberAcceptedSignatures(this.share, hydrated);
       this.useDocument(await this.withSavedInvitation(hydrated), { receivedBy: 'link' });
+      this.shareFetchedAt = Date.now();
+      this.listenForStaleShare();
       await this.redeemInvitation();
     } catch (err) {
       this.reportShareFailure(err?.message || 'Document could not be imported. Open the invitation link again, or ask the sender to share it once more.');
     }
+  }
+
+  // QA 20 Dec: a page left open overnight kept showing a signer as "to sign"
+  // after they had signed, and let them sign again. When the tab comes back
+  // into view after a while, check the stored copy and load it if it changed.
+  // Signatures made here and not yet uploaded are kept (withSavedInvitation).
+  listenForStaleShare() {
+    if (this.listeningForStaleShare || typeof document === 'undefined') {
+      return;
+    }
+    this.listeningForStaleShare = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        this.refreshStaleShare().catch(() => {});
+      }
+    });
+  }
+
+  async refreshStaleShare(maxAge = 10 * 60 * 1000) {
+    const share = this.share;
+    if (this.retired || !share?.id || !share.token || share.encrypted || this.receivedBy !== 'link') {
+      return false;
+    }
+    if (Date.now() - Number(this.shareFetchedAt || 0) < maxAge) {
+      return false;
+    }
+    this.shareFetchedAt = Date.now();
+    let result;
+    try {
+      result = await sendShare(this.app, { action: 'fetch', document_id: share.id, token: share.token }, 30000);
+    } catch (err) {
+      return false;
+    }
+    if (!result?.success || result.is_encrypted || !result.document_hash || result.document_hash === share.serverHash) {
+      return false;
+    }
+    const previous = this.share;
+    const previousLoad = this.shareLoad;
+    this.share = null;
+    await this.openSharedLink();
+    if (!this.share) {
+      // Could not load the newer copy: keep the page as it was.
+      this.share = previous;
+      this.shareLoad = previousLoad;
+      return false;
+    }
+    if (typeof siteMessage === 'function') {
+      siteMessage('This document changed while the page was open. You are now seeing the latest version.', 4000);
+    }
+    return true;
   }
 
   async withSavedInvitation(record) {

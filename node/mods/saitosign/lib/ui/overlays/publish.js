@@ -30,8 +30,8 @@ const {
   verificationSatisfied,
   knownSigner
 } = require('../../auth');
-const { applyKnownVerifications, keepMethod, proofPublicKey, signerKeyForRecord } = require('../../verification-records');
-const { addUser, copy, resolveSigner } = require('../../document');
+const { applyKnownVerifications, keepMethod, proofPublicKey, signerKeyForRecord, rememberEmailProof, reuseEmailProof } = require('../../verification-records');
+const { addUser, copy, resolveSigner, adoptTypedName } = require('../../document');
 const { shareMetadata } = require('../../transaction');
 const { shareLink } = require('../../share-protocol');
 const { configuredPublicOrigin } = require('../../recovery');
@@ -1221,7 +1221,8 @@ class PublishOverlay {
     const name = known?.name || (email ? nameFromEmail(email) : value);
     const decision = resolveSigner(this.mod.document, email || value, name);
     if (decision.action === 'existing') {
-      if (decision.conflict) {
+      const typedName = known?.name || (isEmailAddress(value) ? '' : value);
+      if (decision.conflict && !adoptTypedName(this.mod.document, decision.index, typedName, this.app.wallet?.publicKey)) {
         duplicateSignerNotice();
         return;
       }
@@ -1306,6 +1307,12 @@ class PublishOverlay {
 
   withKnownVerifications(state) {
     const live = this.mod.document?.users?.[state.you?.index];
+    if (live && !this.mod.document?.serverFinalization) {
+      const key = proofPublicKey(live, state.you?.publicKey);
+      if (key && reuseEmailProof(this.app, live, key)) {
+        this.mod.document.edited = true;
+      }
+    }
     return applyKnownVerifications(this.app, live, state);
   }
 
@@ -1600,13 +1607,15 @@ class PublishOverlay {
     if (live) {
       live.email = email;
       live.publickey = publickey;
-      keepMethod(this.app, live, {
+      const proof = {
         method: 'email',
         publickey: this.serverkey,
         message: `Request received for verification of email ${email} with publickey ${publickey}`,
         signature,
         returned: true
-      });
+      };
+      keepMethod(this.app, live, proof);
+      rememberEmailProof(this.app, proof);
     }
     this.mod.persistDraft({ code: signature, document: copy(this.mod.document) }).catch(() => {});
     rememberEmail(this.app, publickey, email);

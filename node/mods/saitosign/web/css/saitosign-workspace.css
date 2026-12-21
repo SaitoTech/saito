@@ -771,3 +771,9 @@
   margin-top: calc(var(--saito-space-sm) - var(--saito-space-lg));
   font-size: 1.4rem;
 }
+
+/* QA 20 Dec: other people's finished signatures, shown read-only. */
+.workspace .field.readonly {
+  pointer-events: none;
+  cursor: default;
+}

@@ -17,7 +17,24 @@ const SIGNATURE_CONFLICT = 'This upload contains a different signature for a fie
 const UNSIGNED_UPLOAD = 'This upload was not signed. Sign in with the identity authorized for this document and try again.';
 const EMAIL_REQUIRED = 'Email verification is required and cannot be removed.';
 const FINALIZED_LOCKED = 'This document has been finalized and can no longer be changed.';
+const ALREADY_SIGNED = "You've already signed this document. Open your invitation link again to see the latest version.";
 const INVALID_SERVER_FINALIZATION = 'The server finalization signature on this document could not be verified.';
+
+// QA 20 Dec: a page left open overnight still showed a signer as "to sign",
+// let them sign again, and the upload failed with "Public key mismatch".
+// When the stored copy already holds every signature for this signer's key,
+// say so plainly instead.
+function signedAlready(canonical, key) {
+  const users = Array.isArray(canonical?.users) ? canonical.users : [];
+  const index = users.findIndex((user) => String(user?.publickey || '').trim() === key);
+  if (index < 0) {
+    return false;
+  }
+  const mine = (canonical.actions || []).filter((action) => Number(action.user) === index
+    && (action.type === 'signature' || action.type === 'initial'));
+  const stored = Array.isArray(users[index].signatures) ? users[index].signatures : [];
+  return mine.length > 0 && mine.every((action) => stored.some((entry) => Number(entry?.id) === Number(action.id)));
+}
 
 function fail(error) {
   return { ok: false, error, changed: false, added: [], record: null, complete: false };
@@ -185,6 +202,9 @@ function mergeSignatureRecords(app, canonical, submitted, signerKey, serverKey, 
     return fail(FINALIZED_LOCKED);
   }
   const slot = authorizedSlot(app, canonical, submitted, key, serverKey);
+  if (slot == null && signedAlready(canonical, key)) {
+    return fail(ALREADY_SIGNED);
+  }
   if (slot == null) {
     const claimed = (Array.isArray(submitted?.users) ? submitted.users : [])
       .filter((user) => String(user?.publickey || '').trim() === key);
@@ -231,7 +251,7 @@ function mergeSignatureRecords(app, canonical, submitted, signerKey, serverKey, 
       if (prior.signature === signature && String(prior.document_hash || '') === documentHash) {
         continue;
       }
-      return fail(SIGNATURE_CONFLICT);
+      return fail(signedAlready(canonical, key) ? ALREADY_SIGNED : SIGNATURE_CONFLICT);
     }
     const action = (next.actions || []).find((item) => Number(item.id) === id);
     if (!action || Number(action.user) !== slot) {
@@ -416,6 +436,7 @@ module.exports = {
   EMAIL_REQUIRED,
   FINALIZED_LOCKED,
   INVALID_SERVER_FINALIZATION,
+  ALREADY_SIGNED,
   mergeSignatureRecords,
   uploaderKey,
   commitCanonicalMerge
