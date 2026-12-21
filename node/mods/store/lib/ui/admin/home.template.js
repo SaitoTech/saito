@@ -91,7 +91,6 @@ function formatWhen(value) {
 function taskState(home, progress, loaded) {
   const published = loaded && Number(home?.published_listings) > 0;
   const customized = loaded && home?.customized === true;
-  const verified = loaded && Number(home?.sales_count) > 0;
   return [
     {
       id: 'product',
@@ -124,14 +123,6 @@ function taskState(home, progress, loaded) {
       action: 'share-store',
       label: 'Open storefront',
       done: !!progress?.shared
-    },
-    {
-      id: 'verify',
-      title: 'Verify your purchasing experience',
-      body: 'This is complete after a customer purchase is confirmed. Open the storefront and walk through a purchase.',
-      action: 'preview-store',
-      label: 'Open storefront',
-      done: verified
     }
   ];
 }
@@ -276,7 +267,7 @@ function dashboard({
             </div>
             ${
               failed
-                ? '<p class="merchant-checklist-note">Product, storefront setup, and purchase checks stay open until the store records can be loaded.</p>'
+                ? '<p class="merchant-checklist-note">Product and storefront setup stay open until the store records can be loaded.</p>'
                 : ''
             }
             <ol class="merchant-tasks">${taskItems}</ol>`

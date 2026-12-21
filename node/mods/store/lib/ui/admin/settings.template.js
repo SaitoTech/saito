@@ -18,10 +18,6 @@ function tagIcon() {
   return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.8 12.2 12.2 3.8h6.4v6.4L10.2 18.6a1.8 1.8 0 0 1-2.5 0L3.8 14.7a1.8 1.8 0 0 1 0-2.5z"/><circle cx="16.2" cy="7.8" r="1.2"/></svg>`;
 }
 
-function lockIcon() {
-  return `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="1.6"/><path d="M8.5 11V8.2a3.5 3.5 0 0 1 7 0V11"/></svg>`;
-}
-
 function cubeIcon() {
   return `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 54 20v24L32 56 10 44V20L32 8z"/><path d="M32 8v24L54 20M32 32 10 20M32 32v24"/></svg>`;
 }
@@ -44,7 +40,6 @@ function featuredRow({ featuredName = 'Featured Items', featuredVisible = true }
       <span class="store-settings-category-icon is-featured">${starIcon()}</span>
       <input type="text" class="store-settings-category-input" data-field="featured-name" maxlength="40" value="${escapeHtml(featuredName)}" aria-label="Featured section name" />
       ${toggleMarkup({ checked: featuredVisible, action: 'toggle-featured' })}
-      <span class="store-settings-lock" title="Featured Items cannot be removed">${lockIcon()}</span>
     </div>`;
 }
 
@@ -86,7 +81,7 @@ module.exports = ({
 } = {}) => {
   const logoPreview = logo
     ? `<img class="store-settings-logo-image" src="${escapeHtml(logo)}" alt="Store logo" />`
-    : `${cubeIcon()}<span>Drag and drop logo</span>`;
+    : `${cubeIcon()}<span>Drag-and-drop logo</span>`;
 
   const additional =
     context === 'merchant'
@@ -112,18 +107,16 @@ module.exports = ({
       </div>
 
       <section class="store-settings-identity">
-        <div class="store-settings-logo-drop${logo ? ' has-logo' : ''}" data-logo-drop tabindex="0" role="button" aria-label="Drag and drop logo">
+        <div class="store-settings-logo-drop${logo ? ' has-logo' : ''}" data-logo-drop tabindex="0" role="button" aria-label="Drag-and-drop logo">
           ${logoPreview}
           <input type="file" data-logo-input accept="image/png,image/jpeg,image/webp" hidden />
         </div>
         <div class="store-settings-identity-fields">
           <label class="store-settings-field">
-            <span>Store name</span>
-            <input type="text" data-field="name" maxlength="60" value="${escapeHtml(name)}" placeholder="Your store name" />
+            <input type="text" data-field="name" maxlength="60" value="${escapeHtml(name)}" placeholder="Store name" aria-label="Store name" />
           </label>
           <label class="store-settings-field">
-            <span>Store description</span>
-            <textarea data-field="description" maxlength="280" rows="3" placeholder="A short description customers will see">${escapeHtml(description)}</textarea>
+            <textarea data-field="description" maxlength="280" rows="3" placeholder="Store description" aria-label="Store description">${escapeHtml(description)}</textarea>
           </label>
           <button type="button" class="store-settings-text-button" data-action="remove-logo"${logo ? '' : ' hidden'}>Remove logo</button>
           <p class="store-settings-error" data-logo-error${logoError ? '' : ' hidden'}>${escapeHtml(logoError)}</p>
