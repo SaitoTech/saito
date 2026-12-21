@@ -9,15 +9,6 @@
   padding-top: var(--saito-space-sm);
 }
 
-.store-withdrawals > .title {
-  margin: 0;
-  font-size: var(--font-size-large);
-  font-family: var(--saito-font-medium);
-  font-weight: normal;
-  line-height: 1.3;
-  color: var(--saito-foreground);
-}
-
 .store-withdrawals .balances {
   width: 100%;
   border-collapse: collapse;
@@ -53,8 +44,7 @@
   margin-top: 0.35rem;
 }
 
-.store-withdrawals .amount,
-.store-withdrawals time {
+.store-withdrawals .amount {
   font-variant-numeric: tabular-nums;
 }
 
@@ -64,7 +54,6 @@
 }
 
 .store-withdrawals .label,
-.store-withdrawals time,
 .store-withdrawals .empty {
   color: var(--saito-muted-foreground);
 }

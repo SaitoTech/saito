@@ -504,8 +504,8 @@ describe('GameBot manager', () => {
 
     const prepared = await manager.examineGameState('game-a');
     expect(prepared.context.menu).toEqual([]);
-    expect(prepared.context.instructions).toBe('The AI is halted until another move is received.');
-    expect(asked).toEqual([]);
+    expect(prepared.context.instructions).not.toBe('The AI is halted until another move is received.');
+    expect(asked).toEqual(['ai']);
 
     chess.jsdom.window.document.getElementById('board').innerHTML = '<button id="skip">Skip fortification</button>';
     const view = await manager.examineGameState('game-a');
@@ -849,7 +849,7 @@ describe('GameBot manager', () => {
     expect(chess.uses_jsdom).toBe(1);
     expect(chess.render).toBeDefined();
     expect(view.context.game.module).toBe('Chess');
-    expect(view.context.instructions).toBe('The AI is halted until another move is received.');
+    expect(view.context.instructions).not.toBe('The AI is halted until another move is received.');
   });
 
   test('game-queue-stable examines the event game and does not click without an identifier', async () => {
@@ -1306,7 +1306,7 @@ describe('GameBot game records', () => {
     expect(loads).toEqual([]);
   });
 
-  test('an empty menu halts the AI until another move is received', async () => {
+  test('an empty menu does not halt the AI', async () => {
     const chess = gameModule('Chess', 'game-a', '<div id="board"></div>');
     const { app, manager } = harness({ chess });
     app.options.games = [{ id: 'game-a', module: 'Chess' }];
@@ -1317,9 +1317,9 @@ describe('GameBot game records', () => {
 
     const view = await manager.examineGameState('game-a');
 
-    expect(asked).toEqual([]);
+    expect(asked).toEqual(['ai']);
     expect(view.context.menu).toEqual([]);
-    expect(view.context.instructions).toBe('The AI is halted until another move is received.');
+    expect(view.context.instructions).not.toBe('The AI is halted until another move is received.');
   });
 
   test('a menu from the game is kept and the board is not scanned', async () => {

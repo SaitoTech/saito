@@ -4,7 +4,23 @@ const LISTINGS_MIGRATION_TABLE = 'listings_inclusion_migration';
 /** Order identity: one row per block inclusion of a purchase transaction. */
 const ORDERS_INCLUSION_INDEX = 'orders_order_tx_sig_block_hash_uidx';
 const ORDERS_PAYMENT_INCLUSION_INDEX = 'orders_payment_utxo_block_hash_uidx';
-const { classifyWeb3Proceeds, web3SaleTicker } = require('./web3-amount');
+const {
+  web3SaleTicker,
+  multiplyDecimalAmount,
+  addDecimalAmounts
+} = require('./web3-amount');
+
+/** One-time marketplace seed used only by migrateLegacyMarketplaceCategories. */
+const LEGACY_MARKET_CATEGORIES = [
+  ['Apps & Games', 'apps-and-games', 'Apps & Games'],
+  ['Extensions', 'extensions', 'Extensions'],
+  ['Themes', 'themes', 'Themes'],
+  ['Image NFTs', 'image-nfts', 'Image NFTs'],
+  ['Tokens', 'tokens', 'Tokens'],
+  ['Access Keys', 'access-keys', 'Access Keys'],
+  ['Merchandise', 'merchandise', 'Merchandise'],
+  ['Other', 'other', 'Other']
+];
 
 // Shared across Database instances using the same SQLite connection.
 const transactionTails = new WeakMap();
@@ -26,6 +42,90 @@ class Database {
 
   get dbname() {
     return this.mod.dbname;
+  }
+
+  normalizeListingRow(row) {
+    if (!row) {
+      return null;
+    }
+    const listing = { ...row };
+    listing.category = listing.category == null ? '' : String(listing.category);
+    listing.market_category = String(listing.market_category || '');
+    listing.web3_ticker = String(listing.web3_ticker || '')
+      .trim()
+      .toUpperCase();
+    listing.web3_amount = String(listing.web3_amount || '').trim();
+    listing.block_id_listed = Number(listing.block_id_listed ?? listing.block_id ?? 0);
+    listing.block_hash_listed = listing.block_hash_listed || listing.block_hash || '';
+    listing.transaction_id_listed = Number(
+      listing.transaction_id_listed ?? listing.transaction_id ?? 0
+    );
+    listing.longest_chain_listed = listing.longest_chain_listed ?? listing.longest_chain ?? 1;
+    listing.block_id_sold = Number(listing.block_id_sold ?? 0);
+    listing.transaction_id_sold = Number(listing.transaction_id_sold ?? 0);
+    listing.settlement_pending = Number(listing.settlement_pending ?? 0) ? 1 : 0;
+    listing.approved = Number(listing.approved ?? 0) || 0;
+    listing.block_id = listing.block_id_listed;
+    listing.block_hash = listing.block_hash_listed;
+    listing.transaction_id = listing.transaction_id_listed;
+    if (!listing.p2sh_address && listing.utxo_slip2) {
+      try {
+        const slip2 = JSON.parse(listing.utxo_slip2);
+        listing.p2sh_address = slip2.publicKey || '';
+      } catch (err) {
+        listing.p2sh_address = listing.p2sh_address || '';
+      }
+    }
+    return listing;
+  }
+
+  normalizeOrderRow(row) {
+    if (!row) {
+      return null;
+    }
+    const order = { ...row };
+    order.order_tx_sig = order.order_tx_sig || order.signature || '';
+    order.signature = order.order_tx_sig;
+    order.price = Number(order.price ?? 0);
+    order.quantity = Number(order.quantity ?? 1);
+    order.payment_tx_sig = order.payment_tx_sig || order.order_tx_sig || '';
+    order.payment_output_index = Number(order.payment_output_index ?? 0);
+    order.payment_amount = Number(order.payment_amount ?? 0);
+    order.utxo_slip = order.utxo_slip || order.payment_utxo_slip || '';
+    order.access_hash = order.access_hash || order.payment_access_hash || '';
+    order.access_script = order.access_script || order.payment_access_script || '';
+    order.p2sh_address = order.p2sh_address || order.payment_p2sh_address || '';
+    order.block_id_received = Number(
+      order.block_id_received ?? order.block_id_added ?? order.block_id ?? 0
+    );
+    order.block_hash_received =
+      order.block_hash_received || order.block_hash_added || order.block_hash || '';
+    order.transaction_id_received = Number(
+      order.transaction_id_received ?? order.transaction_id_added ?? order.transaction_id ?? 0
+    );
+    order.longest_chain_received =
+      order.longest_chain_received ?? order.longest_chain_added ?? 1;
+    order.block_id_fulfilled = Number(order.block_id_fulfilled ?? 0);
+    order.transaction_id_fulfilled = Number(order.transaction_id_fulfilled ?? 0);
+    order.attempts = Number(order.attempts ?? 0);
+    order.status = order.status || 'pending';
+    order.settlement_tx = order.settlement_tx || '';
+    order.note = order.note || '';
+    order.buyer = order.buyer || '';
+    order.inbound_payment_uuid = order.inbound_payment_uuid || '';
+    order.transfer_uuid = order.transfer_uuid || '';
+    order.longest_chain_fulfilled = order.longest_chain_fulfilled ?? 0;
+    return order;
+  }
+
+  async _queryListings(sql, params = {}) {
+    const rows = await this.app.storage.queryDatabase(sql, params, this.dbname);
+    return (rows || []).map((row) => this.normalizeListingRow(row));
+  }
+
+  async _queryOrders(sql, params = {}) {
+    const rows = await this.app.storage.queryDatabase(sql, params, this.dbname);
+    return (rows || []).map((row) => this.normalizeOrderRow(row));
   }
 
   async ensureSchema() {
@@ -95,6 +195,21 @@ class Database {
     await this.migrateOrderChainFields();
     await this.migrateOrderCryptoFieldNames();
     await this.migrateOrderInclusionUniqueness();
+    await this.migrateOrderStatusVocabulary();
+  }
+
+  async migrateOrderStatusVocabulary() {
+    const migrations = [
+      `UPDATE orders SET status = 'unconfirmed' WHERE status = 'settling'`,
+      `UPDATE orders SET status = 'confirmed' WHERE status = 'fulfilled'`
+    ];
+    for (const sql of migrations) {
+      try {
+        await this.app.storage.runDatabase(sql, {}, this.dbname);
+      } catch (err) {
+        // orders table may be absent on a partial install
+      }
+    }
   }
 
   async ensureOrderRefunds() {
@@ -113,7 +228,7 @@ class Database {
     if (!db) {
       return;
     }
-    for (const filename of ['store_categories.sql', 'store_featured.sql']) {
+    for (const filename of ['store_categories.sql', 'store_featured.sql', 'store_identity.sql']) {
       for (const sql of this.returnSchemaStatements(filename)) {
         await db.exec(sql);
       }
@@ -136,7 +251,6 @@ class Database {
    * put the eight categories back after an operator deletes them.
    */
   async migrateLegacyMarketplaceCategories() {
-    const { LEGACY_MARKET_CATEGORIES } = require('./navigation');
     const labels = LEGACY_MARKET_CATEGORIES.map(([label]) => label);
     let present = [];
     try {
@@ -310,6 +424,11 @@ class Database {
 			       ELSE listing_sales.web3_amount
 				   END
 			 WHERE event_type = 'sale'`
+    );
+
+    await db.exec(
+      `CREATE INDEX IF NOT EXISTS listing_sales_seller_canonical_idx
+         ON listing_sales (seller, longest_chain_sold, event_type)`
     );
 
     await db.run(
@@ -593,7 +712,7 @@ class Database {
 
   // --- listings (authoritative: one row per listing transaction) ---
 
-  async insertListingRow(row) {
+  async insertListing(row) {
     const risk =
       row.risk === 'Low' ||
       row.risk === 'Medium' ||
@@ -661,15 +780,14 @@ class Database {
 
   /** One exact inclusion of a listing transaction. */
   async returnListingBySignatureAndBlockHash(signature, block_hash_listed) {
-    const res = await this.app.storage.queryDatabase(
+    const res = await this._queryListings(
       `SELECT * FROM listings
 			 WHERE signature = $signature AND block_hash_listed = $block_hash_listed
 			 LIMIT 1`,
       {
         $signature: String(signature || ''),
         $block_hash_listed: String(block_hash_listed || '')
-      },
-      this.dbname
+      }
     );
     return res?.[0] || null;
   }
@@ -697,15 +815,14 @@ class Database {
    * operations must use this row: its slips are the ones the chain can still spend.
    */
   async returnCanonicalListingBySignature(signature) {
-    const res = await this.app.storage.queryDatabase(
+    const res = await this._queryListings(
       `SELECT * FROM listings
 			 WHERE signature = $signature
 			   AND on_chain = 1
 			   AND longest_chain_listed = 1
 			 ORDER BY block_id_listed DESC, id DESC
 			 LIMIT 1`,
-      { $signature: String(signature || '') },
-      this.dbname
+      { $signature: String(signature || '') }
     );
     return res?.[0] || null;
   }
@@ -746,13 +863,12 @@ class Database {
 
   /** Newest stored inclusion of a listing transaction, on the longest chain or not. */
   async returnLatestListingInclusion(signature) {
-    const res = await this.app.storage.queryDatabase(
+    const res = await this._queryListings(
       `SELECT * FROM listings
 			 WHERE signature = $signature
 			 ORDER BY block_id_listed DESC, id DESC
 			 LIMIT 1`,
-      { $signature: String(signature || '') },
-      this.dbname
+      { $signature: String(signature || '') }
     );
     return res?.[0] || null;
   }
@@ -761,7 +877,7 @@ class Database {
    * WHERE clause selecting exactly one inclusion of $signature: the given block hash
    * when the caller knows which inclusion it spent, otherwise the canonical row.
    */
-  listingInclusionWhere(block_hash_listed = null) {
+  _listingInclusionWhere(block_hash_listed = null) {
     if (block_hash_listed === null || block_hash_listed === undefined) {
       return {
         sql: `id = (
@@ -785,7 +901,7 @@ class Database {
    * Listed on the longest chain, not reserved locally, and no sale inclusion
    * of this listing inclusion is currently canonical.
    */
-  availableListingWhere(alias = 'listings') {
+  _availableListingWhere(alias = 'listings') {
     const table = String(alias || 'listings');
     return `${table}.on_chain = 1
 				   AND ${table}.longest_chain_listed = 1
@@ -799,7 +915,7 @@ class Database {
   }
 
   /** A sale inclusion of this listing inclusion is on the longest chain. */
-  canonicalSaleWhere() {
+  _canonicalSaleWhere() {
     return `EXISTS (
 				     SELECT 1 FROM listing_sales
 				      WHERE listing_sales.signature = listings.signature
@@ -811,14 +927,13 @@ class Database {
 
   async returnSpendableListingsForBucket(nft_id, price, limit = 1) {
     try {
-      return await this.app.storage.queryDatabase(
+      return await this._queryListings(
         `SELECT * FROM listings
 				 WHERE nft_id = $nft_id AND price = $price
-				   AND ${this.availableListingWhere()}
+				   AND ${this._availableListingWhere()}
 				 ORDER BY created_at ASC, id ASC
 				 LIMIT $limit`,
-        { $nft_id: nft_id, $price: Number(price), $limit: Number(limit) || 1 },
-        this.dbname
+        { $nft_id: nft_id, $price: Number(price), $limit: Number(limit) || 1 }
       );
     } catch (err) {
       return [];
@@ -831,7 +946,7 @@ class Database {
         `SELECT price, SUM(quantity) AS total_quantity
 				 FROM listings
 				 WHERE nft_id = $nft_id AND price <= $max_price
-				   AND ${this.availableListingWhere()}
+				   AND ${this._availableListingWhere()}
 				 GROUP BY price
 				 HAVING SUM(quantity) >= $quantity
 				 ORDER BY price ASC
@@ -859,12 +974,10 @@ class Database {
 
   async returnAllActiveListingRows() {
     try {
-      return await this.app.storage.queryDatabase(
+      return await this._queryListings(
         `SELECT * FROM listings
-				 WHERE ${this.availableListingWhere()}
-				 ORDER BY created_at ASC`,
-        {},
-        this.dbname
+				 WHERE ${this._availableListingWhere()}
+				 ORDER BY created_at ASC`
       );
     } catch (err) {
       return [];
@@ -878,14 +991,12 @@ class Database {
    */
   async returnListingRowsForSpendMatch() {
     try {
-      return await this.app.storage.queryDatabase(
+      return await this._queryListings(
 				        `SELECT *
 				   FROM listings
 				  WHERE utxo_slip1 != ''
 				    AND utxo_slip2 != ''
-				    AND utxo_slip3 != ''`,
-        {},
-        this.dbname
+				    AND utxo_slip3 != ''`
       );
     } catch (err) {
       return [];
@@ -1087,20 +1198,19 @@ class Database {
   }
 
   /**
-   * Unprocessed web3 sales for one seller, split by the withdrawal wait.
-   * Eligible sales are on the longest chain and at least waitBlocks after
-   * block_id_sold. Every other unprocessed sale stays pending. A sale already
-   * reserved by a withdrawal request is omitted from both buckets.
+   * Unprocessed web3 sales for one seller. A sale already reserved by a
+   * withdrawal request is omitted. Classification into pending and eligible
+   * proceeds belongs to Withdrawals.
    */
-  async returnWeb3WithdrawalBalances(seller = '', latestBlockId = null, waitBlocks = 0) {
+  async returnWeb3WithdrawalBalances(seller = '') {
     const key = String(seller || '').trim();
     if (!key) {
-      return { pending: {}, eligible: {} };
+      return [];
     }
-    let rows = [];
     try {
-      rows = await this.app.storage.queryDatabase(
-        `SELECT web3_ticker, web3_amount, quantity_sold, block_id_sold, longest_chain_sold
+      return (
+        (await this.app.storage.queryDatabase(
+          `SELECT web3_ticker, web3_amount, quantity_sold, block_id_sold, longest_chain_sold
 				 FROM listing_sales
 				 WHERE seller = $seller
 				   AND event_type = 'sale'
@@ -1108,13 +1218,13 @@ class Database {
 				   AND IFNULL(web3_payment_withdrawal_request, '') = ''
 				   AND TRIM(web3_ticker) != ''
 				   AND UPPER(TRIM(web3_ticker)) != 'SAITO'`,
-        { $seller: key },
-        this.dbname
+          { $seller: key },
+          this.dbname
+        )) || []
       );
     } catch (err) {
-      return { pending: {}, eligible: {} };
+      return [];
     }
-    return classifyWeb3Proceeds(rows, latestBlockId, waitBlocks);
   }
 
   /**
@@ -1124,7 +1234,7 @@ class Database {
    * whose last sale block is currently off-chain.
    */
   async markListingSettlementPending(signature, block_hash_listed = null, now = Date.now()) {
-    const inclusion = this.listingInclusionWhere(block_hash_listed);
+    const inclusion = this._listingInclusionWhere(block_hash_listed);
     await this.app.storage.runDatabase(
       `UPDATE listings
 			 SET settlement_pending = 1,
@@ -1178,7 +1288,7 @@ class Database {
         `SELECT COALESCE(SUM(quantity), 0) AS total_quantity
 				 FROM listings
 				 WHERE nft_id = $nft_id AND price = $price
-				   AND ${this.availableListingWhere()}`,
+				   AND ${this._availableListingWhere()}`,
         { $nft_id: nft_id, $price: Number(price) },
         this.dbname
       );
@@ -1425,38 +1535,37 @@ class Database {
       return [];
     }
     try {
-      return await this.app.storage.queryDatabase(
+      return await this._queryListings(
         `SELECT * FROM listings
 				 WHERE seller = $seller
-				   AND ${this.availableListingWhere()}
+				   AND ${this._availableListingWhere()}
 				   ${nft_id ? 'AND nft_id = $nft_id AND quantity > 0' : ''}
 				 ORDER BY ${nft_id ? 'price ASC, created_at ASC, id ASC LIMIT 1' : 'created_at DESC'}`,
-        nft_id ? { $seller: key, $nft_id: nft_id } : { $seller: key },
-        this.dbname
+        nft_id ? { $seller: key, $nft_id: nft_id } : { $seller: key }
       );
     } catch (err) {
       return [];
     }
   }
 
-  sellerListingWhere(status = 'active') {
+  _sellerListingWhere(status = 'active') {
     if (status === 'sold') {
       // Exclude seller-initiated delists (buyer set to seller as a self-sale).
       // Buyer is the snapshot of the canonical sale, refreshed with that sale.
       return `on_chain = 1
 				   AND longest_chain_listed = 1
-				   AND ${this.canonicalSaleWhere()}
+				   AND ${this._canonicalSaleWhere()}
 				   AND buyer != ''
 				   AND buyer != seller`;
     }
-    return this.availableListingWhere();
+    return this._availableListingWhere();
   }
 
   async countPendingModerationListings() {
     try {
       const res = await this.app.storage.queryDatabase(
         `SELECT COUNT(*) AS total FROM listings
-				 WHERE ${this.sellerListingWhere('active')}
+				 WHERE ${this._sellerListingWhere('active')}
 				   AND approved = 2`,
         {},
         this.dbname
@@ -1467,7 +1576,7 @@ class Database {
     }
   }
 
-  moderationSortClause(sort = 'created_at', direction = 'desc') {
+  _moderationSortClause(sort = 'created_at', direction = 'desc') {
     const columns = {
       seller: 'listings.seller',
       title: "COALESCE(summary.title, '')",
@@ -1497,19 +1606,18 @@ class Database {
       $limit: Math.max(1, Number(page_size) || 24),
       $offset: Math.max(0, Number(offset) || 0)
     };
-    const order = this.moderationSortClause(sort, direction);
+    const order = this._moderationSortClause(sort, direction);
     try {
-      return await this.app.storage.queryDatabase(
+      return await this._queryListings(
         `SELECT listings.* FROM listings
 				 LEFT JOIN summary
 				   ON summary.nft_id = listings.nft_id
 				  AND summary.price = listings.price
-				 WHERE ${this.sellerListingWhere('active')}
+				 WHERE ${this._sellerListingWhere('active')}
 				   AND listings.approved = 2
 				 ORDER BY ${order}
 				 LIMIT $limit OFFSET $offset`,
-        params,
-        this.dbname
+        params
       );
     } catch (err) {
       return [];
@@ -1564,7 +1672,7 @@ class Database {
    * Main Store eligibility: active listing AND (seller IN whitelist OR approved = 1).
    * Empty whitelist is valid — approved listings still qualify.
    */
-  marketplaceEligibilityClause(whitelist_sellers = [], alias = '') {
+  _marketplaceEligibilityClause(whitelist_sellers = [], alias = '') {
     const seller = alias ? `${alias}.seller` : 'seller';
     const approved = alias ? `${alias}.approved` : 'approved';
     const keys = [
@@ -1659,7 +1767,7 @@ class Database {
     const term = String(search_term || '').trim();
     const start = Math.max(0, Math.floor(Number(offset) || 0));
     if (!term) {
-      return { signatures: [], total: 0, offset: 0 };
+      return { listings: [], signatures: [], total: 0, offset: 0 };
     }
 
     const escaped = term.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
@@ -1671,13 +1779,13 @@ class Database {
       scope = 'AND listings.seller = $public_key';
       params.$public_key = seller;
     } else {
-      const eligibility = this.marketplaceEligibilityClause(whitelist_sellers);
+      const eligibility = this._marketplaceEligibilityClause(whitelist_sellers);
       scope = `AND ${eligibility.sql}`;
       Object.assign(params, eligibility.params);
     }
     const where = `WHERE (summary.title LIKE $term ESCAPE '\\'
 				        OR summary.description LIKE $term ESCAPE '\\')
-				   AND ${this.availableListingWhere()}
+				   AND ${this._availableListingWhere()}
 				   ${scope}`;
     const join = `FROM listings
 				 INNER JOIN summary
@@ -1688,22 +1796,22 @@ class Database {
       params,
       this.dbname
     );
-    const rows = await this.app.storage.queryDatabase(
-      `SELECT listings.signature ${join}
+    const rows = await this._queryListings(
+      `SELECT listings.* ${join}
 				 ${where}
 				 ORDER BY listings.created_at DESC, listings.signature ASC
 				 LIMIT $limit OFFSET $offset`,
-      { ...params, $limit: 24, $offset: start },
-      this.dbname
+      { ...params, $limit: 24, $offset: start }
     );
     return {
+      listings: rows || [],
       signatures: (rows || []).map((row) => String(row.signature || '')).filter(Boolean),
       total: Number(counted?.[0]?.total || 0),
       offset: start
     };
   }
 
-  listingOrderSql(order = 'updated') {
+  _listingOrderSql(order = 'updated') {
     if (order === 'featured') {
       return 'store_featured.sort_order ASC, listings.signature ASC';
     }
@@ -1720,7 +1828,7 @@ class Database {
    * Seller front page: listings with no category, or a category the seller has removed.
    * Featured is this destination. It is not a row in store_categories.
    */
-  sellerFrontPageSql() {
+  _sellerFrontPageSql() {
     return `AND (
 				     listings.category = ''
 				     OR NOT EXISTS (
@@ -1736,7 +1844,7 @@ class Database {
    * One active listing per featured NFT: the newest row that passes
    * availableListingWhere. Seller stores also require listings.seller = store_key.
    */
-  featuredListingSql(storeKey = '', eligibilitySql = '') {
+  _featuredListingSql(storeKey = '', eligibilitySql = '') {
     const seller_sql = storeKey ? 'AND l2.seller = listings.seller' : '';
     const inner_eligibility = eligibilitySql ? `AND ${eligibilitySql}` : '';
     return {
@@ -1747,7 +1855,7 @@ class Database {
               SELECT l2.id FROM listings l2
                WHERE l2.nft_id = listings.nft_id
                  ${seller_sql}
-                 AND ${this.availableListingWhere('l2')}
+                 AND ${this._availableListingWhere('l2')}
                  ${inner_eligibility}
                ORDER BY l2.created_at DESC, l2.id DESC
                LIMIT 1
@@ -1763,10 +1871,10 @@ class Database {
     order = ''
   } = {}) {
     const filter = String(category || '').trim();
-    const eligibility = this.marketplaceEligibilityClause(whitelist_sellers);
+    const eligibility = this._marketplaceEligibilityClause(whitelist_sellers);
     const use_featured = !!featured;
-    const featured_sql = use_featured ? this.featuredListingSql('', '') : null;
-    const inner = use_featured ? this.marketplaceEligibilityClause(whitelist_sellers, 'l2') : null;
+    const featured_sql = use_featured ? this._featuredListingSql('', '') : null;
+    const inner = use_featured ? this._marketplaceEligibilityClause(whitelist_sellers, 'l2') : null;
     const params = { ...eligibility.params, ...(featured_sql?.params || {}) };
     let category_sql = '';
     if (filter && !use_featured) {
@@ -1774,14 +1882,14 @@ class Database {
       params.$category = filter;
     }
     const featured_where = use_featured
-      ? this.featuredListingSql('', inner.sql).where
+      ? this._featuredListingSql('', inner.sql).where
       : '';
     const join = use_featured ? featured_sql.join : '';
     try {
       const res = await this.app.storage.queryDatabase(
         `SELECT COUNT(*) AS total FROM listings
          ${join}
-				 WHERE ${this.sellerListingWhere('active')}
+				 WHERE ${this._sellerListingWhere('active')}
 				   AND ${eligibility.sql}${category_sql}
            ${featured_where}`,
         params,
@@ -1803,9 +1911,9 @@ class Database {
   } = {}) {
     const filter = String(category || '').trim();
     const use_featured = !!featured;
-    const eligibility = this.marketplaceEligibilityClause(whitelist_sellers);
-    const inner = use_featured ? this.marketplaceEligibilityClause(whitelist_sellers, 'l2') : null;
-    const featured_sql = use_featured ? this.featuredListingSql('', inner.sql) : null;
+    const eligibility = this._marketplaceEligibilityClause(whitelist_sellers);
+    const inner = use_featured ? this._marketplaceEligibilityClause(whitelist_sellers, 'l2') : null;
+    const featured_sql = use_featured ? this._featuredListingSql('', inner.sql) : null;
     const sort = use_featured ? 'featured' : order || (filter ? 'newest' : 'updated');
     const params = {
       ...eligibility.params,
@@ -1823,17 +1931,16 @@ class Database {
         ? `LEFT JOIN summary ON summary.nft_id = listings.nft_id AND summary.price = listings.price`
         : '';
     try {
-      return await this.app.storage.queryDatabase(
+      return await this._queryListings(
         `SELECT listings.* FROM listings
          ${title_join}
          ${featured_sql?.join || ''}
-				 WHERE ${this.sellerListingWhere('active')}
+				 WHERE ${this._sellerListingWhere('active')}
 				   AND ${eligibility.sql}${category_sql}
            ${featured_sql?.where || ''}
-				 ORDER BY ${this.listingOrderSql(sort)}
+				 ORDER BY ${this._listingOrderSql(sort)}
 				 LIMIT $limit OFFSET $offset`,
-        params,
-        this.dbname
+        params
       );
     } catch (err) {
       return [];
@@ -1856,7 +1963,7 @@ class Database {
     const params = { $seller: key };
     let category_sql = '';
     if (use_featured) {
-      category_sql = this.sellerFrontPageSql();
+      category_sql = this._sellerFrontPageSql();
     } else if (filter) {
       category_sql = ' AND listings.category = $category';
       params.$category = filter;
@@ -1865,7 +1972,7 @@ class Database {
       const res = await this.app.storage.queryDatabase(
         `SELECT COUNT(*) AS total FROM listings
 				 WHERE listings.seller = $seller
-				   AND ${this.sellerListingWhere(status)}${category_sql}`,
+				   AND ${this._sellerListingWhere(status)}${category_sql}`,
         params,
         this.dbname
       );
@@ -1898,7 +2005,7 @@ class Database {
     };
     let category_sql = '';
     if (use_featured) {
-      category_sql = this.sellerFrontPageSql();
+      category_sql = this._sellerFrontPageSql();
     } else if (filter) {
       category_sql = ' AND listings.category = $category';
       params.$category = filter;
@@ -1910,21 +2017,259 @@ class Database {
     const order_sql =
       sort === 'sold'
         ? 'CASE WHEN listings.sold_at > 0 THEN listings.sold_at ELSE listings.updated_at END DESC, listings.block_id_sold DESC, listings.signature ASC'
-        : this.listingOrderSql(sort);
+        : this._listingOrderSql(sort);
     try {
-      return await this.app.storage.queryDatabase(
+      return await this._queryListings(
         `SELECT listings.* FROM listings
          ${title_join}
 				 WHERE listings.seller = $seller
-				   AND ${this.sellerListingWhere(status)}${category_sql}
+				   AND ${this._sellerListingWhere(status)}${category_sql}
 				 ORDER BY ${order_sql}
 				 LIMIT $limit OFFSET $offset`,
-        params,
-        this.dbname
+        params
       );
     } catch (err) {
       return [];
     }
+  }
+
+  /**
+   * Merchant home figures from canonical listings and sale inclusions.
+   * Sales are longest-chain sale events with a buyer who is not the seller.
+   * Revenue stays split by denomination. Pending purchases are orders that
+   * have not been confirmed. Nothing here is estimated.
+   */
+  async returnMerchantHome(seller = '') {
+    const key = String(seller || '').trim();
+    const empty = {
+      seller: key,
+      active_listings: 0,
+      published_listings: 0,
+      sales_count: 0,
+      pending_purchases: 0,
+      saito_nolan: '0',
+      web3_revenue: [],
+      customized: false,
+      activity: []
+    };
+    if (!key) {
+      return empty;
+    }
+
+    const active_listings = await this.countListingsForSeller({ seller: key, status: 'active' });
+    const sales_count = await this.countListingsForSeller({ seller: key, status: 'sold' });
+    let published_listings = 0;
+    try {
+      const res = await this.app.storage.queryDatabase(
+        `SELECT COUNT(*) AS total FROM listings
+          WHERE seller = $seller
+            AND on_chain = 1
+            AND longest_chain_listed = 1`,
+        { $seller: key },
+        this.dbname
+      );
+      published_listings = Number(res?.[0]?.total ?? 0) || 0;
+    } catch (err) {
+      published_listings = 0;
+    }
+
+    let pending_purchases = 0;
+    try {
+      const res = await this.app.storage.queryDatabase(
+        `SELECT COUNT(*) AS total FROM orders
+          WHERE status IN ('pending', 'unconfirmed')
+            AND longest_chain_received = 1
+            AND EXISTS (
+              SELECT 1 FROM listings
+               WHERE listings.seller = $seller
+                 AND listings.nft_id = orders.nft_id
+                 AND listings.on_chain = 1
+                 AND listings.longest_chain_listed = 1
+            )`,
+        { $seller: key },
+        this.dbname
+      );
+      pending_purchases = Number(res?.[0]?.total ?? 0) || 0;
+    } catch (err) {
+      pending_purchases = 0;
+    }
+
+    const categories = await this.returnStoreCategories(key);
+    const featured = await this.returnFeaturedConfig(key);
+    const pins = await this.returnFeaturedNftIds(key);
+    const identity = await this.returnStoreIdentity(key);
+    const customized =
+      Boolean(String(identity.name || '').trim()) ||
+      Boolean(String(identity.description || '').trim()) ||
+      Boolean(String(identity.logo || '').trim()) ||
+      (categories || []).length > 0 ||
+      String(featured?.name || '') !== 'Featured Items' ||
+      Number(featured?.visible) === 0 ||
+      (pins || []).length > 0;
+
+    let sale_rows = [];
+    try {
+      sale_rows =
+        (await this.app.storage.queryDatabase(
+          `SELECT listing_sales.sold_at AS at,
+                  listing_sales.buyer AS buyer,
+                  listing_sales.quantity_sold AS quantity_sold,
+                  listing_sales.web3_ticker AS web3_ticker,
+                  listing_sales.web3_amount AS web3_amount,
+                  listing_sales.block_hash_sold AS reference,
+                  listings.price AS price,
+                  listings.quantity AS quantity,
+                  listings.signature AS signature,
+                  IFNULL(summary.title, '') AS title
+             FROM listing_sales
+             JOIN listings
+               ON listings.signature = listing_sales.signature
+              AND listings.block_hash_listed = listing_sales.block_hash_listed
+             LEFT JOIN summary
+               ON summary.nft_id = listings.nft_id
+              AND summary.price = listings.price
+            WHERE listing_sales.seller = $seller
+              AND listing_sales.longest_chain_sold = 1
+              AND listing_sales.event_type = 'sale'
+              AND listing_sales.buyer != ''
+              AND listing_sales.buyer != listing_sales.seller
+            ORDER BY listing_sales.sold_at DESC, listing_sales.id DESC`,
+          { $seller: key },
+          this.dbname
+        )) || [];
+    } catch (err) {
+      sale_rows = [];
+    }
+
+    let saito = 0n;
+    const web3 = {};
+    for (const row of sale_rows) {
+      const qty = this.merchantSaleQuantity(row);
+      const ticker = web3SaleTicker(row.web3_ticker);
+      if (ticker) {
+        const earned = multiplyDecimalAmount(row.web3_amount, qty);
+        if (earned && earned !== '0') {
+          web3[ticker] = addDecimalAmounts(web3[ticker] || '0', earned);
+        }
+        continue;
+      }
+      try {
+        const price = BigInt(row.price ?? 0);
+        if (price > 0n) {
+          saito += price * BigInt(qty);
+        }
+      } catch (err) {
+        // Skip a non-integral Saito price rather than invent a total.
+      }
+    }
+
+    let listing_rows = [];
+    try {
+      listing_rows =
+        (await this.app.storage.queryDatabase(
+          `SELECT listings.created_at AS at,
+                  listings.price AS price,
+                  listings.web3_ticker AS web3_ticker,
+                  listings.web3_amount AS web3_amount,
+                  listings.signature AS reference,
+                  IFNULL(summary.title, '') AS title
+             FROM listings
+             LEFT JOIN summary
+               ON summary.nft_id = listings.nft_id
+              AND summary.price = listings.price
+            WHERE listings.seller = $seller
+              AND listings.on_chain = 1
+              AND listings.longest_chain_listed = 1
+            ORDER BY listings.created_at DESC, listings.id DESC
+            LIMIT 8`,
+          { $seller: key },
+          this.dbname
+        )) || [];
+    } catch (err) {
+      listing_rows = [];
+    }
+
+    const activity = [];
+    for (const row of sale_rows.slice(0, 8)) {
+      activity.push(this.merchantActivityFromSale(row));
+    }
+    for (const row of listing_rows) {
+      activity.push(this.merchantActivityFromListing(row));
+    }
+    activity.sort((a, b) => Number(b.at || 0) - Number(a.at || 0));
+
+    return {
+      seller: key,
+      active_listings,
+      published_listings,
+      sales_count,
+      pending_purchases,
+      saito_nolan: saito.toString(),
+      web3_revenue: Object.keys(web3)
+        .sort()
+        .map((ticker) => ({ ticker, amount: web3[ticker] })),
+      customized,
+      activity: activity.slice(0, 8)
+    };
+  }
+
+  merchantSaleQuantity(row = {}) {
+    const sold = Math.floor(Number(row.quantity_sold) || 0);
+    if (sold > 0) {
+      return sold;
+    }
+    const listed = Math.floor(Number(row.quantity) || 0);
+    return listed > 0 ? listed : 1;
+  }
+
+  merchantNolanTotal(price, quantity) {
+    try {
+      const unit = BigInt(price ?? 0);
+      const qty = BigInt(Math.max(0, Number(quantity) || 0));
+      if (unit <= 0n || qty <= 0n) {
+        return '0';
+      }
+      return (unit * qty).toString();
+    } catch (err) {
+      return '0';
+    }
+  }
+
+  merchantActivityFromSale(row = {}) {
+    const ticker = web3SaleTicker(row.web3_ticker);
+    const qty = this.merchantSaleQuantity(row);
+    return {
+      kind: 'sale',
+      at: Number(row.at || 0) || 0,
+      title: String(row.title || '').trim(),
+      buyer: String(row.buyer || '').trim(),
+      reference: String(row.reference || row.signature || ''),
+      web3_ticker: ticker,
+      web3_amount: ticker ? multiplyDecimalAmount(row.web3_amount, qty) : '',
+      saito_nolan: ticker ? '0' : this.merchantNolanTotal(row.price, qty)
+    };
+  }
+
+  merchantActivityFromListing(row = {}) {
+    const ticker = web3SaleTicker(row.web3_ticker);
+    let saito_nolan = '0';
+    if (!ticker) {
+      try {
+        saito_nolan = BigInt(row.price ?? 0).toString();
+      } catch (err) {
+        saito_nolan = '0';
+      }
+    }
+    return {
+      kind: 'listing',
+      at: Number(row.at || 0) || 0,
+      title: String(row.title || '').trim(),
+      buyer: '',
+      reference: String(row.reference || ''),
+      web3_ticker: ticker,
+      web3_amount: ticker ? String(row.web3_amount || '').trim() : '',
+      saito_nolan
+    };
   }
 
   async returnSoldListingsForSeller(seller = '') {
@@ -1933,13 +2278,12 @@ class Database {
       return [];
     }
     try {
-      return await this.app.storage.queryDatabase(
+      return await this._queryListings(
         `SELECT * FROM listings
 				 WHERE seller = $seller
-				   AND ${this.sellerListingWhere('sold')}
+				   AND ${this._sellerListingWhere('sold')}
 				 ORDER BY CASE WHEN sold_at > 0 THEN sold_at ELSE updated_at END DESC, block_id_sold DESC, signature ASC`,
-        { $seller: key },
-        this.dbname
+        { $seller: key }
       );
     } catch (err) {
       return [];
@@ -1951,7 +2295,7 @@ class Database {
       return await this.app.storage.queryDatabase(
         `SELECT nft_id, price, SUM(quantity) AS total_quantity
 				 FROM listings
-				 WHERE ${this.availableListingWhere()}
+				 WHERE ${this._availableListingWhere()}
 				 GROUP BY nft_id, price`,
         {},
         this.dbname
@@ -2143,10 +2487,11 @@ class Database {
 
   // --- orders ---
 
-  async insertOrder(order) {
+  async insertOrder(order = {}) {
     // OR IGNORE makes re-delivery of an inclusion already on record an intentional
     // no-op; both unique indexes are inclusion-scoped, so a conflict can only mean
     // this exact (order_tx_sig, block_hash_received) row already exists.
+    const now = Date.now();
     const res = await this.app.storage.runDatabase(
       `INSERT OR IGNORE INTO orders (
 			  order_tx_sig, buyer, nft_id, price, quantity, note,
@@ -2169,7 +2514,41 @@ class Database {
 			  $attempts, $status,
 			  $created_at, $updated_at
 			)`,
-      order,
+      {
+        $order_tx_sig: order.order_tx_sig || order.signature || '',
+        $buyer: order.buyer || '',
+        $nft_id: order.nft_id || '',
+        $price: Number(order.price ?? 0),
+        $quantity: Number(order.quantity ?? 1),
+        $note: order.note || '',
+        $payment_tx_sig: order.payment_tx_sig || order.order_tx_sig || order.signature || '',
+        $payment_output_index: Number(order.payment_output_index ?? 0),
+        $payment_amount: Number(order.payment_amount ?? 0),
+        $utxo_slip: order.utxo_slip || order.payment_utxo_slip || '',
+        $inbound_payment_uuid: order.inbound_payment_uuid || '',
+        $transfer_uuid: order.transfer_uuid || '',
+        $access_hash: order.access_hash || order.payment_access_hash || '',
+        $access_script: order.access_script || order.payment_access_script || '',
+        $p2sh_address: order.p2sh_address || order.payment_p2sh_address || '',
+        $block_id_received: Number(
+          order.block_id_received ?? order.block_id_added ?? order.block_id ?? 0
+        ),
+        $block_hash_received:
+          order.block_hash_received || order.block_hash_added || order.block_hash || '',
+        $transaction_id_received: Number(
+          order.transaction_id_received ?? order.transaction_id_added ?? order.transaction_id ?? 0
+        ),
+        $longest_chain_received: order.longest_chain_received ?? order.longest_chain_added ?? 1,
+        $settlement_tx_sig: order.settlement_tx_sig || '',
+        $block_id_fulfilled: Number(order.block_id_fulfilled ?? 0),
+        $block_hash_fulfilled: order.block_hash_fulfilled || '',
+        $transaction_id_fulfilled: Number(order.transaction_id_fulfilled ?? 0),
+        $longest_chain_fulfilled: order.longest_chain_fulfilled ?? 0,
+        $attempts: Number(order.attempts ?? 0),
+        $status: order.status || 'pending',
+        $created_at: order.created_at || now,
+        $updated_at: order.updated_at || now
+      },
       this.dbname
     );
     return Number(res?.changes ?? 0);
@@ -2250,33 +2629,29 @@ class Database {
    * where the newest inclusion is the one the chain is converging on.
    */
   async returnOrderByTxSig(order_tx_sig) {
-    const res = await this.app.storage.queryDatabase(
+    const res = await this._queryOrders(
       `SELECT * FROM orders
 			 WHERE order_tx_sig = $order_tx_sig
 			 ORDER BY longest_chain_received DESC, block_id_received DESC, id DESC
 			 LIMIT 1`,
-      { $order_tx_sig: order_tx_sig },
-      this.dbname
+      { $order_tx_sig: order_tx_sig }
     );
     return res?.[0] || null;
   }
 
   async returnOrderBySettlementSig(settlement_tx_sig) {
-    const res = await this.app.storage.queryDatabase(
+    const res = await this._queryOrders(
       `SELECT * FROM orders WHERE settlement_tx_sig = $settlement_tx_sig LIMIT 1`,
-      { $settlement_tx_sig: settlement_tx_sig },
-      this.dbname
+      { $settlement_tx_sig: settlement_tx_sig }
     );
     return res?.[0] || null;
   }
 
   async returnListingsWithSettlementPending() {
     try {
-      return await this.app.storage.queryDatabase(
+      return await this._queryListings(
         `SELECT * FROM listings
-				 WHERE settlement_pending = 1`,
-        {},
-        this.dbname
+				 WHERE settlement_pending = 1`
       );
     } catch (err) {
       return [];
@@ -2285,16 +2660,14 @@ class Database {
 
   async returnSettlingOrders() {
     try {
-      return await this.app.storage.queryDatabase(
-        // An orphaned inclusion can be left in 'settling' with a settlement that can
-        // never confirm. Excluding it stops it reserving its listing in
-        // resetStaleSettlementPendingListings().
+      return await this._queryOrders(
+        // An orphaned inclusion can be left in 'unconfirmed' with a settlement that can
+        // never confirm. Excluding it stops it reserving its listing while
+        // processOrders() rebuilds reservations.
         `SELECT * FROM orders
-				 WHERE status = 'settling'
+				 WHERE status = 'unconfirmed'
 				   AND settlement_tx_sig != ''
-				   AND longest_chain_received = 1`,
-        {},
-        this.dbname
+				   AND longest_chain_received = 1`
       );
     } catch (err) {
       return [];
@@ -2303,13 +2676,13 @@ class Database {
 
   async returnPendingOrders() {
     try {
-      return await this.app.storage.queryDatabase(
+      return await this._queryOrders(
         // id ASC keeps the queue first-come-first-served across distinct purchases.
         // The NOT EXISTS clause only bites if two inclusions of one purchase are both
         // flagged longest-chain, which a reorg notification landing before the
         // confirmation insert can cause; the newer inclusion is the correct one.
         `SELECT * FROM orders
-				 WHERE status IN ('pending', 'settling')
+				 WHERE status IN ('pending', 'unconfirmed')
 				   AND longest_chain_received = 1
 				   AND NOT EXISTS (
 				     SELECT 1 FROM orders newer
@@ -2319,9 +2692,7 @@ class Database {
 				            OR (newer.block_id_received = orders.block_id_received
 				                AND newer.id > orders.id))
 				   )
-				 ORDER BY id ASC`,
-        {},
-        this.dbname
+				 ORDER BY id ASC`
       );
     } catch (err) {
       console.log('Store Database: returnPendingOrders failed', err?.message);
@@ -2331,14 +2702,12 @@ class Database {
 
   async returnOrphanedSettlingOrders() {
     try {
-      return await this.app.storage.queryDatabase(
+      return await this._queryOrders(
         `SELECT * FROM orders
-				 WHERE status = 'settling'
+				 WHERE status = 'unconfirmed'
 				   AND longest_chain_received = 1
 				   AND block_id_fulfilled > 0
-				   AND longest_chain_fulfilled = 0`,
-        {},
-        this.dbname
+				   AND longest_chain_fulfilled = 0`
       );
     } catch (err) {
       return [];
@@ -2347,14 +2716,12 @@ class Database {
 
   async returnOrphanedFulfilledOrders() {
     try {
-      return await this.app.storage.queryDatabase(
+      return await this._queryOrders(
         `SELECT * FROM orders
-				 WHERE status = 'fulfilled'
+				 WHERE status = 'confirmed'
 				   AND longest_chain_received = 1
 				   AND block_id_fulfilled > 0
-				   AND longest_chain_fulfilled = 0`,
-        {},
-        this.dbname
+				   AND longest_chain_fulfilled = 0`
       );
     } catch (err) {
       return [];
@@ -2401,13 +2768,13 @@ class Database {
     await this.withImmediateTransaction(async (db) => {
       if (orderId) {
         const existing = await db.all(`SELECT status FROM orders WHERE id = $id`, { $id: orderId });
-        if (existing?.[0]?.status === 'fulfilled') {
-          throw new Error(`Order ${orderId} is fulfilled and is not refunded automatically`);
+        if (existing?.[0]?.status === 'confirmed') {
+          throw new Error(`Order ${orderId} is confirmed and is not refunded automatically`);
         }
         await db.run(
           `UPDATE orders
            SET status = 'unfulfillable', updated_at = $updated_at
-           WHERE id = $id AND status IN ('pending', 'settling', 'unfulfillable')`,
+           WHERE id = $id AND status IN ('pending', 'unconfirmed', 'unfulfillable')`,
           { $id: orderId, $updated_at: now }
         );
       }
@@ -2589,6 +2956,62 @@ class Database {
     }
   }
 
+  async returnStoreIdentity(storeKey = '') {
+    const empty = { name: '', description: '', logo: '', updated_at: 0 };
+    try {
+      const rows = await this.app.storage.queryDatabase(
+        `SELECT name, description, logo, updated_at
+           FROM store_identity
+          WHERE store_key = $store_key`,
+        { $store_key: String(storeKey || '') },
+        this.dbname
+      );
+      const row = rows?.[0];
+      if (!row) {
+        return empty;
+      }
+      return {
+        name: String(row.name || ''),
+        description: String(row.description || ''),
+        logo: String(row.logo || ''),
+        updated_at: Number(row.updated_at || 0) || 0
+      };
+    } catch (err) {
+      return empty;
+    }
+  }
+
+  async saveStoreIdentity(storeKey = '', { name = '', description = '', logo = '' } = {}) {
+    const updated_at = Date.now();
+    const row = {
+      name: String(name || ''),
+      description: String(description || ''),
+      logo: String(logo || ''),
+      updated_at
+    };
+    const db = await this.app.storage.returnDatabaseByName(this.dbname);
+    if (!db) {
+      throw new Error('Store database unavailable');
+    }
+    await db.run(
+      `INSERT INTO store_identity (store_key, name, description, logo, updated_at)
+       VALUES ($store_key, $name, $description, $logo, $updated_at)
+       ON CONFLICT(store_key) DO UPDATE SET
+         name = excluded.name,
+         description = excluded.description,
+         logo = excluded.logo,
+         updated_at = excluded.updated_at`,
+      {
+        $store_key: String(storeKey || ''),
+        $name: row.name,
+        $description: row.description,
+        $logo: row.logo,
+        $updated_at: updated_at
+      }
+    );
+    return row;
+  }
+
   async returnFeaturedName(storeKey = '') {
     const config = await this.returnFeaturedConfig(storeKey);
     return config.name;
@@ -2703,7 +3126,7 @@ class Database {
     }
     let eligibility_sql = '';
     if (marketplace) {
-      const eligibility = this.marketplaceEligibilityClause(marketplace.whitelist_sellers || []);
+      const eligibility = this._marketplaceEligibilityClause(marketplace.whitelist_sellers || []);
       eligibility_sql = `AND ${eligibility.sql}`;
       Object.assign(params, eligibility.params);
     }
@@ -2712,7 +3135,7 @@ class Database {
         `SELECT listings.id FROM listings
           WHERE lower(listings.nft_id) = $nft_id
             ${owner_sql}
-            AND ${this.availableListingWhere()}
+            AND ${this._availableListingWhere()}
             ${eligibility_sql}
           LIMIT 1`,
         params,
@@ -2736,6 +3159,153 @@ class Database {
       this.dbname
     );
     return { ok: true, market_category };
+  }
+
+  // --- listing_sales / store_withdrawals ---
+
+  async loadEligibleWithdrawalSales(seller, ticker) {
+    const rows = await this.app.storage.queryDatabase(
+      `SELECT transfer_uuid, inbound_payment_uuid, web3_amount, quantity_sold, block_id_sold
+       FROM listing_sales
+       WHERE seller = $seller
+         AND UPPER(TRIM(web3_ticker)) = $ticker
+         AND transfer_uuid <> ''
+         AND inbound_payment_uuid <> ''
+         AND web3_payment_withdrawal_processed = 0
+         AND IFNULL(web3_payment_withdrawal_request, '') = ''
+         AND longest_chain_sold = 1
+         AND block_id_sold > 0`,
+      { $seller: seller, $ticker: ticker },
+      this.dbname
+    );
+    return rows || [];
+  }
+
+  /**
+   * Reserve the quoted sales and insert the withdrawal in one transaction.
+   * A sale that is no longer eligible aborts the whole reservation.
+   */
+  async reserveWithdrawal(withdrawal = {}, pairs = []) {
+    const now = Number(withdrawal.created_at || Date.now());
+    return this.withImmediateTransaction(async (db) => {
+      for (const pair of pairs) {
+        const result = await db.run(
+          `UPDATE listing_sales
+           SET web3_payment_withdrawal_request = $request,
+               web3_payment_withdrawal_publickey = $sender,
+               web3_payment_withdrawal_address = $address,
+               web3_payment_withdrawal_created_at = $now,
+               updated_at = $now
+           WHERE seller = $seller
+             AND transfer_uuid = $transfer
+             AND inbound_payment_uuid = $payment
+             AND UPPER(TRIM(web3_ticker)) = $ticker
+             AND web3_payment_withdrawal_processed = 0
+             AND IFNULL(web3_payment_withdrawal_request, '') = ''
+             AND longest_chain_sold = 1`,
+          {
+            $request: withdrawal.request_id,
+            $sender: withdrawal.requester_publickey,
+            $address: withdrawal.withdrawal_address,
+            $now: now,
+            $seller: withdrawal.requester_publickey,
+            $transfer: pair.transfer,
+            $payment: pair.payment,
+            $ticker: withdrawal.ticker
+          }
+        );
+        if (Number(result?.changes || 0) !== 1) {
+          throw new Error('The quoted proceeds are no longer eligible.');
+        }
+      }
+      await db.run(
+        `INSERT INTO store_withdrawals (
+           request_id, requester_publickey, treasury_publickey, ticker,
+           saito_amount, withdrawal_amount, withdrawal_address,
+           transfer_uuids, payment_uuids, quote_timestamp, quote_signature, quote_data,
+           saito_tx_sig, saito_tx, status, last_error, created_at, updated_at
+         ) VALUES (
+           $request_id, $requester, $treasury, $ticker,
+           $saito_amount, $withdrawal_amount, $withdrawal_address,
+           $transfer_uuids, $payment_uuids, $quote_timestamp, $quote_signature, $quote_data,
+           $saito_tx_sig, $saito_tx, 'accepted', '', $now, $now
+         )`,
+        {
+          $request_id: withdrawal.request_id,
+          $requester: withdrawal.requester_publickey,
+          $treasury: withdrawal.treasury_publickey,
+          $ticker: withdrawal.ticker,
+          $saito_amount: String(withdrawal.saito_amount ?? ''),
+          $withdrawal_amount: String(withdrawal.withdrawal_amount ?? ''),
+          $withdrawal_address: withdrawal.withdrawal_address,
+          $transfer_uuids: withdrawal.transfer_uuids,
+          $payment_uuids: withdrawal.payment_uuids,
+          $quote_timestamp: withdrawal.quote_timestamp,
+          $quote_signature: withdrawal.quote_signature,
+          $quote_data: withdrawal.quote_data,
+          $saito_tx_sig: withdrawal.saito_tx_sig,
+          $saito_tx: withdrawal.saito_tx || '',
+          $now: now
+        }
+      );
+      return true;
+    });
+  }
+
+  async loadWithdrawalByTransaction(signature) {
+    const rows = await this.app.storage.queryDatabase(
+      `SELECT * FROM store_withdrawals WHERE saito_tx_sig = $signature LIMIT 1`,
+      { $signature: signature },
+      this.dbname
+    );
+    return rows?.[0] || null;
+  }
+
+  async loadWithdrawalByRequest(requestId) {
+    const rows = await this.app.storage.queryDatabase(
+      `SELECT * FROM store_withdrawals WHERE request_id = $request LIMIT 1`,
+      { $request: requestId },
+      this.dbname
+    );
+    return rows?.[0] || null;
+  }
+
+  async loadWithdrawal(id) {
+    const rows = await this.app.storage.queryDatabase(
+      `SELECT * FROM store_withdrawals WHERE id = $id`,
+      { $id: id },
+      this.dbname
+    );
+    return rows?.[0] || null;
+  }
+
+  async updateWithdrawal(withdrawal = {}) {
+    const id = withdrawal.id;
+    const now = Number(withdrawal.updated_at || Date.now());
+    if (withdrawal.status === 'submitted') {
+      return this.app.storage.runDatabase(
+        `UPDATE store_withdrawals
+         SET status = 'submitted', last_error = '', mixin_transfer_id = $transfer, updated_at = $now
+         WHERE id = $id AND status <> 'submitted'`,
+        {
+          $transfer: withdrawal.mixin_transfer_id,
+          $now: now,
+          $id: id
+        },
+        this.dbname
+      );
+    }
+    return this.app.storage.runDatabase(
+      `UPDATE store_withdrawals
+       SET status = 'forward_failed', last_error = $error, updated_at = $now
+       WHERE id = $id AND status <> 'submitted'`,
+      {
+        $error: withdrawal.last_error || '',
+        $now: now,
+        $id: id
+      },
+      this.dbname
+    );
   }
 }
 

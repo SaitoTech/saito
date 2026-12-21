@@ -2211,3 +2211,33 @@
   background: var(--saito-background);
   color: var(--saito-foreground);
 }
+
+/* QA: optional identity checks on the "Ready to send?" screen. */
+.saitosign-publish .ready-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem 2.4rem;
+  margin: var(--saito-space-md, 1.6rem) 0 0;
+  padding: 1.2rem 1.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--saito-radius, 0.6rem);
+}
+
+.saitosign-publish .ready-checks legend {
+  padding: 0 0.6rem;
+  color: var(--saito-muted-foreground);
+  font-size: 1.4rem;
+}
+
+.saitosign-publish .ready-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8rem;
+  cursor: pointer;
+}
+
+.saitosign-publish .ready-check input {
+  width: 1.8rem;
+  height: 1.8rem;
+  accent-color: var(--saito-primary);
+}

@@ -1,0 +1,620 @@
+const AdminSettingsTemplate = require('./settings.template');
+const { loadListingsPage, loadStoreIdentity } = require('../shared/listing-pages');
+const { isCategoryId } = require('../../categories');
+const { isAutoSubmitListings, setAutoSubmitListings } = require('../shared/listing-approval');
+
+const SAVE_DELAY_MS = 700;
+const MAX_LOGO_EDGE = 512;
+const MAX_LOGO_BYTES = 200 * 1024;
+
+function slugify(name = '') {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+}
+
+function requestResult(send) {
+  return new Promise((resolve, reject) => {
+    send((response) => {
+      if (!response || response.err) {
+        reject(new Error(response?.err || 'Unable to save changes'));
+        return;
+      }
+      resolve(response);
+    });
+  });
+}
+
+async function prepareLogo(file) {
+  const type = String(file?.type || '').toLowerCase();
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(type)) {
+    throw new Error('Use a PNG, JPEG, or WebP image');
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    throw new Error('Choose an image smaller than 2 MB');
+  }
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_LOGO_EDGE / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  context.clearRect(0, 0, width, height);
+  context.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close?.();
+
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) {
+    throw new Error('Unable to read that image');
+  }
+  if (blob.size > MAX_LOGO_BYTES) {
+    throw new Error('That logo is still too large after resizing. Try a simpler image.');
+  }
+  const buffer = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+  return `data:image/png;base64,${btoa(binary)}`;
+}
+
+class AdminSettings {
+  constructor(app, mod, { scope = '', container = '', context = 'merchant' } = {}) {
+    this.app = app;
+    this.mod = mod;
+    this.scope = scope === 'main' ? 'main' : '';
+    this.container = container;
+    this.context = context === 'admin' ? 'admin' : 'merchant';
+    this.name = '';
+    this.description = '';
+    this.logo = '';
+    this.categories = [];
+    this.featuredName = this.scope === 'main' ? 'Featured' : 'Featured Items';
+    this.featuredVisible = true;
+    this.profileLinkChecked = false;
+    this.autoSubmitListings = false;
+    this.promptOpen = false;
+    this.promptValue = '';
+    this.promptError = '';
+    this.logoError = '';
+    this.loaded = false;
+    this.saving = false;
+    this.identityDirty = false;
+    this.logoDirty = false;
+    this.navigationDirty = false;
+    this.profileDirty = false;
+    this.saveTimer = null;
+    this.dragIndex = null;
+    this.status = '';
+    this.statusKind = '';
+  }
+
+  host() {
+    return this.container ? document.querySelector(this.container) : null;
+  }
+
+  async load() {
+    const public_key = this.scope === 'main' ? '' : this.mod.publicKey || '';
+    const [listings, identity] = await Promise.all([
+      loadListingsPage(this.app, this.mod, {
+        public_key,
+        category: '',
+        featured: false,
+        offset: 0,
+        page_size: 1
+      }),
+      loadStoreIdentity(this.app, this.mod, { public_key, scope: this.scope })
+    ]);
+    const fallback = this.scope === 'main' ? 'Featured' : 'Featured Items';
+    this.featuredName = String(listings.featured_name || '').trim() || fallback;
+    this.featuredVisible = listings.featured_visible !== false;
+    this.categories = (listings.categories || [])
+      .filter((category) => String(category.category_id || '') !== 'featured')
+      .map((category) => ({
+        category_id: category.category_id,
+        name: category.name,
+        listing_order: category.listing_order === 'alphabetical' ? 'alphabetical' : 'newest',
+        visible: !(category.visible === 0 || category.visible === false)
+      }));
+    this.name = identity.name;
+    this.description = identity.description;
+    this.logo = identity.logo;
+    if (this.context === 'merchant') {
+      const url = String(this.mod.returnStorefrontUrl?.(this.mod.publicKey) || '').trim();
+      this.profileLinkChecked = !!url && this.mod.returnProfileStoreUrl?.() === url;
+      this.autoSubmitListings = isAutoSubmitListings(this.app);
+    }
+    this.loaded = true;
+    this.render();
+  }
+
+  render(container = '') {
+    if (container) {
+      this.container = container;
+    }
+    const host = this.host();
+    if (!host) {
+      return;
+    }
+    if (!this.loaded) {
+      host.innerHTML = '<p class="store-settings-help">Loading settings…</p>';
+      return;
+    }
+    host.innerHTML = AdminSettingsTemplate({
+      context: this.context,
+      name: this.name,
+      description: this.description,
+      logo: this.logo,
+      categories: this.categories,
+      featuredName: this.featuredName,
+      featuredVisible: this.featuredVisible,
+      profileLinkChecked: this.profileLinkChecked,
+      autoSubmitListings: this.autoSubmitListings,
+      promptOpen: this.promptOpen,
+      promptValue: this.promptValue,
+      promptError: this.promptError,
+      logoError: this.logoError
+    });
+    if (!this.saveControl()) {
+      host.insertAdjacentHTML(
+        'afterbegin',
+        '<button type="button" class="store-settings-save" data-action="save-settings">Save</button>'
+      );
+    }
+    this.attachEvents(host);
+    this.paintStatus();
+    if (this.promptOpen) {
+      const dialog = host.querySelector('.store-settings-dialog');
+      if (dialog && typeof dialog.showModal === 'function' && !dialog.open) {
+        dialog.showModal();
+      }
+      host.querySelector('[data-new-name]')?.focus();
+    }
+  }
+
+  saveControl() {
+    const host = this.host();
+    return (
+      host?.closest('.storefront-admin')?.querySelector('[data-action="save-settings"]') ||
+      host?.querySelector('[data-action="save-settings"]') ||
+      null
+    );
+  }
+
+  paintStatus() {
+    const button = this.saveControl();
+    if (!button) {
+      return;
+    }
+    const saved = this.statusKind === 'saved';
+    const failed = this.statusKind === 'failed';
+    const saving = this.statusKind === 'saving';
+    button.classList.toggle('is-saved', saved);
+    button.classList.toggle('is-error', failed);
+    button.disabled = saving;
+    if (saved) {
+      button.textContent = 'Saved';
+    } else if (saving) {
+      button.textContent = 'Saving…';
+    } else if (failed) {
+      button.textContent = 'Retry';
+      button.title = this.status || 'Could not save changes';
+    } else {
+      button.textContent = 'Save';
+      button.removeAttribute('title');
+    }
+  }
+
+  setStatus(kind, message) {
+    this.statusKind = kind;
+    this.status = message;
+    this.paintStatus();
+  }
+
+  markUnsaved() {
+    if (this.statusKind !== 'saving') {
+      this.setStatus('dirty', 'Save');
+    }
+  }
+
+  scheduleIdentitySave() {
+    this.identityDirty = true;
+    this.markUnsaved();
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      void this.flush();
+    }, SAVE_DELAY_MS);
+  }
+
+  async flush() {
+    clearTimeout(this.saveTimer);
+    if (this.saving) {
+      return;
+    }
+    if (!this.identityDirty && !this.logoDirty && !this.navigationDirty && !this.profileDirty) {
+      return;
+    }
+    this.saving = true;
+    this.setStatus('saving', 'Saving…');
+    try {
+      const fields = {};
+      if (this.identityDirty || this.logoDirty) {
+        const logoChanged = this.logoDirty;
+        fields.name = this.name;
+        fields.description = this.description;
+        fields.logo_unchanged = !logoChanged;
+        if (logoChanged) {
+          fields.logo = this.logo;
+        }
+      }
+      if (this.navigationDirty) {
+        const fallback = this.scope === 'main' ? 'Featured' : 'Featured Items';
+        let featuredName = String(this.featuredName || '')
+          .trim()
+          .replace(/\s+/g, ' ');
+        if (!this.featuredVisible && !featuredName) {
+          featuredName = fallback;
+        }
+        if (!featuredName || featuredName.length > 40) {
+          throw new Error('Enter a name for the Featured section');
+        }
+        if (this.categories.some((category) => category.name.toLowerCase() === featuredName.toLowerCase())) {
+          throw new Error('That category already exists');
+        }
+        const names = new Set([featuredName.toLowerCase()]);
+        this.categories = this.categories.map((category) => {
+          const name = String(category.name || '')
+            .trim()
+            .replace(/\s+/g, ' ');
+          if (!name || name.length > 40) {
+            throw new Error('Enter a category name');
+          }
+          const reserved = name.toLowerCase();
+          if (reserved === 'featured' || reserved === featuredName.toLowerCase()) {
+            throw new Error('That name is reserved');
+          }
+          if (names.has(reserved)) {
+            throw new Error('That category already exists');
+          }
+          names.add(reserved);
+          return {
+            ...category,
+            name,
+            visible: !(category.visible === 0 || category.visible === false)
+          };
+        });
+        this.featuredName = featuredName;
+        fields.categories = this.categories;
+        fields.featured_name = this.featuredName;
+        fields.featured_visible = this.featuredVisible;
+      }
+      if (Object.keys(fields).length) {
+        await requestResult((callback) => {
+          this.mod.createUpdateStoreMerchantTransaction(fields, this.scope, callback);
+        });
+        if (this.identityDirty || this.logoDirty) {
+          this.identityDirty = false;
+          this.logoDirty = false;
+          this.app.connection.emit('store-identity-updated', {
+            scope: this.scope,
+            public_key: this.scope === 'main' ? '' : this.mod.publicKey || ''
+          });
+        }
+        this.navigationDirty = false;
+      }
+      if (this.profileDirty) {
+        const url = this.mod.returnStorefrontUrl?.(this.mod.publicKey) || '';
+        if (this.profileLinkChecked) {
+          if (!url) {
+            throw new Error('Store address is unavailable');
+          }
+          await this.mod.updateProfile?.(url);
+        } else {
+          await this.mod.updateProfile?.('');
+        }
+        this.app.connection.emit('store-profile-link-updated');
+        this.profileDirty = false;
+      }
+      this.setStatus('saved', 'Saved');
+    } catch (err) {
+      this.setStatus('failed', err?.message || 'Could not save changes');
+    } finally {
+      this.saving = false;
+      if (
+        this.statusKind !== 'failed' &&
+        (this.identityDirty || this.logoDirty || this.navigationDirty || this.profileDirty)
+      ) {
+        void this.flush();
+      }
+    }
+  }
+
+  addCategory(name) {
+    const clean = String(name || '')
+      .trim()
+      .replace(/\s+/g, ' ');
+    this.promptValue = clean;
+    if (!clean) {
+      this.promptError = 'Enter a category name';
+      this.promptOpen = true;
+      this.render();
+      return;
+    }
+    const reserved = clean.toLowerCase();
+    const featuredName = String(this.featuredName || '')
+      .trim()
+      .toLowerCase();
+    if (reserved === 'featured' || (featuredName && reserved === featuredName)) {
+      this.promptError = 'That name is reserved';
+      this.promptOpen = true;
+      this.render();
+      return;
+    }
+    if (this.categories.some((category) => category.name.toLowerCase() === reserved)) {
+      this.promptError = 'That category already exists';
+      this.promptOpen = true;
+      this.render();
+      return;
+    }
+    const category_id = slugify(clean);
+    if (!isCategoryId(category_id) || this.categories.some((category) => category.category_id === category_id)) {
+      this.promptError = 'Enter a different category name';
+      this.promptOpen = true;
+      this.render();
+      return;
+    }
+    this.categories.unshift({ category_id, name: clean, listing_order: 'newest', visible: true });
+    this.promptOpen = false;
+    this.promptError = '';
+    this.promptValue = '';
+    this.navigationDirty = true;
+    this.markUnsaved();
+    this.render();
+    void this.flush();
+  }
+
+  attachEvents(host) {
+    host.querySelector('[data-field="name"]')?.addEventListener('input', (event) => {
+      this.name = event.target.value;
+      this.scheduleIdentitySave();
+    });
+    host.querySelector('[data-field="description"]')?.addEventListener('input', (event) => {
+      this.description = event.target.value;
+      this.scheduleIdentitySave();
+    });
+    host.querySelector('[data-field="featured-name"]')?.addEventListener('input', (event) => {
+      this.featuredName = event.target.value;
+      this.navigationDirty = true;
+      this.markUnsaved();
+      clearTimeout(this.saveTimer);
+      this.saveTimer = setTimeout(() => {
+        void this.flush();
+      }, SAVE_DELAY_MS);
+    });
+    host.querySelectorAll('[data-field]').forEach((field) => {
+      field.addEventListener('blur', () => {
+        void this.flush();
+      });
+    });
+
+    host.querySelector('[data-action="toggle-featured"]')?.addEventListener('change', (event) => {
+      this.featuredVisible = !!event.target.checked;
+      this.navigationDirty = true;
+      this.markUnsaved();
+      host.querySelector('[data-featured-row]')?.classList.toggle('is-disabled', !this.featuredVisible);
+      void this.flush();
+    });
+
+    const applyLogoFile = (file) => {
+      if (!file) {
+        return;
+      }
+      void prepareLogo(file)
+        .then((logo) => {
+          this.logo = logo;
+          this.logoError = '';
+          this.logoDirty = true;
+          this.markUnsaved();
+          this.render();
+          return this.flush();
+        })
+        .catch((err) => {
+          this.logoError = err?.message || 'Unable to use that image';
+          this.render();
+        });
+    };
+    const logoDrop = host.querySelector('[data-logo-drop]');
+    const logoInput = host.querySelector('[data-logo-input]');
+    logoDrop?.addEventListener('click', () => {
+      logoInput?.click();
+    });
+    logoDrop?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        logoInput?.click();
+      }
+    });
+    logoDrop?.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      logoDrop.classList.add('is-dragover');
+    });
+    logoDrop?.addEventListener('dragleave', () => {
+      logoDrop.classList.remove('is-dragover');
+    });
+    logoDrop?.addEventListener('drop', (event) => {
+      event.preventDefault();
+      logoDrop.classList.remove('is-dragover');
+      applyLogoFile(event.dataTransfer?.files?.[0]);
+    });
+    logoInput?.addEventListener('click', (event) => {
+      event.stopPropagation();
+    });
+    logoInput?.addEventListener('change', (event) => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      applyLogoFile(file);
+    });
+    host.querySelector('[data-action="remove-logo"]')?.addEventListener('click', () => {
+      this.logo = '';
+      this.logoError = '';
+      this.logoDirty = true;
+      this.markUnsaved();
+      this.render();
+      void this.flush();
+    });
+    const saveButton = this.saveControl();
+    if (saveButton) {
+      saveButton.onclick = () => {
+        if (
+          this.statusKind === 'failed' &&
+          !this.identityDirty &&
+          !this.logoDirty &&
+          !this.navigationDirty &&
+          !this.profileDirty
+        ) {
+          this.identityDirty = true;
+          this.navigationDirty = true;
+        }
+        void this.flush();
+      };
+    }
+
+    host.querySelector('[data-action="add-category"]')?.addEventListener('click', () => {
+      this.promptOpen = true;
+      this.promptError = '';
+      this.promptValue = '';
+      this.render();
+    });
+    host.querySelector('[data-action="cancel-category"]')?.addEventListener('click', () => {
+      this.promptOpen = false;
+      this.promptError = '';
+      this.render();
+    });
+    host.querySelector('[data-category-form]')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      this.addCategory(host.querySelector('[data-new-name]')?.value || '');
+    });
+    const scheduleNavigationSave = () => {
+      this.navigationDirty = true;
+      this.markUnsaved();
+      clearTimeout(this.saveTimer);
+      this.saveTimer = setTimeout(() => {
+        void this.flush();
+      }, SAVE_DELAY_MS);
+    };
+    host.querySelectorAll('[data-category-name]').forEach((input) => {
+      input.addEventListener('input', (event) => {
+        const index = Number(event.target.getAttribute('data-index'));
+        if (!this.categories[index]) {
+          return;
+        }
+        this.categories[index].name = event.target.value;
+        scheduleNavigationSave();
+      });
+      input.addEventListener('blur', () => {
+        void this.flush();
+      });
+    });
+    host.querySelectorAll('[data-category-visible]').forEach((input) => {
+      input.addEventListener('change', (event) => {
+        const index = Number(event.target.getAttribute('data-index'));
+        if (!this.categories[index]) {
+          return;
+        }
+        this.categories[index].visible = !!event.target.checked;
+        event.target.closest('[data-category-row]')?.classList.toggle('is-disabled', !this.categories[index].visible);
+        this.navigationDirty = true;
+        this.markUnsaved();
+        void this.flush();
+      });
+    });
+    host.querySelectorAll('[data-category-menu]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const menu = button.parentElement?.querySelector('.store-settings-menu-list');
+        const open = menu?.hidden !== false;
+        host.querySelectorAll('.store-settings-menu-list').forEach((list) => {
+          list.hidden = true;
+        });
+        host.querySelectorAll('[data-category-menu]').forEach((item) => {
+          item.setAttribute('aria-expanded', 'false');
+        });
+        if (menu && open) {
+          menu.hidden = false;
+          button.setAttribute('aria-expanded', 'true');
+        }
+      });
+    });
+    host.addEventListener('click', () => {
+      host.querySelectorAll('.store-settings-menu-list').forEach((list) => {
+        list.hidden = true;
+      });
+      host.querySelectorAll('[data-category-menu]').forEach((item) => {
+        item.setAttribute('aria-expanded', 'false');
+      });
+    });
+    host.querySelectorAll('[data-delete]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const index = Number(button.closest('[data-category-row]')?.getAttribute('data-index'));
+        this.categories = this.categories.filter((_, rowIndex) => rowIndex !== index);
+        this.navigationDirty = true;
+        this.markUnsaved();
+        this.render();
+        void this.flush();
+      });
+    });
+    host.querySelectorAll('[data-category-grip]').forEach((grip) => {
+      grip.addEventListener('dragstart', (event) => {
+        const row = grip.closest('[data-category-row]');
+        this.dragIndex = Number(row?.getAttribute('data-index'));
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', String(this.dragIndex));
+      });
+    });
+    host.querySelectorAll('[data-category-row]').forEach((row) => {
+      row.addEventListener('dragover', (event) => {
+        event.preventDefault();
+      });
+      row.addEventListener('drop', (event) => {
+        event.preventDefault();
+        const from = this.dragIndex;
+        const to = Number(row.getAttribute('data-index'));
+        if (!Number.isInteger(from) || from === to || from < 0 || from >= this.categories.length) {
+          return;
+        }
+        const next = this.categories.slice();
+        const [item] = next.splice(from, 1);
+        next.splice(to, 0, item);
+        this.categories = next;
+        this.dragIndex = null;
+        this.navigationDirty = true;
+        this.markUnsaved();
+        this.render();
+        void this.flush();
+      });
+    });
+
+    host.querySelector('[data-action="toggle-profile-link"]')?.addEventListener('change', (event) => {
+      this.profileLinkChecked = !!event.target.checked;
+      this.profileDirty = true;
+      this.markUnsaved();
+      void this.flush();
+    });
+    host.querySelector('[data-action="toggle-auto-submit"]')?.addEventListener('change', (event) => {
+      setAutoSubmitListings(this.app, !!event.target.checked);
+      this.autoSubmitListings = !!event.target.checked;
+      this.setStatus('saved', 'Saved');
+    });
+  }
+}
+
+module.exports = AdminSettings;
+module.exports.prepareLogo = prepareLogo;

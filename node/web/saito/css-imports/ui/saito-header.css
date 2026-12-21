@@ -44,7 +44,7 @@
   padding: 0.417rem;
   background: var(--saito-secondary);
   border-radius: var(--saito-radius);
-  margin-top: 0.833rem;
+  margin-top: 2px;
 }
 
 /* game-minimap.css makes .hamburger-container relative; anchor the drawer to

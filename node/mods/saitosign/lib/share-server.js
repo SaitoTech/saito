@@ -1,5 +1,5 @@
 const { configuredPublicOrigin } = require('./recovery');
-const { SHARE_RETENTION_MS, recipientList, invalidRecipients, normalizeEmail, shareLink, recipientLink, sameToken } = require('./share-protocol');
+const { SHARE_RETENTION_MS, retentionPhrase, recipientList, invalidRecipients, normalizeEmail, shareLink, recipientLink, sameToken } = require('./share-protocol');
 const { allActionsSigned, signEmailVerification, createServerFinalization } = require('./auth');
 const {
   commitCanonicalMerge,
@@ -153,7 +153,7 @@ async function fetchShare(mod, data) {
     return shareError(err?.code === 'expired' ? 'This shared document has expired.' : 'The shared document could not be read.');
   }
   if (!stored || stored.expired) {
-    return shareError('This shared document has expired. Server-assisted copies are kept for about two days.');
+    return shareError(`This shared document has expired. Server-assisted copies are kept for about ${retentionPhrase()}.`);
   }
   return {
     success: true,
@@ -314,6 +314,9 @@ async function mergeShare(mod, id, share, data, tx, password) {
     added: merged.added,
     complete,
     finalized: Boolean(merged.record?.serverFinalization) && complete,
+    // QA: hand the completion stamp back so the signer's own copy (and the
+    // PDF they download straight away) shows when the signing finished.
+    server_finalization: complete && merged.record?.serverFinalization ? merged.record.serverFinalization : null,
     completion_email_sent: completionEmail?.sent || 0,
     notification_attempted: notification?.attempted === true,
     notification_failed: notification?.failed === true,
@@ -363,9 +366,14 @@ async function sendCompletionEmail(mod, share, record, signerEmail) {
       return { sent: 0, failed: true };
     }
     const link = shareLink(configuredPublicOrigin(mod.app), share.document_id, share.token);
-    const subject = 'Your SaitoSign document has been completed';
+    // QA 20 Dec: name the document, so separate documents do not merge into
+    // one Gmail conversation and people can tell which one finished.
+    const docName = String(record?.document?.name || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
+    const subject = docName
+      ? `Completed: everyone has signed ${docName}`
+      : 'Your SaitoSign document has been completed';
     const text = [
-      'Your document has been successfully completed.',
+      docName ? `"${docName}" has been signed by everyone.` : 'Your document has been successfully completed.',
       '',
       'All required parties have provided their signatures, and SaitoSign has cryptographically finalized the document.',
       '',
@@ -373,7 +381,7 @@ async function sendCompletionEmail(mod, share, record, signerEmail) {
       '',
       link,
       '',
-      'Please note that the document will remain available for download for two days, after which it will be permanently deleted from our server.',
+      `Please note that the document will remain available for download for ${retentionPhrase()}, after which it will be permanently deleted from our server.`,
       '',
       'Please download and retain your own copy.'
     ].join('\n');
@@ -511,7 +519,7 @@ async function inviteShare(mod, data) {
     'Open the document here:',
     link,
     '',
-    'SaitoSign keeps this server copy for about two days. It is not permanent storage.',
+    `SaitoSign keeps this server copy for about ${retentionPhrase()}. It is not permanent storage.`,
     share.originator_email ? `If you were not expecting this, you can ignore the message or contact ${share.originator_email}.` : 'If you were not expecting this, you can ignore the message.'
   ].join('\n');
   const requested = Array.isArray(data.recipients) ? recipientList(data.recipients) : null;

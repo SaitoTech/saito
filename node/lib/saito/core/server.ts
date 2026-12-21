@@ -794,11 +794,9 @@ class Server {
       // }
     });
 
-    expressApp.get('/r', (req, res) => {
-      if (!res.finished) {
-        return res.sendFile(this.web_dir + 'refer.html');
-      }
-      return;
+    // Keep old referral links working without forwarding or processing invite data.
+    expressApp.get('/r', (_req, res) => {
+      res.redirect('/redsquare');
     });
 
     if (false) {

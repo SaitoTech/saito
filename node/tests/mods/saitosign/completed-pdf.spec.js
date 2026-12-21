@@ -162,7 +162,9 @@ test('initial fields render initials and remain individually recorded', async ()
   assert.match(pages[2].text, /Field type: Initial/);
 });
 
-test('timestamp fields are listed without inventing an unrecorded timestamp', async () => {
+// QA (decision with David): the process is time-stamped once, when signing
+// is complete. Date fields show the server-attested completion time.
+test('date fields show the server-attested completion time', async () => {
   const { app, record } = await fixture({
     actions: [
       { id: 1, type: 'signature', user: 0, page: 1, x: 0.1, y: 0.2, width: 0.4, height: 0.1 },
@@ -170,9 +172,10 @@ test('timestamp fields are listed without inventing an unrecorded timestamp', as
     ]
   });
   const pages = await inspectPdf(await outputPdf(app, record));
-  assert.match(pages[1].text, /Timestamp unavailable/);
+  assert.doesNotMatch(pages[1].text, /Timestamp unavailable/);
+  assert.match(pages[1].text, /Nov 30, 2026/);
   assert.match(pages[2].text, /Field type: Timestamp/);
-  assert.match(pages[2].text, /Not recorded in the SaitoSign signing record/);
+  assert.match(pages[2].text, /Document completed: Nov 30, 2026.*2026-11-30T12:30:00\.000Z, server-attested/);
 });
 
 test('signature-on-all-pages actions render on every grouped page', async () => {

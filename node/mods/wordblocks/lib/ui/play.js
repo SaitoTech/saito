@@ -222,7 +222,8 @@ class WordblocksPlay {
 			return;
 		}
 		let slot = e.target.closest('.slot');
-		let wordCell = !!(slot && !tile && !slot.querySelector('.tile') && this.myTurn() && !this.exchanging);
+		let fresh = slot && slot.querySelector('.tile.tempplacement');
+		let wordCell = !!(slot && !fresh && this.myTurn() && !this.exchanging);
 		e.preventDefault();
 		e.stopPropagation();
 		let origin = this.boardOrigin(board);
@@ -1025,7 +1026,7 @@ class WordblocksPlay {
 	}
 
 	beginTyping(slot, gestureDir) {
-		if (!slot || !slot.id || slot.querySelector('.tile')) {
+		if (!slot || !slot.id) {
 			return;
 		}
 		let [row, col] = slot.id.split('_').map((n) => parseInt(n, 10));

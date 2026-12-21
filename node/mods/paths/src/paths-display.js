@@ -633,10 +633,8 @@ console.log("err: " + err);
     //
     // add tiles
     //
-    for (let key in this.game.spaces) {
-      if (this.game.spaces.hasOwnProperty(key)) {
-	this.displaySpace(key);
-      }
+    for (let key of Object.keys(this.game.spaces)) {
+      this.displaySpace(key);
     }
 
     //

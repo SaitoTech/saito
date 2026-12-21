@@ -1379,7 +1379,7 @@ impl Block {
         //
         for i in 0..self.transactions.len() {
             let transaction = &mut self.transactions[i];
-            cumulative_fees = transaction.generate_cumulative_fees(cumulative_fees);
+            cumulative_fees = transaction.generate_cumulative_fees(cumulative_fees, self.id);
             total_work += transaction.total_work_for_me;
 
             //

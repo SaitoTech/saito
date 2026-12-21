@@ -1,0 +1,15 @@
+/* Physical product minting reuses Create NFT. Hide the protocol fields. */
+
+.saito-nft-create.store-shippable-create .field-row,
+.saito-nft-create.store-shippable-create .create-nft-fields label.ticker,
+.saito-nft-create.store-shippable-create .create-nft-fields input.ticker {
+  display: none;
+}
+
+.saito-nft-create.store-shippable-create .create-nft-fields label {
+  font-size: 1.4rem;
+}
+
+.saito-nft-create.store-shippable-create #create-nft-description {
+  min-height: 9rem;
+}

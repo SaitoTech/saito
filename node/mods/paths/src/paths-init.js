@@ -271,16 +271,14 @@ class PathsOfGlory extends GameTemplate {
     // position cities / spaces / etc
     //
     if (!this.game.spaces) { this.game.spaces = this.returnSpaces(); }
-    for (let key in this.game.spaces) {
+    for (let key of Object.keys(this.game.spaces)) {
       if (key !== "aeubox" && key !== "arbox" && key !== "ceubox" && key !== "arbox") {
-        if (this.game.spaces.hasOwnProperty(key)) {
-	  try {
-	    let obj = document.getElementById(key);
-	    obj.style.top = this.game.spaces[key].top + "px";
-	    obj.style.left = this.game.spaces[key].left + "px";
-          } catch (err) {
-  	  }
-        }
+	try {
+	  let obj = document.getElementById(key);
+	  obj.style.top = this.game.spaces[key].top + "px";
+	  obj.style.left = this.game.spaces[key].left + "px";
+        } catch (err) {
+	}
       }
     }
 

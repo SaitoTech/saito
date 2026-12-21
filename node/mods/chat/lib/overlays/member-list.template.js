@@ -2,20 +2,21 @@ module.exports = (app, mod, chat_group) => {
   let html = '';
 
   const formatUser = (publickey, usericon = '', fourthElement = '<div></div>') => {
-    let imgsrc = app.keychain.returnIdenticon(publickey);
+    const id = app.browser.escapeHTML(publickey);
+    const imgsrc = app.browser.escapeHTML(app.keychain.returnIdenticon(publickey));
     let name = app.keychain.returnIdentifierByPublicKey(publickey, true);
     if (name == publickey) {
       name = 'Anonymous User';
     }
 
-    return `<div class="saito-contact" >
-								<div class="saito-user saito-add-user-menu" data-id="${publickey}">
-	                				<div class="saito-identicon-box"><img class="saito-identicon" src="${imgsrc}">${usericon}</div>
-	                  				<div class="saito-address" data-id="${publickey}" data-disable="true">${name}</div>
-	                				<div class="saito-userline">${publickey}</div>
-	                				${fourthElement}
-	                			</div>
-	            			  </div>`;
+    return `<div class="saito-contact">
+      <div class="saito-user saito-add-user-menu" data-id="${id}">
+        <div class="saito-identicon-box"><img class="saito-identicon" src="${imgsrc}">${usericon}</div>
+        <div class="saito-address" data-id="${id}" data-disable="true">${app.browser.escapeHTML(name)}</div>
+        <div class="saito-userline">${id}</div>
+        ${fourthElement}
+      </div>
+    </div>`;
   };
 
   if (chat_group?.member_ids) {
@@ -31,7 +32,7 @@ module.exports = (app, mod, chat_group) => {
 
       if (chat_group.member_ids[mod.publicKey] == 'admin') {
         if (chat_group.member_ids[publickey] !== 'admin') {
-          fourth = `<div class="remove_user saito-user-fourth-elem-large" data-id="${publickey}"><i class="fa-solid fa-user-minus"></i></div>`;
+          fourth = `<div class="remove_user saito-user-fourth-elem-large" data-id="${app.browser.escapeHTML(publickey)}"><i class="fa-solid fa-user-minus"></i></div>`;
         } else {
           fourth = '<div></div>';
         }

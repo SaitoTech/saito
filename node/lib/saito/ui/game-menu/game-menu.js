@@ -66,10 +66,16 @@ class GameMenu {
 
     if (this.initialized == 0) {
       // *************************************************
+      // Module items such as Stream attach to Game. Create that parent
+      // before the module loop so a missing Game menu cannot drop them.
+      this.addMenuOption('game-game', 'Game');
       this.addMenuOption('game-share', 'Share');
 
       for (const menMod of this.app.modules.respondTo('game-menu', this.game_mod)) {
         let menu = menMod.respondTo('game-menu', this.game_mod);
+        if (!menu) {
+          continue;
+        }
         if (menu.init) {
           menu.init(this.app, this.game_mod);
         }
@@ -78,8 +84,10 @@ class GameMenu {
           this.addMenuOption(menu.id, menu.text);
         }
 
-        for (let sub_menu of menu.submenus) {
-          this.addSubMenuOption(sub_menu.parent, sub_menu);
+        for (let sub_menu of menu.submenus || []) {
+          if (sub_menu?.parent) {
+            this.addSubMenuOption(sub_menu.parent, sub_menu);
+          }
         }
       }
 
@@ -155,7 +163,10 @@ class GameMenu {
             game_mod.menu.hideSubMenus();
             menu_self.overlay.show(
               `<div class="debug_overlay">
-      <button class="saito-button-primary" id="checkmoves">Check for missed transaction</button>
+      <div class="debug-actions">
+        <button class="saito-button-primary" id="export-game-file">Export Game File</button>
+        <button class="saito-button-primary" id="checkmoves">Check for missed transaction</button>
+      </div>
       <div class="debug-stats"><span>Gaming Active</span><span>${game_mod.gaming_active}</span><span>Halted</span><span>${game_mod.halted}</span><span>Game run initialized</span><span>${game_mod.initialize_game_run}</span></div>
          </div>`
             );
@@ -180,6 +191,14 @@ class GameMenu {
               console.log('error creating jsonTree: ' + err);
             }
 
+            let exportBtn = document.getElementById('export-game-file');
+            if (exportBtn) {
+              exportBtn.onclick = (e) => {
+                e.stopPropagation();
+                game_mod.exportGame();
+              };
+            }
+
             let btn = document.getElementById('checkmoves');
             if (btn) {
               btn.onclick = async (e) => {
@@ -194,14 +213,6 @@ class GameMenu {
         });
       }
 
-      this.addSubMenuOption('game-game', {
-        text: 'Export',
-        id: 'game-export',
-        class: 'game-export',
-        callback: function (app, game_mod) {
-          game_mod.exportGame();
-        }
-      });
       this.addSubMenuOption('game-game', {
         text: 'Exit',
         id: 'game-exit',

@@ -1,7 +1,7 @@
 const flow = require('./publish.flow');
 const PublishTemplate = require('./publish.template');
 const { recipientList, sharePurpose, isEmailAddress, shareProtectionError } = require('../../share-protocol');
-const { verifyActionSignature, rememberAcceptedSignatures } = require('../../auth');
+const { verifyActionSignature, rememberAcceptedSignatures, myKeychainEmail, walletKeys } = require('../../auth');
 const { holdProgress } = require('./publish.share');
 const {
   sendShare,
@@ -80,6 +80,20 @@ class ShareFlow {
     const record = this.mod.document;
     view.purpose = sharePurpose(record);
     view.recipients = documentSigners(this.app, record);
+    // QA M2: the sender's own email, so they get the completed copy even
+    // when they are not one of the signers. Prefilled when known.
+    if (view.senderEmail == null) {
+      const creator = (record?.users || []).find((user) => user.publickey && user.publickey === record?.creator);
+      view.senderEmail = String(creator?.email || myKeychainEmail(this.app)?.email || '').trim();
+    }
+    if (!this.senderEmailListener && typeof document !== 'undefined') {
+      this.senderEmailListener = (event) => {
+        if (event.target?.matches?.('[data-sender-email]')) {
+          this.view().senderEmail = String(event.target.value || '').trim();
+        }
+      };
+      document.addEventListener('input', this.senderEmailListener);
+    }
   }
 
   open() {
@@ -298,7 +312,7 @@ class ShareFlow {
       purpose: view.purpose,
       recipients,
       originator_name: originator.name || 'A SaitoSign user',
-      originator_email: originator.email || '',
+      originator_email: (isEmailAddress(view.senderEmail) ? view.senderEmail : '') || originator.email || '',
       document_name: filename,
       tier: record?.metadata?.tier,
       client_key: view.clientKey
@@ -405,6 +419,12 @@ class ShareFlow {
       view.detail = 'Your document is safely stored on the sharing server, but SaitoSign could not send the invitation emails.';
       view.error = invited?.error || 'The mail relay did not report why the invitation failed.';
     }
+    // QA: a first-time sender is not recognised as a signer (no key or
+    // saved email yet), so they used to get no way to sign. Offer it to
+    // anyone who sent a document with signature boxes.
+    view.signNow = senderIsSigner(this.app, this.mod.document)
+      ? 'me'
+      : (hasSignatureBoxes(this.mod.document) ? 'maybe' : '');
     this.show('share-sent', 'forward');
   }
 
@@ -542,3 +562,29 @@ function documentSigners(app, record) {
 }
 
 module.exports = ShareFlow;
+
+// QA M1: is the person who just sent this document also one of its signers
+// on this device? Then offer "Sign it now" instead of making them open the
+// emailed link and start over.
+function hasSignatureBoxes(record) {
+  return (Array.isArray(record?.actions) ? record.actions : []).some((action) => {
+    return action.type === 'signature' || action.type === 'initial';
+  });
+}
+
+function senderIsSigner(app, record) {
+  const users = Array.isArray(record?.users) ? record.users : [];
+  const actions = Array.isArray(record?.actions) ? record.actions : [];
+  const keys = walletKeys(app);
+  const me = myKeychainEmail(app);
+  const myEmail = String(me?.email || '').trim().toLowerCase();
+  return users.some((user, index) => {
+    const hasFields = actions.some((action) => Number(action.user) === index
+      && (action.type === 'signature' || action.type === 'initial'));
+    if (!hasFields) return false;
+    const key = String(user?.publickey || '').trim();
+    const email = String(user?.email || '').trim().toLowerCase();
+    return (key && keys.includes(key)) || (myEmail && email === myEmail);
+  });
+}
+

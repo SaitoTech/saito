@@ -52,12 +52,15 @@ class SwarmcastSetup {
   }
 
   render() {
+    this.mod.swarmcast_setup = this;
     this.overlay.showClosable(SwarmcastSetupTemplate(participants(this.mod)), () => {
       this.stopWatch();
+      if (this.mod.swarmcast_setup === this) this.mod.swarmcast_setup = null;
     });
     const root = typeof document !== 'undefined' ? document.querySelector('.swarmcast-setup') : null;
     if (!root) return;
     this.attach(root);
+    this.refreshStreamLink();
     this.showState(root, this.mod.swarmcast ? 'live' : 'settings');
   }
 
@@ -94,19 +97,14 @@ class SwarmcastSetup {
     root.querySelector('.swarmcast-setup-start')?.addEventListener('click', () => {
       this.confirm(root);
     });
-    const youtubeLink = root.querySelector('.videocall-youtube-link');
-    if (youtubeLink) {
-      const openYouTube = () => {
-        const YoutubeOverlay = require('./youtube');
-        if (!this.youtubeOverlay) this.youtubeOverlay = new YoutubeOverlay(this.app, this.mod);
-        this.overlay.close();
-        this.youtubeOverlay.render();
-      };
-      youtubeLink.addEventListener('click', openYouTube);
-      youtubeLink.addEventListener('keydown', (event) => {
+    const streamLink = root.querySelector('.videocall-stream-link');
+    if (streamLink) {
+      const openStream = () => this.openStream();
+      streamLink.addEventListener('click', openStream);
+      streamLink.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
-        openYouTube();
+        openStream();
       });
     }
     root.querySelector('.swarmcast-setup-stop')?.addEventListener('click', () => {
@@ -140,6 +138,46 @@ class SwarmcastSetup {
     });
     if (this.mod.swarmcast) this.populate(root, this.mod.swarmcastConfig);
     sync();
+  }
+
+  refreshStreamLink() {
+    const link = document.querySelector('.swarmcast-setup .videocall-stream-link');
+    if (!link) return;
+    const label = this.mod.streamingLinkLabel?.() || '';
+    link.hidden = !label;
+    link.textContent = label;
+  }
+
+  openStream() {
+    const available = this.mod.streamingAvailability?.() || { youtube: false, twitter: false };
+    if (!available.youtube && !available.twitter) {
+      this.refreshStreamLink();
+      return;
+    }
+    if (available.youtube && available.twitter) {
+      const Destination = require('./streaming-destination');
+      if (!this.destination) this.destination = new Destination(this.app, this.mod);
+      this.overlay.close();
+      this.destination.render();
+      return;
+    }
+    this.overlay.close();
+    if (available.youtube) this.openYoutube();
+    else this.openTwitter();
+  }
+
+  openYoutube() {
+    if (!this.mod.streamingAvailability?.().youtube) return;
+    const YoutubeOverlay = require('./youtube');
+    if (!this.youtubeOverlay) this.youtubeOverlay = new YoutubeOverlay(this.app, this.mod);
+    this.youtubeOverlay.render();
+  }
+
+  openTwitter() {
+    if (!this.mod.streamingAvailability?.().twitter) return;
+    const TwitterOverlay = require('./twitter');
+    if (!this.twitterOverlay) this.twitterOverlay = new TwitterOverlay(this.app, this.mod);
+    this.twitterOverlay.render();
   }
 
   showState(root, state) {

@@ -1,52 +1,85 @@
-/**
- * Canonical Store marketplace categories.
- * Single source of truth for browsing labels and persisted category values.
- */
-const STORE_CATEGORIES = Object.freeze({
-  APPS_AND_GAMES: 'Apps & Games',
-  EXTENSIONS: 'Extensions',
-  THEMES: 'Themes',
-  IMAGE_NFTS: 'Image NFTs',
-  TOKENS: 'Tokens',
-  ACCESS_KEYS: 'Access Keys',
-  MERCHANDISE: 'Merchandise',
-  OTHER: 'Other'
-});
-
-/** Ordered list for Store navigation / browsing UI. */
-const STORE_CATEGORY_LIST = Object.freeze([
-  STORE_CATEGORIES.APPS_AND_GAMES,
-  STORE_CATEGORIES.EXTENSIONS,
-  STORE_CATEGORIES.THEMES,
-  STORE_CATEGORIES.IMAGE_NFTS,
-  STORE_CATEGORIES.TOKENS,
-  STORE_CATEGORIES.ACCESS_KEYS,
-  STORE_CATEGORIES.MERCHANDISE,
-  STORE_CATEGORIES.OTHER
-]);
-
 const DEFAULT_PAGE_SIZE = 24;
 const MAX_PAGE_SIZE = 48;
+const STORE_SHIPPABLE_TYPE = 'store-shippable';
+const CATEGORY_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const NFT_ID = /^[0-9a-fA-F]{66}$/;
+const LISTING_SIGNATURE = /^[0-9a-fA-F]{128}$/;
+const RESERVED_CATEGORY_IDS = new Set([
+  'admin',
+  'moderate',
+  'cache',
+  'listing',
+  'category',
+  'featured',
+  's'
+]);
+const SHIPPABLE_INSTRUCTION =
+  'This is a physical, shippable item. Please provide your shipping address in the note to the seller, or contact the seller separately for fulfillment instructions.';
 
-function categoryViewKey(category = '') {
-  return String(category)
-    .toLowerCase()
-    .replace(/&/g, 'and')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-}
-
-function isStoreCategory(category = '') {
-  return STORE_CATEGORY_LIST.includes(String(category || ''));
-}
-
-/**
- * Buyer-facing Type label: a STORE_CATEGORY_LIST value, or Other.
- * Uses a stored listing category when it is one of the canonical labels;
- * otherwise maps protocol nft_type (unknown → Other).
- */
 function storeCategoryLabel(category = '') {
   return String(category || '').trim();
+}
+
+function isCategoryId(value = '') {
+  const id = String(value || '');
+  return id.length >= 1 && id.length <= 32 && CATEGORY_ID.test(id) && !RESERVED_CATEGORY_IDS.has(id);
+}
+
+function isNftId(value = '') {
+  return NFT_ID.test(String(value || ''));
+}
+
+function isListingSignature(value = '') {
+  return LISTING_SIGNATURE.test(String(value || ''));
+}
+
+function normalizeCategoryId(value = '') {
+  const id = String(value || '').trim();
+  return isCategoryId(id) ? id : '';
+}
+
+function isStoreShippableType(nft_type = '') {
+  return (
+    String(nft_type || '')
+      .trim()
+      .toLowerCase() === STORE_SHIPPABLE_TYPE
+  );
+}
+
+function returnNftType(app, nft) {
+  if (typeof nft?.returnType === 'function') {
+    const typed = nft.returnType();
+    if (typed) {
+      return typed;
+    }
+  }
+  if (nft?.nft_type) {
+    return nft.nft_type;
+  }
+  const key = nft?.slip3?.utxo_key || nft?.slip3?.public_key || '';
+  return app?.wallet?.extractNFTType?.(key) || '';
+}
+
+function withShippableInstruction(description = '') {
+  const text = String(description || '').trim();
+  if (!text) {
+    return SHIPPABLE_INSTRUCTION;
+  }
+  if (text.includes(SHIPPABLE_INSTRUCTION)) {
+    return text;
+  }
+  return `${text}\n\n${SHIPPABLE_INSTRUCTION}`;
+}
+
+function listingDescriptionForNft(app, nft, listing = {}) {
+  const mode = String(listing?.listing_mode || '')
+    .trim()
+    .toLowerCase();
+  const type = returnNftType(app, nft);
+  if (mode === 'rent' || type === 'store-nft-rental' || !isStoreShippableType(type)) {
+    return listing.description || '';
+  }
+  return withShippableInstruction(listing.description);
 }
 
 function normalizePageSize(page_size) {
@@ -71,40 +104,6 @@ function normalizeOffset(offset) {
     return 0;
   }
   return Math.floor(n);
-}
-
-/**
- * Protocol / module NFT type → Store category.
- * Unknown and empty types resolve to Other.
- *
- * @param {string} nft_type
- * @returns {string} one of STORE_CATEGORIES values
- */
-function mapNFTTypeToCategory(nft_type = '') {
-  const type = String(nft_type || '').trim();
-
-  switch (type) {
-    case 'image':
-      return STORE_CATEGORIES.IMAGE_NFTS;
-    case 'token':
-      return STORE_CATEGORIES.TOKENS;
-    case 'css':
-      return STORE_CATEGORIES.THEMES;
-    case 'js':
-      return STORE_CATEGORIES.EXTENSIONS;
-    case 'stack':
-    case 'nwasm-nft-mod':
-    case 'saito-app':
-      return STORE_CATEGORIES.APPS_AND_GAMES;
-    case 'vault-nft-key':
-    case 'vault-nft-rental':
-    case 'store-nft-rental':
-      return STORE_CATEGORIES.ACCESS_KEYS;
-    case 'text':
-    case 'json':
-    default:
-      return STORE_CATEGORIES.OTHER;
-  }
 }
 
 /**
@@ -156,17 +155,22 @@ function normalizeListingMode(mode = 'sell') {
 }
 
 module.exports = {
-  STORE_CATEGORIES,
-  STORE_CATEGORY_LIST,
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
-  categoryViewKey,
-  isStoreCategory,
+  STORE_SHIPPABLE_TYPE,
+  SHIPPABLE_INSTRUCTION,
   storeCategoryLabel,
+  isCategoryId,
+  isNftId,
+  isListingSignature,
+  normalizeCategoryId,
+  isStoreShippableType,
+  returnNftType,
+  withShippableInstruction,
+  listingDescriptionForNft,
   normalizePageSize,
   normalizePage,
   normalizeOffset,
-  mapNFTTypeToCategory,
   isVaultRentalNftType,
   isSellableNftType,
   isStoreRentalListing,

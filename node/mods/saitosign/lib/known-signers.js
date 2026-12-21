@@ -106,17 +106,40 @@ function writeCachedSigners(app, signers) {
   }
 }
 
+// QA 20 Dec: a name the sender typed is kept even when that email also sits
+// on a Saito key. Before, such entries were pruned and the key's email was
+// turned into a name ("ashuchat"), which then appeared on invitations and on
+// the signed PDF with no way to correct it.
 function pruneCachedSigners(app) {
-  const known = new Set(keylistSigners(app).map((person) => person.email));
-  const next = cachedSigners(app).filter((person) => !known.has(person.email)).slice(0, SIGNER_CACHE_LIMIT);
+  const named = new Set(keylistSigners(app)
+    .filter((person) => !looksDerived(person.name, person.email))
+    .map((person) => person.email));
+  const next = cachedSigners(app).filter((person) => !named.has(person.email)).slice(0, SIGNER_CACHE_LIMIT);
   if (!sameSigners(cachedSigners(app), next)) {
     writeCachedSigners(app, next);
   }
   return next;
 }
 
+function looksDerived(name, email) {
+  const label = normalizeName(name).toLowerCase();
+  return !label || label === nameFromEmail(email).toLowerCase() || label === normalizeEmail(email);
+}
+
+function rememberedName(app, email) {
+  const address = normalizeEmail(email);
+  if (!address) {
+    return '';
+  }
+  const cached = cachedSigners(app).find((person) => person.email === address);
+  return cached && !looksDerived(cached.name, address) ? cached.name : '';
+}
+
 function knownSigners(app) {
-  const keys = keylistSigners(app);
+  const keys = keylistSigners(app).map((person) => {
+    const typed = rememberedName(app, person.email);
+    return typed ? { ...person, name: typed } : person;
+  });
   const seen = new Set(keys.map((person) => person.email));
   const cached = pruneCachedSigners(app).filter((person) => {
     if (seen.has(person.email)) {
@@ -145,10 +168,16 @@ function matchSigner(app, value) {
 function rememberSigner(app, name, email) {
   const address = normalizeEmail(email);
   const label = normalizeName(name);
-  if (!app || !address || !label) {
+  if (!app || !address || !label || isEmailAddress(label)) {
     return;
   }
-  if (keylistSigners(app).some((person) => person.email === address)) {
+  // A name made from the email ("ashuchat") never replaces a real name the
+  // sender typed earlier.
+  if (looksDerived(label, address) && rememberedName(app, address)) {
+    return;
+  }
+  // A Saito key that already carries a real name needs no cached copy.
+  if (keylistSigners(app).some((person) => person.email === address && !looksDerived(person.name, address))) {
     dropCachedSigner(app, address);
     return;
   }
@@ -177,5 +206,6 @@ module.exports = {
   knownSigners,
   matchSigner,
   rememberSigner,
+  rememberedName,
   dropCachedSigner
 };

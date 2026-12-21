@@ -29,8 +29,8 @@ test('the finished share screen is a confirmation without a step title', () => {
   assert.match(failed.body, /SaitoSign could not send the invitation emails\./);
   assert.doesNotMatch(failed.body, /You can still share the document using the link below/);
   assert.doesNotMatch(failed.body, /Invitation emails have been sent/);
-  assert.match(success.body, /You may also send others the above link \(valid for two days\)\./);
-  assert.match(failed.body, /Share this link instead \(valid for two days\)/);
+  assert.match(success.body, /You may also send others the above link \(valid for 30 days\)\./);
+  assert.match(failed.body, /Share this link instead \(valid for 30 days\)/);
   assert.doesNotMatch(failed.body, /You may also send others the above link/);
   assert.doesNotMatch(success.body, /available for 2 days, then deleted/);
   assert.doesNotMatch(success.body, /download a backup/);
@@ -48,7 +48,7 @@ test('the readiness screen invites recipients directly', () => {
   });
   assert.equal(slide.title, 'Ready to share document?');
   assert.match(slide.subtitle, /invitation with a link to access this document and verify their email address/);
-  assert.match(slide.subtitle, /valid for 2 days/);
+  assert.match(slide.subtitle, /valid for 30 days/);
   assert.match(slide.subtitle, /delete the document and its associated information/);
   assert.match(slide.body, /ada@example.com/);
   assert.doesNotMatch(slide.body, /Encrypt document with password|data-share-protect|data-share-password/);
@@ -118,7 +118,7 @@ test('the ready screen continues with one footer button', () => {
       requirements: ['Signature required: all pages']
     }]
   });
-  assert.match(html, /<h3 class="title">Ready to Sign\?<\/h3>/);
+  assert.match(html, /<h3 class="title">Ready to send\?<\/h3>/);
   assert.match(html, /Email Address/);
   assert.match(html, /ada@example.com/);
   assert.match(html, /Signature required: all pages/);
@@ -126,7 +126,7 @@ test('the ready screen continues with one footer button', () => {
   assert.match(html, /<div class="actions"><div class="actions-left"><button type="button" class="saito-button-square" data-publish-action="back"/);
   assert.doesNotMatch(html, /<div class="step-head"><button[^>]*data-publish-action="back"/);
   assert.match(html, /data-publish-action="ready-yes">Continue<\/button><\/div>/);
-  assert.match(html, /Click continue to begin the process of signing this document\./);
+  assert.match(html, /each signer will get an email with a link to sign\./);
   assert.doesNotMatch(html, /ready-sign|click here/);
   assert.doesNotMatch(html, /Ready to share document\?|Encrypt document with password|ready-no|status-choice|I'm ready to sign or share|I need to add more signatures|Is this document ready to sign/);
 });
@@ -217,7 +217,7 @@ test('a completed document status downloads the archive instead of asking to sha
   assert.match(completed.body, /<th>Status<\/th>/);
   assert.match(completed.body, /ada@example.com/);
   assert.match(completed.body, /data-signer-audit="0"/);
-  assert.match(completed.body, /This document has been signed\. <button type="button" class="share-text-link" data-publish-action="download-completed">download<\/button>/);
+  assert.match(completed.body, /Everyone has signed this document\.<\/p>\s*<button type="button" class="saito-button-primary" data-publish-action="download-completed">Download signed copy<\/button>/);
   assert.doesNotMatch(completed.body, /All required signatures have been completed|Download completed document/);
   assert.doesNotMatch(completed.body, /I need to share this document|status-choice/);
 

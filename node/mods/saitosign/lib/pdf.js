@@ -8,6 +8,25 @@ const SIGNATURE_FONT_FILE = 'dancing-script-latin-400-normal.woff';
 const UNAVAILABLE_TIME = 'Not recorded in the SaitoSign signing record';
 let signatureFontPromise = null;
 
+// QA: readable local time instead of raw ISO, e.g.
+// "Dec 17, 2026, 10:46 PM PST". Unicode spaces some locales insert are
+// replaced so the standard PDF fonts can encode the text.
+// QA: the completed PDF is built on the server, so local time would be the
+// server's time zone. Use UTC, which reads the same for every party.
+function formatTime(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return date.toLocaleString('en-US', {
+      year: 'numeric', month: 'short', day: 'numeric',
+      hour: 'numeric', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short'
+    }).replace(/[\u00a0\u202f\u2009]/g, ' ');
+  } catch (err) {
+    return date.toISOString();
+  }
+}
+
+
 class PDF {
   constructor(app) {
     this.app = app;
@@ -76,8 +95,8 @@ class PDF {
     }
 
     this.drawCover(output, { documents, actions, users: session?.users || [], completionDate, regular, bold, italic });
-    this.drawFields(pageMap, actions, session?.users || [], signatureFont, regular);
-    this.drawAppendix(output, { documents, actions, users: session?.users || [], session, signatureFont, regular, bold });
+    this.drawFields(pageMap, actions, session?.users || [], signatureFont, regular, completionDate);
+    this.drawAppendix(output, { documents, actions, users: session?.users || [], session, signatureFont, regular, bold, completionDate });
     return output.save({ useObjectStreams: false });
   }
 
@@ -125,7 +144,7 @@ class PDF {
         email: String(user?.email || ''),
         documents: [...docs].join(', ') || 'Unavailable',
         status: mine.some((action) => action.type === 'signature' || action.type === 'initial') ? 'Completed' : 'N/A',
-        fields: `${mine.filter((action) => action.type === 'signature').length} signatures, ${mine.filter((action) => action.type === 'initial').length} initials`
+        fields: [['signature', 'signature', 'signatures'], ['initial', 'initial', 'initials']].map(([type, one, many]) => { const n = mine.filter((action) => action.type === type).length; return n ? `${n} ${n === 1 ? one : many}` : ''; }).filter(Boolean).join(', ')
       };
     }).filter((row, index) => actions.some((action) => action.user === index));
 
@@ -148,7 +167,9 @@ class PDF {
     y -= 10;
     page.drawText(`Documents: ${documents.length}`, { x: margin, y, size: 10, font: regular, color: rgb(0.18, 0.2, 0.24) });
     y -= 17;
-    const completedLabel = completionDate ? completionDate.toISOString() : UNAVAILABLE_TIME;
+    const completedLabel = completionDate
+      ? `${completionDate.toISOString()} (${formatTime(completionDate)})`
+      : UNAVAILABLE_TIME;
     page.drawText(`Session completion: ${completedLabel}`, { x: margin, y, size: 10, font: regular, color: rgb(0.18, 0.2, 0.24) });
     y -= 34;
     y = drawParagraph(page,
@@ -157,7 +178,7 @@ class PDF {
     return page;
   }
 
-  drawFields(pageMap, actions, users, signatureFont, regular) {
+  drawFields(pageMap, actions, users, signatureFont, regular, completionDate = null) {
     for (const action of actions) {
       const mapped = pageMap[Number(action.page)];
       if (!mapped) continue;
@@ -175,7 +196,9 @@ class PDF {
         : action.type === 'initial'
           ? initials(name)
           : action.type === 'date'
-            ? 'Timestamp unavailable'
+            // QA (decision with David): the process is time-stamped once,
+            // when signing is complete; Date boxes show that time.
+            ? (completionDate ? formatTime(completionDate) : 'Dated on completion')
             : '';
       if (!value) continue;
       drawTextFit(page, value, {
@@ -192,7 +215,7 @@ class PDF {
   }
 
   drawAppendix(document, data) {
-    const { documents, actions, users, session, signatureFont, regular, bold } = data;
+    const { documents, actions, users, session, signatureFont, regular, bold, completionDate } = data;
     let page = null;
     let y = 0;
     const margin = 48;
@@ -242,7 +265,7 @@ class PDF {
           `Email: ${String(user.email || 'Unavailable')}${emailProof ? ` (verified against public key by ${emailProof.serverKey})` : ' (no verified email relationship found)'}`,
           `Public key: ${String(user.publickey || 'Unavailable')}`,
           `Original page: ${originalPage}   Field type: ${actionType}`,
-          `Signing timestamp: ${UNAVAILABLE_TIME}`,
+          `Document completed: ${completionDate ? `${formatTime(completionDate)} (${completionDate.toISOString()}, server-attested)` : UNAVAILABLE_TIME}`,
           `Cryptographic record: ${reference}`
         ];
         const height = 108;
@@ -259,7 +282,7 @@ class PDF {
           page.drawText(initials(name), { x: margin + 10, y: lineY - 6, size: 13, font: signatureFont, color: rgb(0.08, 0.12, 0.2) });
           lineY -= 18;
         } else if (action.type === 'date') {
-          page.drawText(UNAVAILABLE_TIME, { x: margin + 10, y: lineY - 5, size: 8, font: regular, color: rgb(0.4, 0.42, 0.46) });
+          page.drawText(completionDate ? formatTime(completionDate) : UNAVAILABLE_TIME, { x: margin + 10, y: lineY - 5, size: 8, font: regular, color: rgb(0.4, 0.42, 0.46) });
           lineY -= 16;
         }
         lines.forEach((line) => {

@@ -696,14 +696,10 @@
     }
   }
 
-  /* Desktop menu: left inset matches its top inset (shared rule uses 1.667rem). */
+  /* Keep the minimap lined up with the shared GameMenu left inset. */
   @media screen and (min-width: 601px) and (min-height: 601px) {
-    #saito-header .game-menu {
-      margin-left: 0.833rem;
-    }
-
     .game-minimap {
-      left: 0.833rem;
+      left: 2px;
     }
   }
 }
