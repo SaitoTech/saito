@@ -512,14 +512,6 @@ class Browser {
     return keys;
   }
 
-  async returnInviteLink(email = '') {
-    let { protocol, host, port } = this.app.options.peers[0];
-    let url_payload = encodeURIComponent(
-      this.app.crypto.stringToBase64(JSON.stringify(await this.returnInviteObject(email)))
-    );
-    return `${protocol}://${host}:${port}/r?i=${url_payload}`;
-  }
-
   createEventInviteLink(event) {
     let obj = Object.assign({}, event);
     delete obj.privateKey;
@@ -701,10 +693,6 @@ class Browser {
       }
     };
     window.addEventListener('storage', onLocalStorageEvent, false);
-  }
-
-  async returnInviteObject(email = '') {
-    return { publicKey: await this.app.wallet.getPublicKey(), email };
   }
 
   //
