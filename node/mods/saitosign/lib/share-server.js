@@ -1,4 +1,5 @@
 const { configuredPublicOrigin } = require('./recovery');
+const { buttonEmail } = require('./share-email');
 const { SHARE_RETENTION_MS, retentionPhrase, recipientList, invalidRecipients, normalizeEmail, shareLink, recipientLink, sameToken } = require('./share-protocol');
 const { allActionsSigned, signEmailVerification, createServerFinalization } = require('./auth');
 const {
@@ -372,19 +373,15 @@ async function sendCompletionEmail(mod, share, record, signerEmail) {
     const subject = docName
       ? `Completed: everyone has signed ${docName}`
       : 'Your SaitoSign document has been completed';
-    const text = [
-      docName ? `"${docName}" has been signed by everyone.` : 'Your document has been successfully completed.',
-      '',
-      'All required parties have provided their signatures, and SaitoSign has cryptographically finalized the document.',
-      '',
-      'You can download your completed copy using the link below.',
-      '',
+    const body = buttonEmail({
+      before: [
+        docName ? `"${docName}" has been signed by everyone.` : 'Your document has been signed by everyone.',
+        'You can now download your signed copy.'
+      ],
+      button: 'Download your signed copy',
       link,
-      '',
-      `Please note that the document will remain available for download for ${retentionPhrase()}, after which it will be permanently deleted from our server.`,
-      '',
-      'Please download and retain your own copy.'
-    ].join('\n');
+      after: [`Please keep your own copy. This one stays available for ${retentionPhrase()} and is then permanently deleted from our server.`]
+    });
     const targets = notificationRecipients(share, signerEmail);
     (Array.isArray(record?.users) ? record.users : []).forEach((user) => {
       const email = normalizeEmail(user?.email);
@@ -399,8 +396,7 @@ async function sendCompletionEmail(mod, share, record, signerEmail) {
           to: targets[i],
           from: 'SaitoSign <no-reply@saito.tech>',
           subject,
-          text,
-          ishtml: false
+          ...body
         });
         sent += 1;
       } catch (err) {
@@ -430,12 +426,11 @@ async function notifySignatureMerge(mod, share, details) {
     const link = shareLink(configuredPublicOrigin(mod.app), share.document_id, share.token);
     const name = String(details.signerName || '').trim() || 'A signer';
     const subject = `${name} completed the required signatures on ${share.document_name}`;
-    const text = [
-      `${name} has completed the required signatures on "${share.document_name}".`,
-      '',
-      'Open the latest version:',
+    const body = buttonEmail({
+      before: [`${name} has completed the required signatures on "${share.document_name}".`],
+      button: 'Open the latest version',
       link
-    ].join('\n');
+    });
     let sent = 0;
     for (let i = 0; i < targets.length; i += 1) {
       try {
@@ -443,8 +438,7 @@ async function notifySignatureMerge(mod, share, details) {
           to: targets[i],
           from: 'SaitoSign <no-reply@saito.tech>',
           subject,
-          text,
-          ishtml: false
+          ...body
         });
         sent += 1;
       } catch (err) {
@@ -511,17 +505,19 @@ async function inviteShare(mod, data) {
   const subject = signing
     ? `Please sign ${share.document_name}`
     : `${share.originator_name} shared ${share.document_name} with you`;
-  const text = [
-    signing
-      ? `${share.originator_name} asked you to sign "${share.document_name}" in SaitoSign.`
-      : `${share.originator_name} gave you access to "${share.document_name}" in SaitoSign.`,
-    '',
-    'Open the document here:',
-    link,
-    '',
-    `SaitoSign keeps this server copy for about ${retentionPhrase()}. It is not permanent storage.`,
-    share.originator_email ? `If you were not expecting this, you can ignore the message or contact ${share.originator_email}.` : 'If you were not expecting this, you can ignore the message.'
-  ].join('\n');
+  const bodyFor = (address) => buttonEmail({
+    before: [
+      signing
+        ? `${share.originator_name} asked you to sign "${share.document_name}" in SaitoSign.`
+        : `${share.originator_name} gave you access to "${share.document_name}" in SaitoSign.`
+    ],
+    button: signing ? 'Review and sign' : 'Open the document',
+    link: address,
+    after: [
+      `SaitoSign keeps this server copy for about ${retentionPhrase()}. It is not permanent storage.`,
+      share.originator_email ? `If you were not expecting this, you can ignore the message or contact ${share.originator_email}.` : 'If you were not expecting this, you can ignore the message.'
+    ]
+  });
   const requested = Array.isArray(data.recipients) ? recipientList(data.recipients) : null;
   const targets = requested
     ? share.recipients.filter((recipient) => requested.some((item) => item.email === normalizeEmail(recipient.email)))
@@ -531,14 +527,12 @@ async function inviteShare(mod, data) {
   for (let i = 0; i < targets.length; i += 1) {
     const recipient = targets[i];
     const personal = recipientLink(origin, id, share.token, recipient.verify_secret) || link;
-    const personalText = text.replace(link, personal);
     try {
       await mail.sendMail({
         to: recipient.email,
         from: 'SaitoSign <no-reply@saito.tech>',
         subject,
-        text: personalText,
-        ishtml: false
+        ...bodyFor(personal)
       });
       sent += 1;
     } catch (err) {

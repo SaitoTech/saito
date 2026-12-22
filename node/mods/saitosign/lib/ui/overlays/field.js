@@ -1,4 +1,5 @@
 const SaitoOverlay = require('../../../../../lib/saito/ui/saito-overlay/saito-overlay');
+const { looksDerived } = require('../../known-signers');
 const FieldTemplate = require('./field.template');
 const DeletePrompt = require('./delete');
 const { pdfEntries } = require('../../document');
@@ -286,7 +287,8 @@ function fillCompanion(form, source) {
   // turned "Cal" + Arnold's email into a second "Arnold" box, which the
   // duplicate-email check then merged silently. With the typed name kept,
   // that check now warns instead.
-  if (source === emailInput && nameInput && !nameInput.value.trim()) {
+  // QA 21 Dec: and never fill in a name that was only made from the email.
+  if (source === emailInput && nameInput && !nameInput.value.trim() && !looksDerived(match.name, match.email)) {
     nameInput.value = match.name;
   }
 }

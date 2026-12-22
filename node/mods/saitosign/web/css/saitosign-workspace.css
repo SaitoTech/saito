@@ -777,3 +777,25 @@
   pointer-events: none;
   cursor: default;
 }
+
+/* QA 21 Dec: a signed box was neon green at 40% opacity, which is hard to read
+   on a white page. Dark ink on a light tint, close to the finished PDF. */
+.workspace .field.signed,
+.workspace .field.signed:hover,
+.workspace .field.signed:focus-visible,
+.workspace .field.signed.moving,
+.workspace .field.signed.active,
+.workspace .field.signed.active:hover {
+  opacity: 1;
+  background: rgba(20, 120, 50, 0.1);
+  border-color: #14783a;
+}
+
+.workspace .field.signed .text {
+  color: #0f3d20;
+}
+
+/* The first row also holds the SIGN button, so let "page 1" wrap, not vanish. */
+.workspace .field-list .row .label {
+  white-space: normal;
+}

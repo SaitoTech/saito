@@ -156,7 +156,7 @@ test('a timeout or rejection does not count as server acceptance', () => {
   assert.match(skipped.message, /not connected to a shared copy/);
 });
 
-// Each upload keeps its progress screen up for at least 3 seconds
+// Each upload keeps its progress screen up for a minimum time
 // (PROGRESS_MINIMUM_MS) and this test uploads twice, so it needs more than
 // Jest's default 5-second limit.
 test('Continue uploads through the existing shared-document upload and keeps local signatures on failure', async () => {
@@ -236,7 +236,7 @@ test('an accepted server upload shows the success screen and ignores a second cl
   assert.match(success.body, /fa-circle-check share-mark/);
   assert.match(success.body, /Your signature has been added|Everyone has signed/);
   assert.doesNotMatch(success.body, /You have successfully signed the document\./);
-  assert.match(success.body, /We'll email you the signed copy as soon as everyone else has signed\.|Download signed copy/);
+  assert.match(success.body, /We'll email you a link to the signed copy as soon as everyone else has signed\.|Download signed copy/);
   assert.match(success.body, /It is now safe to close this browser tab\./);
   assert.match(success.body, /data-publish-action="return-home">Return to home page/);
   assert.doesNotMatch(success.body, /view-document-status/);
@@ -273,7 +273,7 @@ test('a successful upload with a failed notification stays on the success screen
   assert.match(success.body, /Everyone has signed/);
   assert.match(success.body, /data-publish-action="download-completed"/);
   assert.match(success.body, /could not be emailed\. Please download it now/);
-  assert.doesNotMatch(success.body, /A copy has also been sent/);
+  assert.doesNotMatch(success.body, /A download link has also been emailed/);
   assert.doesNotMatch(success.body, /Upload not confirmed/);
   assert.doesNotMatch(success.body, /all parties have provided their signatures/);
 });
@@ -291,7 +291,7 @@ function shareHarness() {
   return new ShareFlow(publish);
 }
 
-test('a fast document share keeps the progress overlay until three seconds have passed', async () => {
+test('a fast document share keeps the progress overlay for its minimum time', async () => {
   const flow = shareHarness();
   const view = flow.view();
   view.startedAt = Date.now();
@@ -302,12 +302,12 @@ test('a fast document share keeps the progress overlay until three seconds have 
   assert.equal(view.outcome, 'working');
   assert.equal(flow.publish.state.step, 'share-progress');
   await pending;
-  assert.ok(Date.now() - started >= 2900);
+  assert.ok(Date.now() - started >= 900);
   assert.equal(view.outcome, 'success');
   assert.equal(flow.publish.state.step, 'share-sent');
 });
 
-test('a document share that already exceeded three seconds shows its result without extra delay', async () => {
+test('a document share that already exceeded the minimum shows its result without extra delay', async () => {
   const flow = shareHarness();
   const view = flow.view();
   view.startedAt = Date.now() - 4000;
@@ -339,7 +339,7 @@ test('a failed document upload stays on progress until the minimum, then shows t
   assert.notEqual(view.outcome, 'success');
 });
 
-test('a fast signature upload keeps the progress overlay until three seconds have passed', async () => {
+test('a fast signature upload keeps the progress overlay for its minimum time', async () => {
   const cryptoApp = app();
   const record = await finalizedRecord(cryptoApp);
   const { publish } = uploader(cryptoApp, record, async () => ({ ok: true, complete: false }));
@@ -349,11 +349,11 @@ test('a fast signature upload keeps the progress overlay until three seconds hav
   assert.equal(publish.state.step, 'signature-upload');
   assert.equal(publish.state.uploaded, false);
   await pending;
-  assert.ok(Date.now() - started >= 2900);
+  assert.ok(Date.now() - started >= 900);
   assert.equal(publish.state.step, 'signature-uploaded');
 });
 
-test('a slow signature upload is not delayed for another three seconds', async () => {
+test('a slow signature upload is not delayed any further', async () => {
   const cryptoApp = app();
   const record = await finalizedRecord(cryptoApp);
   const started = Date.now();

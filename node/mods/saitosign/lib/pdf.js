@@ -13,26 +13,41 @@ let signatureFontPromise = null;
 // replaced so the standard PDF fonts can encode the text.
 // QA: the completed PDF is built on the server, so local time would be the
 // server's time zone. Use UTC, which reads the same for every party.
-function formatTime(value) {
+// QA 21 Dec: UTC alone showed the next day's date for an evening signing in
+// BC, so the downloader's own time zone (sent with the request) can be shown
+// beside it.
+function formatTime(value, timeZone = 'UTC') {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   try {
     return date.toLocaleString('en-US', {
       year: 'numeric', month: 'short', day: 'numeric',
-      hour: 'numeric', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short'
+      hour: 'numeric', minute: '2-digit', timeZone, timeZoneName: 'short'
     }).replace(/[\u00a0\u202f\u2009]/g, ' ');
   } catch (err) {
     return date.toISOString();
   }
 }
 
+// A time zone name from a request, or '' if it is missing, unknown or UTC.
+function knownTimeZone(value) {
+  const zone = typeof value === 'string' ? value.trim() : '';
+  if (!zone || zone.length > 64) return '';
+  try {
+    const resolved = new Intl.DateTimeFormat('en-US', { timeZone: zone }).resolvedOptions().timeZone;
+    return ['UTC', 'Etc/UTC', 'GMT', 'Etc/GMT'].includes(resolved) ? '' : resolved;
+  } catch (err) {
+    return '';
+  }
+}
 
 class PDF {
   constructor(app) {
     this.app = app;
   }
 
-  async generateCompletedPDF(session) {
+  async generateCompletedPDF(session, options = {}) {
+    const timeZone = knownTimeZone(options.timeZone);
     const sources = pdfEntries(session);
     const actions = Array.isArray(session?.actions) ? session.actions : [];
     const required = actions.filter((action) => action.type === 'signature' || action.type === 'initial');
@@ -94,9 +109,9 @@ class PDF {
       output.setModificationDate(completionDate);
     }
 
-    this.drawCover(output, { documents, actions, users: session?.users || [], completionDate, regular, bold, italic });
+    this.drawCover(output, { documents, actions, users: session?.users || [], completionDate, timeZone, regular, bold, italic });
     this.drawFields(pageMap, actions, session?.users || [], signatureFont, regular, completionDate);
-    this.drawAppendix(output, { documents, actions, users: session?.users || [], session, signatureFont, regular, bold, completionDate });
+    this.drawAppendix(output, { documents, actions, users: session?.users || [], session, signatureFont, regular, bold, completionDate, timeZone });
     return output.save({ useObjectStreams: false });
   }
 
@@ -112,7 +127,7 @@ class PDF {
 
   drawCover(document, data) {
     const page = document.insertPage(0, [612, 792]);
-    const { documents, actions, users, completionDate, regular, bold, italic } = data;
+    const { documents, actions, users, completionDate, timeZone, regular, bold, italic } = data;
     const margin = 52;
     let y = 718;
     page.drawText('SaitoSign — Completed Document', {
@@ -161,7 +176,8 @@ class PDF {
         x += widths[index];
       });
       y -= 38;
-      page.drawLine({ start: { x: margin, y: y + 7 }, end: { x: 560, y: y + 7 }, thickness: 0.35, color: rgb(0.86, 0.87, 0.89) });
+      // QA 21 Dec: midway between the rows; at y + 7 it cut through the next name.
+      page.drawLine({ start: { x: margin, y: y + 16 }, end: { x: 560, y: y + 16 }, thickness: 0.35, color: rgb(0.86, 0.87, 0.89) });
     });
 
     y -= 10;
@@ -171,9 +187,13 @@ class PDF {
       ? `${completionDate.toISOString()} (${formatTime(completionDate)})`
       : UNAVAILABLE_TIME;
     page.drawText(`Session completion: ${completedLabel}`, { x: margin, y, size: 10, font: regular, color: rgb(0.18, 0.2, 0.24) });
+    if (completionDate && timeZone) {
+      y -= 15;
+      page.drawText(`Local time (${timeZone}): ${formatTime(completionDate, timeZone)}`, { x: margin, y, size: 10, font: regular, color: rgb(0.18, 0.2, 0.24) });
+    }
     y -= 34;
     y = drawParagraph(page,
-      'This is a generated presentation copy. The original PDFs and SaitoSign cryptographic records are preserved separately in this ZIP. Editing or copying pages into this presentation PDF does not preserve any embedded PDF digital signatures from the originals.',
+      'This is a generated presentation copy. The original PDFs and SaitoSign cryptographic records are preserved separately in the SaitoSign evidence package (ZIP), which can be downloaded from the signing page. Editing or copying pages into this presentation PDF does not preserve any embedded PDF digital signatures from the originals.',
       margin, y, 508, italic, 9, 13, rgb(0.4, 0.42, 0.46));
     return page;
   }
@@ -215,7 +235,7 @@ class PDF {
   }
 
   drawAppendix(document, data) {
-    const { documents, actions, users, session, signatureFont, regular, bold, completionDate } = data;
+    const { documents, actions, users, session, signatureFont, regular, bold, completionDate, timeZone } = data;
     let page = null;
     let y = 0;
     const margin = 48;
@@ -265,7 +285,7 @@ class PDF {
           `Email: ${String(user.email || 'Unavailable')}${emailProof ? ` (verified against public key by ${emailProof.serverKey})` : ' (no verified email relationship found)'}`,
           `Public key: ${String(user.publickey || 'Unavailable')}`,
           `Original page: ${originalPage}   Field type: ${actionType}`,
-          `Document completed: ${completionDate ? `${formatTime(completionDate)} (${completionDate.toISOString()}, server-attested)` : UNAVAILABLE_TIME}`,
+          `Document completed: ${completionDate ? `${timeZone ? `${formatTime(completionDate, timeZone)} / ` : ''}${formatTime(completionDate)} (${completionDate.toISOString()}, server-attested)` : UNAVAILABLE_TIME}`,
           `Cryptographic record: ${reference}`
         ];
         const height = 108;

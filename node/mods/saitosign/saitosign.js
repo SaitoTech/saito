@@ -64,6 +64,15 @@ function onSaitoSignPage() {
   }
 }
 
+// The time zone of the person downloading, e.g. "America/Vancouver".
+function localTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  } catch (err) {
+    return '';
+  }
+}
+
 async function signedPdfFromArchive(bytes) {
   try {
     const entries = await readZip(bytes);
@@ -884,7 +893,9 @@ class SaitoSign extends ModTemplate {
 
     if (!next.users.length) {
       const mine = myKeychainEmail(this.app);
-      if (mine) {
+      // QA 21 Dec: only start with the sender on the list when their real
+      // name is known. Otherwise "Who signs here?" asks for the full name.
+      if (mine?.named) {
         const index = addUser(next, mine.name, next.creator);
         next.users[index].email = mine.email;
         next.users[index].publickey = mine.publickey;
@@ -937,7 +948,7 @@ class SaitoSign extends ModTemplate {
       const completed = !options.draft && document.finalized === true && required.length > 0
         && allActionsSigned(this.app, actions, document.users, document) === true;
       const archive = completed
-        ? await requestCompletedArchive(this.app, document)
+        ? await requestCompletedArchive(this.app, document, { timeZone: localTimeZone() })
         : await buildDocumentArchive(this.app, document);
       // QA: most people want the signed PDF, not a ZIP. "Download signed
       // copy" now saves signed.pdf from the package; the full evidence
