@@ -217,7 +217,7 @@ test('a completed document status downloads the archive instead of asking to sha
   assert.match(completed.body, /<th>Status<\/th>/);
   assert.match(completed.body, /ada@example.com/);
   assert.match(completed.body, /data-signer-audit="0"/);
-  assert.match(completed.body, /Everyone has signed this document\.<\/p>\s*<button type="button" class="saito-button-primary" data-publish-action="download-completed">Download signed copy<\/button>/);
+  assert.match(completed.body, /Everyone has signed this document\.<\/p>\s*<div class="share-downloads">\s*<button type="button" class="saito-button-primary" data-publish-action="download-completed">Download signed document<\/button>/);
   assert.doesNotMatch(completed.body, /All required signatures have been completed|Download completed document/);
   assert.doesNotMatch(completed.body, /I need to share this document|status-choice/);
 

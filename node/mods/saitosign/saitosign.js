@@ -75,23 +75,31 @@ function localTimeZone() {
   }
 }
 
-async function signedPdfFromArchive(bytes) {
+// What the final screen offers: the file in the package, and the name it is
+// saved under.
+const COMPLETED_FILES = {
+  pdf: { entry: 'signed.pdf', label: 'signed' },
+  certificate: { entry: 'certificate.pdf', label: 'certificate' },
+  both: { entry: 'signed-with-certificate.pdf', label: 'signed with certificate' }
+};
+
+async function pdfFromArchive(bytes, name) {
   try {
     const entries = await readZip(bytes);
-    const entry = entries.find((item) => String(item.name || '').split('/').pop() === 'signed.pdf');
+    const entry = entries.find((item) => String(item.name || '').split('/').pop() === name);
     return entry ? entry.data : null;
   } catch (err) {
     return null;
   }
 }
 
-function signedPdfName(name) {
+function completedPdfName(name, label) {
   const base = String(name || 'document')
     .split('/').pop()
     .replace(/\.(zip|pdf|saitosign)$/i, '')
     .replace(/[^\w .-]+/g, '')
     .trim() || 'document';
-  return `${base} - signed.pdf`;
+  return `${base} - ${label}.pdf`;
 }
 
 function saitosignDevMode(app) {
@@ -952,15 +960,16 @@ class SaitoSign extends ModTemplate {
       const completed = !options.draft && document.finalized === true && required.length > 0
         && allActionsSigned(this.app, actions, document.users, document) === true;
       const archive = completed
-        ? await requestCompletedArchive(this.app, document, { timeZone: localTimeZone() })
+        ? await requestCompletedArchive(this.app, document, { timeZone: localTimeZone(), part: options.format === 'both' ? 'both' : '' })
         : await buildDocumentArchive(this.app, document);
       // QA: most people want the signed PDF, not a ZIP. "Download signed
       // copy" now saves signed.pdf from the package; the full evidence
       // package (ZIP) is still offered separately.
-      if (completed && options.format === 'pdf') {
-        const pdf = await signedPdfFromArchive(archive.bytes);
+      const wanted = completed ? COMPLETED_FILES[options.format] : null;
+      if (wanted) {
+        const pdf = await pdfFromArchive(archive.bytes, wanted.entry);
         if (pdf) {
-          const filename = signedPdfName(archive.filename || document?.document?.name);
+          const filename = completedPdfName(archive.filename || document?.document?.name, wanted.label);
           downloadBytes(pdf, filename, 'application/pdf');
           return { ok: true, filename };
         }

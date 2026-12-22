@@ -60,9 +60,9 @@ const TIPS = {
   done: {
     title: 'All done',
     steps: [
-      'Download your signed copy now and keep it safe.',
+      'Download the signed document now and keep it safe.',
       'Everyone also gets the signed copy by email once all parties have signed.',
-      'The signed PDF ends with a page that records who signed and when.'
+      'The certificate records who signed and when. Keep it with the document, or choose "Both as one PDF" for a final contract.'
     ]
   }
 };

@@ -2245,3 +2245,20 @@
 .saitosign-publish .saito-text-link.share-evidence {
   align-self: center;
 }
+
+.saitosign-publish .share-downloads {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--saito-space-sm);
+  width: min(100%, 36rem);
+  margin: 0 auto;
+}
+
+.saitosign-publish .share-download-note {
+  margin: 0;
+  font-size: 1.4rem;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0.75;
+}

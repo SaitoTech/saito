@@ -1,5 +1,5 @@
 const WorkspaceTemplate = require('./workspace.template');
-const { paintPage, releasePage, releaseDocuments } = require('./pdf-document');
+const { paintPage, pageShape, releasePage, releaseDocuments } = require('./pdf-document');
 const FieldOverlay = require('./overlays/field');
 const IdentityPrompt = require('./overlays/identity');
 const WhoTemplate = require('./overlays/who.template');
@@ -2561,7 +2561,7 @@ class Workspace {
       const source = pageSource(doc, Number(page.dataset.page));
       const width = Number(source?.entry?.page_width) || page_width;
       const height = Number(source?.entry?.page_height) || page_height;
-      const pageRatio = width / height;
+      const pageRatio = pageShape(source?.entry, source?.localPage) || width / height;
       page.style.height = `${Math.floor((widthFit / pageRatio) * this.zoom)}px`;
     });
     this.seatReader(root);

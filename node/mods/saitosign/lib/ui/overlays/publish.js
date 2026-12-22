@@ -1038,6 +1038,16 @@ class PublishOverlay {
         return;
       }
 
+      if (action.dataset.publishAction === 'download-certificate') {
+        this.downloadCompletedDocument('certificate');
+        return;
+      }
+
+      if (action.dataset.publishAction === 'download-both') {
+        this.downloadCompletedDocument('both');
+        return;
+      }
+
       if (action.dataset.publishAction === 'download-evidence') {
         this.downloadCompletedDocument('zip');
         return;
