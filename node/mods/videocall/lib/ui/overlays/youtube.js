@@ -21,6 +21,7 @@ class YoutubeOverlay {
     const input = document.querySelector('.videocall-youtube [name="youtube-ingestion"]');
     if (input && !input.disabled && !input.value) input.focus();
     youtube.configure();
+    this.paint();
   }
 
   attach() {
@@ -54,12 +55,18 @@ class YoutubeOverlay {
       this.overlay.close();
       return;
     }
+    const view = YoutubeTemplate.presentation(youtube);
     const buttonState = YoutubeTemplate.buttonState(youtube.state);
-    const detail = root.querySelector('[data-youtube-detail]');
-    if (detail) {
-      detail.setAttribute('data-youtube-state', youtube.state);
-      detail.textContent = YoutubeTemplate.statusLine(youtube);
+    if (root.getAttribute('data-presentation') !== view) root.setAttribute('data-presentation', view);
+    const setupDetail = root.querySelector('[data-youtube-setup-detail]');
+    if (setupDetail) {
+      setupDetail.setAttribute('data-youtube-state', youtube.state);
+      setupDetail.textContent = YoutubeTemplate.statusLine(youtube);
     }
+    const detail = root.querySelector('[data-youtube-detail]');
+    if (detail) detail.textContent = YoutubeTemplate.statusLine(youtube);
+    const live = root.querySelector('[data-youtube-live-detail]');
+    if (live) live.textContent = youtube.detail || 'YouTube is receiving your stream.';
     const input = root.querySelector('[name="youtube-ingestion"]');
     if (input) input.disabled = buttonState.mode !== 'start';
     const button = root.querySelector('[data-youtube-action]');

@@ -50,6 +50,42 @@
   color: var(--saito-status-danger, var(--saito-foreground));
 }
 
+.videocall-youtube-panel {
+  display: none;
+  flex-direction: column;
+  gap: 1.35rem;
+  min-width: 0;
+}
+
+.videocall-youtube[data-presentation='setup'] [data-panel='setup'],
+.videocall-youtube[data-presentation='starting'] [data-panel='starting'],
+.videocall-youtube[data-presentation='live'] [data-panel='live'] {
+  display: flex;
+}
+
+.videocall-youtube-stage {
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 16rem;
+  text-align: center;
+  gap: 1.6rem;
+}
+
+.videocall-youtube-spinner {
+  color: var(--saito-primary);
+  font-size: 4.8rem;
+  line-height: 1;
+}
+
+.videocall-youtube-stage .videocall-youtube-status {
+  max-width: 36rem;
+}
+
+.videocall-youtube[data-presentation='starting'] .videocall-youtube-actions {
+  display: none;
+}
+
 .videocall-youtube-actions {
   justify-content: flex-end;
   margin-top: auto;
