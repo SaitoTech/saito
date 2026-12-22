@@ -1049,6 +1049,7 @@ class Streams {
         if (this.mod.swarmcast && this.mod.departBroadcast) {
           await this.mod.departBroadcast();
         }
+        this.mod.stopBroadcasts?.();
       } catch (err) {
         console.error(err);
       }

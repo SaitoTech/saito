@@ -15,7 +15,7 @@ class TwitterOverlay {
     });
     twitter.on_status = this.paint;
     this.attachEvents();
-    twitter.setup();
+    twitter.configure();
   }
 
   attachEvents() {

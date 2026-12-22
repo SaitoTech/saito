@@ -854,14 +854,18 @@ class Swarmcasts {
     notify('Broadcast stopped', 1500);
     return;
   }
-  this.showSetup();
+  this.configure();
   }
 
-  showSetup() {
+  configure() {
     const mod = this.mod;
     const SwarmcastSetup = require('./ui/overlays/swarmcast-setup');
     if (!this.setup) this.setup = new SwarmcastSetup(mod.app, mod);
     this.setup.render();
+  }
+
+  showSetup() {
+    return this.configure();
   }
 
   async startBroadcast(config) {
@@ -1133,7 +1137,11 @@ class Swarmcasts {
   mod._broadcastChangesBound = true;
   }
 
-  async restoreBroadcastPipeline() {
+  async restoreBroadcast(stream) {
+    return this.restoreBroadcastPipeline(stream);
+  }
+
+  async restoreBroadcastPipeline(stream) {
     const mod = this.mod;
     const publication = mod.swarmcast;
     if (!publication || publication.ended || publication.departing) return false;
@@ -1154,11 +1162,25 @@ class Swarmcasts {
     this.listenForBroadcastChanges();
 
     if (selection.video.mode === 'interface' || publication.show === 'interface') {
-      mod.swarmcastNeedsResume = true;
-      this.setBroadcasting(true);
-      this.showResume();
-      mod.swarmcastPipelineRestored = true;
-      return true;
+      try {
+        if (stream) await this.captureInterface(stream);
+        else await this.captureInterface();
+        for (const entry of this.selectedEntries(selection.audio)) this.noteAudio(entry);
+        this.bindBroadcastSources();
+        this.pushBroadcast();
+        mod.swarmcastNeedsResume = false;
+        this.setBroadcasting(true);
+        mod.persistSwarmcastState?.();
+        mod.swarmcastPipelineRestored = true;
+        return true;
+      } catch (err) {
+        console.error(err);
+        mod.swarmcastNeedsResume = true;
+        this.setBroadcasting(true);
+        this.showResume();
+        mod.swarmcastPipelineRestored = true;
+        return true;
+      }
     }
 
     this.publishCallCameras();
@@ -1327,17 +1349,9 @@ class Swarmcasts {
     this.pushBroadcast();
   }
 
-  async captureInterface() {
-    const mod = this.mod;
-    const devices = globalThis.navigator?.mediaDevices;
-    if (!devices?.getDisplayMedia) {
-      throw new Error('This browser cannot capture the call interface');
-    }
-    let limits = broadcastLimits(mod).interface;
-    const publication = mod.swarmcast?.id || 'none';
-    let stream;
-    try {
-      stream = await devices.getDisplayMedia({
+  interfaceCaptureConstraints() {
+    const limits = broadcastLimits(this.mod).interface;
+    return {
       video: {
         width: { max: limits.maxWidth },
         height: { max: limits.maxHeight },
@@ -1348,7 +1362,20 @@ class Swarmcasts {
       selfBrowserSurface: 'include',
       monitorTypeSurfaces: 'exclude',
       surfaceSwitching: 'exclude'
-      });
+    };
+  }
+
+  async captureInterface(provided) {
+    const mod = this.mod;
+    const devices = globalThis.navigator?.mediaDevices;
+    if (!provided && !devices?.getDisplayMedia) {
+      throw new Error('This browser cannot capture the call interface');
+    }
+    let limits = broadcastLimits(mod).interface;
+    const publication = mod.swarmcast?.id || 'none';
+    let stream;
+    try {
+      stream = provided || await devices.getDisplayMedia(this.interfaceCaptureConstraints());
     } catch (err) {
       broadcastDiagnostic('capture', {
         publication,
@@ -1653,7 +1680,7 @@ class Swarmcasts {
     const copy = bar?.querySelector('.swarmcast-live-copy');
     const settings = bar?.querySelector('.swarmcast-live-settings');
     if (copy) copy.onclick = () => this.copyBroadcastLink();
-    if (settings) settings.onclick = () => this.showSetup();
+    if (settings) settings.onclick = () => this.configure();
   }
 
   markLinkCopied() {

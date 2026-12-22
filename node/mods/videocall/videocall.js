@@ -16,6 +16,11 @@ const SwarmcastViewer = require('./lib/ui/swarmcast');
 const { Swarmcasts } = require('./lib/swarmcast');
 const YouTube = require('./lib/youtube');
 const Twitter = require('./lib/twitter');
+const {
+  distributeCapture,
+  hlsCaptureConstraints,
+  requestDisplayMedia
+} = require('./lib/broadcast-capture');
 
 // A refresh rewrites the record heartbeat. A record older than this has been
 // closed long enough that it must not start the call again.
@@ -199,7 +204,7 @@ class Videocall extends ModTemplate {
   destroy(app) {
     this.twitter?.shutdown();
     this.cancelRestoredPresentation();
-    this.stopBroadcast();
+    this.stopBroadcasts();
     this.swarmcastView?.destroy();
     this.swarmcastView = null;
     this.streams?.destroy();
@@ -405,7 +410,7 @@ class Videocall extends ModTemplate {
     console.debug('TALK [initializeCallInterface]: UI settings ', settings);
     this.activePresentation = this.callPresentation(settings);
     this.saveCallToKeychain();
-    this.persistCallState();
+    this.persistBroadcastState();
 
     // A restored call mounts after saito-render-complete. The game page
     // replaces document.body during render, and an earlier tile is discarded.
@@ -480,7 +485,7 @@ class Videocall extends ModTemplate {
     this.cancelRestoredPresentation();
     this.recorder?.close();
     this.recorder = null;
-    this.stopBroadcast();
+    this.stopBroadcasts();
     this.room_obj = null;
     this.expected_peers = null;
     this.standalonePresentation = false;
@@ -1392,7 +1397,7 @@ class Videocall extends ModTemplate {
 
     this.CallInterface?.updateRoomLink?.();
     this.applyCameraProfile();
-    this.persistCallState();
+    this.persistBroadcastState();
     this.app.storage.saveOptions();
   }
 
@@ -1734,7 +1739,7 @@ class Videocall extends ModTemplate {
     return this.swarmcasts.toggleBroadcast();
   }
 
-  showSwarmcast() {
+  showBroadcastUi() {
     const twitter_state = this.twitter?.broadcast_state;
     if (twitter_state === 'starting' || twitter_state === 'broadcasting' || twitter_state === 'stopping') {
       const TwitterOverlay = require('./lib/ui/overlays/twitter');
@@ -1752,6 +1757,10 @@ class Videocall extends ModTemplate {
     return this.swarmcasts.showSetup();
   }
 
+  showSwarmcast() {
+    return this.showBroadcastUi();
+  }
+
   async startBroadcast(config) {
     return this.swarmcasts.startBroadcast(config);
   }
@@ -1762,10 +1771,6 @@ class Videocall extends ModTemplate {
 
   copyBroadcastLink() {
     return this.swarmcasts.copyBroadcastLink();
-  }
-
-  async openBroadcast() {
-    return this.swarmcasts.openBroadcast();
   }
 
   publishCallCameras() {
@@ -1794,6 +1799,20 @@ class Videocall extends ModTemplate {
 
   stopBroadcast() {
     return this.swarmcasts.stopBroadcast();
+  }
+
+  stopBroadcasts() {
+    try {
+      this.youtube?.stopBroadcast?.();
+    } catch (err) {
+      console.error(err);
+    }
+    try {
+      this.twitter?.stopBroadcast?.();
+    } catch (err) {
+      console.error(err);
+    }
+    return this.swarmcasts?.stopBroadcast?.();
   }
 
   departBroadcast() {
@@ -1941,32 +1960,93 @@ class Videocall extends ModTemplate {
     }
     this.playback_allowed = true;
     this.playRestoredMedia();
+    const media = this.requestRestoreMedia();
     try {
       await this.local_media_ready;
     } catch (err) {
       console.error(err);
     }
     try {
-      await this.swarmcasts?.restoreBroadcastPipeline?.();
+      await this.restoreBroadcasts(await media);
+    } catch (err) {
+      console.error(err);
+    }
+    return true;
+  }
+
+  requestRestoreMedia() {
+    const pending = {
+      call: this.local_media_ready || Promise.resolve(this.streams?.start?.()),
+      hls: null,
+      swarmcast: null
+    };
+    if (!this.local_media_ready) this.local_media_ready = pending.call;
+
+    const youtube = !!String(this.youtubeResumeUrl || '').trim();
+    const twitter = this.twitterResumePending === true;
+    if ((youtube || twitter) && globalThis.navigator?.mediaDevices?.getDisplayMedia) {
+      pending.hls = requestDisplayMedia(hlsCaptureConstraints({ youtube, twitter })).catch((err) => {
+        console.error(err);
+        return null;
+      });
+    }
+
+    const interfaceMode =
+      this.swarmcastNeedsResume === true ||
+      (this.swarmcast?.show === 'interface' && this.swarmcast?.broadcaster === this.publicKey);
+    if (interfaceMode && globalThis.navigator?.mediaDevices?.getDisplayMedia) {
+      const constraints = this.swarmcasts?.interfaceCaptureConstraints?.();
+      pending.swarmcast = requestDisplayMedia(constraints || { video: true, audio: false }).catch((err) => {
+        console.error(err);
+        return null;
+      });
+    }
+
+    return Promise.all([pending.call, pending.hls, pending.swarmcast]).then(([, hls, swarmcast]) => {
+      const youtubeStream = youtube && twitter ? null : hls;
+      const twitterStream = youtube && twitter ? null : hls;
+      if (youtube && twitter && hls) {
+        const [first, second] = distributeCapture(hls, 2);
+        return { youtube: first, twitter: second, swarmcast };
+      }
+      return {
+        youtube: youtube ? youtubeStream : null,
+        twitter: twitter ? twitterStream : null,
+        swarmcast
+      };
+    });
+  }
+
+  async restoreBroadcasts(media = {}) {
+    try {
+      const restoreSwarmcast = this.swarmcasts?.restoreBroadcast || this.swarmcasts?.restoreBroadcastPipeline;
+      await restoreSwarmcast?.call(this.swarmcasts, media.swarmcast);
     } catch (err) {
       console.error(err);
     }
     const youtubeUrl = this.youtubeResumeUrl;
     if (youtubeUrl) {
       try {
-        this.youtube?.resumeAfterCall?.(youtubeUrl);
+        if (typeof this.youtube?.restoreBroadcast === 'function') {
+          this.youtube.restoreBroadcast(youtubeUrl, media.youtube);
+        } else {
+          this.youtube?.resumeAfterCall?.(youtubeUrl);
+        }
       } catch (err) {
         console.error(err);
       }
     }
     if (this.twitterResumePending) {
       try {
-        this.twitter?.resumeAfterCall?.();
+        if (typeof this.twitter?.restoreBroadcast === 'function') {
+          this.twitter.restoreBroadcast(media.twitter);
+        } else {
+          this.twitter?.resumeAfterCall?.();
+        }
       } catch (err) {
         console.error(err);
       }
     }
-    return true;
   }
 
   playRestoredMedia() {
@@ -2001,6 +2081,11 @@ class Videocall extends ModTemplate {
       });
     }
     return entry || true;
+  }
+
+  persistBroadcastState() {
+    this.persistCallState();
+    if (this.swarmcast) this.persistSwarmcastState();
   }
 
   persistCallState() {

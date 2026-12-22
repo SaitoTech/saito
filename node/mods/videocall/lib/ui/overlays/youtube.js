@@ -20,7 +20,7 @@ class YoutubeOverlay {
     this.attach();
     const input = document.querySelector('.videocall-youtube [name="youtube-ingestion"]');
     if (input && !input.disabled && !input.value) input.focus();
-    youtube.setupStream();
+    youtube.configure();
   }
 
   attach() {
@@ -34,13 +34,13 @@ class YoutubeOverlay {
       const button = YoutubeTemplate.buttonState(youtube.state);
       console.info('[Videocall:YouTube]', 'action button clicked', { state: youtube.state, mode: button.mode });
       if (button.mode === 'stop') {
-        youtube.stopStream();
+        youtube.stopBroadcast();
         return;
       }
       if (button.mode !== 'start') return;
       this.stayOpen = false;
       const url = root.querySelector('[name="youtube-ingestion"]')?.value || '';
-      youtube.startStream(url);
+      youtube.startBroadcast(url);
     });
   }
 

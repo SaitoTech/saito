@@ -1,3 +1,5 @@
+const { twitterCaptureConstraints, requestDisplayMedia } = require('./broadcast-capture');
+
 const REQUEST_OPEN = 'videocall-twitter-open';
 const REQUEST_SEGMENT = 'videocall-twitter-segment';
 const REQUEST_PLAYLIST = 'videocall-twitter-playlist';
@@ -102,6 +104,7 @@ class Twitter {
     this.broadcast_state = 'idle';
     this.resuming = false;
     this.resume_started = false;
+    this.resume_stream = null;
     this.resume_timer = null;
     this.detail = '';
     this.playlist_ready = false;
@@ -159,7 +162,8 @@ class Twitter {
       this.finishResume();
     }
     this.notify();
-    this.mod?.persistCallState?.();
+    if (this.mod?.persistBroadcastState) this.mod.persistBroadcastState();
+    else this.mod?.persistCallState?.();
   }
 
   library() {
@@ -167,7 +171,7 @@ class Twitter {
     return this.library_promise;
   }
 
-  async setup() {
+  async configure() {
     if (this.broadcast_state === 'preparing' || this.broadcast_state === 'starting' || this.broadcast_state === 'broadcasting' || this.broadcast_state === 'stopping') {
       return;
     }
@@ -254,7 +258,7 @@ class Twitter {
       return false;
     }
     if (!capturing) this.setState('preparing', 'Getting your link from the server.');
-    const opened = await this.openBroadcast();
+    const opened = await this.reservePlaylist();
     if (this.broadcast_state === 'stopping' || (capturing && this.shutdown_promise)) return false;
     if (!opened?.ok || !TOKEN_PATTERN.test(opened.token || '')) {
       const message = opened?.error === 'full'
@@ -271,25 +275,33 @@ class Twitter {
     return true;
   }
 
-  async startBroadcast() {
-    if (this.shutdown_promise || ['preparing', 'starting', 'broadcasting', 'stopping'].includes(this.broadcast_state)) return;
+  async startBroadcast(stream) {
+    if (this.shutdown_promise || ['preparing', 'starting', 'broadcasting', 'stopping'].includes(this.broadcast_state)) {
+      stream?.getTracks?.().forEach((track) => track.stop?.());
+      return;
+    }
     if (!this.relay_publickey) {
       if (this.resuming) return;
       this.setState('error', NO_RELAY);
       return;
     }
-    const devices = globalThis.navigator?.mediaDevices;
-    if (!devices?.getDisplayMedia) {
-      this.setState('error', 'This browser cannot share a screen.');
-      return;
+    if (!stream) {
+      const devices = globalThis.navigator?.mediaDevices;
+      if (!devices?.getDisplayMedia) {
+        this.setState('error', 'This browser cannot share a screen.');
+        return;
+      }
     }
     this.setState('starting', CONNECTING);
     const claimed = await this.claimUrl(true);
-    if (!claimed) return;
+    if (!claimed) {
+      stream?.getTracks?.().forEach((track) => track.stop?.());
+      return;
+    }
     this.accept_uploads = true;
     this.setState('starting', WAITING_CAPTURE);
     try {
-      await this.startCapture();
+      await this.startCapture(stream);
     } catch (err) {
       if (!this.shutdown_promise) this.fail('The broadcast could not be started.');
     }
@@ -314,12 +326,14 @@ class Twitter {
     return this.finishBroadcast(message);
   }
 
-  resumeAfterCall() {
+  restoreBroadcast(stream) {
     if (this.resume_started || this.resuming || this.broadcast_state === 'starting' || this.broadcast_state === 'broadcasting') {
+      stream?.getTracks?.().forEach((track) => track.stop?.());
       return;
     }
     this.resume_started = true;
     this.resuming = true;
+    this.resume_stream = stream || null;
     this.resume_timer = setTimeout(() => {
       if (!this.resuming || this.broadcast_state === 'starting' || this.broadcast_state === 'broadcasting') return;
       log('warn', 'resume timed out before a relay connected');
@@ -334,13 +348,19 @@ class Twitter {
     this.resuming = false;
     clearTimeout(this.resume_timer);
     this.resume_timer = null;
-    this.startBroadcast();
+    const stream = this.resume_stream;
+    this.resume_stream = null;
+    this.startBroadcast(stream);
   }
 
   finishResume() {
     this.resuming = false;
     clearTimeout(this.resume_timer);
     this.resume_timer = null;
+    if (this.resume_stream) {
+      this.resume_stream.getTracks?.().forEach((track) => track.stop?.());
+      this.resume_stream = null;
+    }
     this.mod?.clearTwitterResume?.();
   }
 
@@ -411,7 +431,7 @@ class Twitter {
     }
   }
 
-  async openBroadcast() {
+  async reservePlaylist() {
     return this.post(REQUEST_OPEN, {});
   }
 
@@ -487,18 +507,11 @@ class Twitter {
     return tracked;
   }
 
-  async startCapture() {
+  async startCapture(provided) {
     const generation = this.capture_generation;
-    const devices = globalThis.navigator.mediaDevices;
-    let stream = null;
+    let stream = provided || null;
     try {
-      stream = await devices.getDisplayMedia({
-        video: { width: { max: 1280 }, height: { max: 720 }, frameRate: { ideal: 30, max: 30 } },
-        audio: true,
-        systemAudio: 'include',
-        selfBrowserSurface: 'include',
-        monitorTypeSurfaces: 'include'
-      });
+      if (!stream) stream = await requestDisplayMedia(twitterCaptureConstraints());
     } catch (err) {
       if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') {
         this.fail('Screen sharing was cancelled.');
@@ -1018,6 +1031,18 @@ class Twitter {
   publicBroadcast(token) {
     if (!this.hostingEnabled() || !TOKEN_PATTERN.test(token)) return null;
     return this.broadcasts.get(token) || null;
+  }
+
+  setup() {
+    return this.configure();
+  }
+
+  resumeAfterCall(stream) {
+    return this.restoreBroadcast(stream);
+  }
+
+  openBroadcast() {
+    return this.reservePlaylist();
   }
 }
 
