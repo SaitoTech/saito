@@ -1,7 +1,7 @@
 const { configuredPublicOrigin } = require('./recovery');
 const { buttonEmail } = require('./share-email');
 const { SHARE_RETENTION_MS, retentionPhrase, recipientList, invalidRecipients, normalizeEmail, shareLink, recipientLink, sameToken } = require('./share-protocol');
-const { allActionsSigned, signEmailVerification, createServerFinalization } = require('./auth');
+const { allActionsSigned, createServerFinalization } = require('./auth');
 const {
   commitCanonicalMerge,
   uploaderKey,
@@ -514,9 +514,10 @@ async function inviteShare(mod, data) {
     button: signing ? 'Review and sign' : 'Open the document',
     link: address,
     after: [
+      signing ? 'The first time you sign on a phone or computer, SaitoSign emails you a 6-digit code to confirm it is you.' : '',
       `SaitoSign keeps this server copy for about ${retentionPhrase()}. It is not permanent storage.`,
       share.originator_email ? `If you were not expecting this, you can ignore the message or contact ${share.originator_email}.` : 'If you were not expecting this, you can ignore the message.'
-    ]
+    ].filter(Boolean)
   });
   const requested = Array.isArray(data.recipients) ? recipientList(data.recipients) : null;
   const targets = requested
@@ -574,27 +575,14 @@ async function redeemEmail(mod, data, tx) {
   if (!recipient || !recipient.email) {
     return shareError('This invitation could not be verified.');
   }
-  let serverKey = String(mod.publicKey || '').trim();
-  if (!serverKey && typeof mod.app?.wallet?.getPublicKey === 'function') {
-    serverKey = String(await mod.app.wallet.getPublicKey()).trim();
-  }
-  if (!serverKey) {
-    return shareError('SaitoSign could not confirm the identity server for this invitation.');
-  }
-  try {
-    const proof = await signEmailVerification(mod.app, recipient.email, signer.publicKey);
-    return {
-      success: true,
-      email: recipient.email,
-      signer_index: Number.isInteger(recipient.signerIndex) ? recipient.signerIndex : null,
-      signer_publickey: signer.publicKey,
-      publickey: serverKey,
-      message: proof.message,
-      signature: proof.signature
-    };
-  } catch (err) {
-    return shareError('SaitoSign could not sign the email verification.');
-  }
+  // The link says who was invited, and no more. It used to confirm the email
+  // as well, so anyone it was forwarded to could sign as that person (22 Dec).
+  // The email is confirmed by code, once on each device.
+  return {
+    success: true,
+    email: recipient.email,
+    signer_index: Number.isInteger(recipient.signerIndex) ? recipient.signerIndex : null
+  };
 }
 
 async function handleShareRequest(mod, data, tx) {

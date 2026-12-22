@@ -50,7 +50,7 @@ function walletKeys(app) {
 function decisionEntryFor(app, doc, mod) {
   const imported = mod?.receivedBy === 'file';
   const shared = !imported && (mod?.receivedBy === 'link' || Boolean(mod?.share?.id));
-  const index = recognizedSignerIndex(app, doc);
+  const index = recognizedSignerIndex(app, doc, mod);
   const pending = index == null ? [] : unsignedPlacements(app, doc, index);
   // QA C5: only report success when this person actually has fields and
   // every one of them is signed. A matched record with no fields (e.g. a
@@ -1073,7 +1073,7 @@ class Workspace {
   // confirmed were listed.
   signAsSender(chosenIndex) {
     const doc = this.mod.document;
-    const index = Number.isInteger(chosenIndex) ? chosenIndex : recognizedSignerIndex(this.app, doc);
+    const index = Number.isInteger(chosenIndex) ? chosenIndex : recognizedSignerIndex(this.app, doc, this.mod);
     const user = index == null ? null : doc?.users?.[index];
     if (user && signerRelation(this.app, user, doc).verified) {
       const next = unsignedPlacements(this.app, doc, index)[0];
@@ -1082,7 +1082,7 @@ class Workspace {
         return;
       }
     }
-    if (user && eligibleIdentitySigners(this.app, doc).some((candidate) => candidate.index === index)) {
+    if (user && eligibleIdentitySigners(this.app, doc, this.mod).some((candidate) => candidate.index === index)) {
       this.openIdentityVerification(index);
       return;
     }
@@ -1091,7 +1091,7 @@ class Workspace {
 
   requestIdentityVerification() {
     const doc = this.mod.document;
-    const candidates = eligibleIdentitySigners(this.app, doc);
+    const candidates = eligibleIdentitySigners(this.app, doc, this.mod);
     if (!candidates.length) {
       return;
     }
@@ -1237,7 +1237,7 @@ class Workspace {
     if (!doc?.finalized) {
       return;
     }
-    const index = recognizedSignerIndex(this.app, doc);
+    const index = recognizedSignerIndex(this.app, doc, this.mod);
     if (index == null) {
       return;
     }
@@ -1283,7 +1283,7 @@ class Workspace {
 
   guideText(doc) {
     const started = (doc?.actions || []).length > 0;
-    const index = recognizedSignerIndex(this.app, doc);
+    const index = recognizedSignerIndex(this.app, doc, this.mod);
     const user = index == null ? null : doc?.users?.[index];
     const verified = Boolean(user && verificationSatisfied(this.app, doc, user));
     const signing = Boolean(
@@ -2072,7 +2072,7 @@ class Workspace {
     this.ensureSignGuide();
     const awaitingIdentity = needsIdentityGate(this.app, doc, this.mod);
     const shared = this.mod.receivedBy === 'link' || Boolean(this.mod.share?.id);
-    const assignedSigner = shared ? recognizedSignerIndex(this.app, doc) : null;
+    const assignedSigner = shared ? recognizedSignerIndex(this.app, doc, this.mod) : null;
     const includeAction = (action) => !shared || (assignedSigner != null && action.user === assignedSigner);
     const focus = this.focus_field;
     const confirming = this.confirming_field;
@@ -2085,7 +2085,7 @@ class Workspace {
     // QA: when the link was sent to exactly one person who still has to
     // sign, say so on the first screen and start from there. This replaces
     // "Verify your identity" followed by a separate "Is this you?" step.
-    const invitees = awaitingIdentity ? eligibleIdentitySigners(this.app, doc) : [];
+    const invitees = awaitingIdentity ? eligibleIdentitySigners(this.app, doc, this.mod) : [];
     const invitee = invitees.length === 1 ? invitees[0] : null;
     const inviteeName = String(invitee?.user?.name || invitee?.user?.email || '').trim();
     const boxCount = invitee
@@ -2100,7 +2100,7 @@ class Workspace {
       finalized: doc.finalized === true,
       verified: documentFullyVerified(this.app, doc),
       signatures_uploaded: userSignaturesUploaded(this.app, doc, this.mod.share?.acceptedSignatures),
-      signing_ready: signingReady(this.app, doc),
+      signing_ready: signingReady(this.app, doc, this.mod),
       uploading: this.uploading === true,
       page: this.page,
       page_count: doc.document.page_count,
@@ -2671,9 +2671,9 @@ function maskAddress(value) {
   return `${local.slice(0, 1)}${'*'.repeat(Math.max(2, Math.min(6, local.length - 1)))}${email.slice(at)}`;
 }
 
-function eligibleIdentitySigners(app, doc) {
+function eligibleIdentitySigners(app, doc, mod) {
   const keys = walletKeys(app);
-  return (doc?.users || []).map((user, index) => ({ user, index })).filter(({ user, index }) => {
+  const eligible = (doc?.users || []).map((user, index) => ({ user, index })).filter(({ user, index }) => {
     const hasField = (doc.actions || []).some((action) => {
       return action.user === index && (action.type === 'signature' || action.type === 'initial');
     });
@@ -2686,6 +2686,9 @@ function eligibleIdentitySigners(app, doc) {
     }
     return !verificationSatisfied(app, doc, user);
   });
+  // A personal invitation link says which signer it was sent to.
+  const invited = eligible.filter(({ index }) => index === mod?.invitedSigner);
+  return invited.length ? invited : eligible;
 }
 
 function needsIdentityGate(app, doc, mod) {
@@ -2696,27 +2699,37 @@ function needsIdentityGate(app, doc, mod) {
   if (!doc) {
     return false;
   }
-  const index = recognizedSignerIndex(app, doc);
+  const index = recognizedSignerIndex(app, doc, mod);
   if (index != null && verificationSatisfied(app, doc, doc.users[index])) {
     return false;
   }
-  return eligibleIdentitySigners(app, doc).length > 0;
+  return eligibleIdentitySigners(app, doc, mod).length > 0;
 }
 
-function recognizedSignerIndex(app, doc) {
+function recognizedSignerIndex(app, doc, mod) {
   const keys = walletKeys(app);
   if (!keys.length) {
     return null;
   }
-  const index = (doc?.users || []).findIndex((user) => keys.includes(String(user?.publickey || '').trim()));
+  const mine = (user) => keys.includes(String(user?.publickey || '').trim());
+  // Two signers can share one device (a couple, or an agent's office). The
+  // invitation that was opened decides which of them is signing now.
+  const invited = doc?.users?.[mod?.invitedSigner];
+  if (invited && mine(invited)) {
+    return mod.invitedSigner;
+  }
+  if (invited && !String(invited.publickey || '').trim()) {
+    return null;
+  }
+  const index = (doc?.users || []).findIndex(mine);
   return index >= 0 ? index : null;
 }
 
-function signingReady(app, doc) {
+function signingReady(app, doc, mod) {
   if (!doc?.finalized) {
     return true;
   }
-  const index = recognizedSignerIndex(app, doc);
+  const index = recognizedSignerIndex(app, doc, mod);
   if (index == null) {
     return true;
   }

@@ -7,7 +7,6 @@ const {
   redeemEmail
 } = require('../../../mods/saitosign/lib/share-server');
 const { UNSIGNED_UPLOAD } = require('../../../mods/saitosign/lib/signature-merge');
-const { emailVerificationMessage } = require('../../../mods/saitosign/lib/auth');
 
 function app() {
   return {
@@ -87,35 +86,21 @@ test('two recipients receive different secrets for the same document', () => {
   assert.equal(again[1].verify_secret, recipients[1].verify_secret);
 });
 
-test('redemption signs the stored email and the transaction public key', async () => {
+test('the invitation link says who was invited but never confirms the email', async () => {
   const recipients = assignRecipientSecrets(app(), [
     { email: 'ada@example.com', signerIndex: 0 },
     { email: 'bea@example.com', signerIndex: 1 }
   ]);
-  const mod = shareMod(recipients);
-  const result = await redeemEmail(mod, {
+  const result = await redeemEmail(shareMod(recipients), {
     document_id: 'doc-1',
     token: 'share-token',
     verify_secret: recipients[0].verify_secret,
     email: 'bea@example.com',
     publickey: 'attacker-key'
-  }, txFor('ada-key'));
-  assert.equal(result.success, true);
-  assert.equal(result.email, 'ada@example.com');
-  assert.equal(result.signer_publickey, 'ada-key');
-  assert.equal(result.publickey, 'server-key');
-  assert.equal(result.message, emailVerificationMessage('ada@example.com', 'ada-key'));
-  assert.equal(result.signature, `sig:server-key:${result.message}`);
-
-  const forwarded = await redeemEmail(mod, {
-    document_id: 'doc-1',
-    token: 'share-token',
-    verify_secret: recipients[0].verify_secret
-  }, txFor('other-wallet'));
-  assert.equal(forwarded.success, true);
-  assert.equal(forwarded.email, 'ada@example.com');
-  assert.equal(forwarded.signer_publickey, 'other-wallet');
-  assert.equal(forwarded.message, emailVerificationMessage('ada@example.com', 'other-wallet'));
+  }, txFor('forwarded-to-someone-else'));
+  // No signature from the server: whoever holds the link still needs the code
+  // that goes to Ada's email.
+  assert.deepEqual(result, { success: true, email: 'ada@example.com', signer_index: 0 });
 });
 
 test('a secret from another document, an expired share, and an unsigned request do not redeem', async () => {

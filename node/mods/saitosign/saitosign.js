@@ -22,7 +22,7 @@ const { buildDocumentArchive, textFromZip } = require('./lib/archive');
 const Main = require('./lib/ui/main');
 const HomePage = require('./index');
 const { CHOOSE_MESSAGE } = require('./lib/upload');
-const { verifyEmail, signEmailVerification, myKeychainEmail, rememberVerifiedEmails, rememberEmail, documentUnchanged, createCreatorProof, verifyCreatorProof, finalizeDocument, verifyFinalization, signingConfigurationError, requireEmailVerification, walletKeys, rememberAcceptedSignatures, allActionsSigned, verifyServerAttestation } = require('./lib/auth');
+const { verifyEmail, signEmailVerification, myKeychainEmail, rememberVerifiedEmails, documentUnchanged, createCreatorProof, verifyCreatorProof, finalizeDocument, verifyFinalization, signingConfigurationError, requireEmailVerification, walletKeys, rememberAcceptedSignatures, allActionsSigned, verifyServerAttestation } = require('./lib/auth');
 const { loadDraft, saveDraft, clearDraft, claimDraft } = require('./lib/draft');
 const { issueCode, redeemCode } = require('./lib/email-code');
 const {
@@ -41,7 +41,8 @@ const { handleShareRequest } = require('./lib/share-server');
 const { sendShare, payloadForUpload, requestCompletedArchive, documentFromStored } = require('./lib/share-client');
 const { importFailure } = require('./lib/share-protocol');
 const { readShareParameters, readRecipientSecret, locationWithoutRecipientSecret } = require('./lib/share-access');
-const { acceptableEmailProof, applyEmailProof, restartSignerWallet, restoreWalletProgress } = require('./lib/recipient-proof');
+const { reuseEmailProof } = require('./lib/verification-records');
+const { signerIndexForEmail, restartSignerWallet, restoreWalletProgress } = require('./lib/recipient-proof');
 
 function currentShareParameters(app) {
   const located = readShareParameters(
@@ -476,66 +477,68 @@ class SaitoSign extends ModTemplate {
     if (!result?.success) {
       return;
     }
-    const proof = {
-      email: result.email,
-      publickey: result.signer_publickey,
-      serverKey: result.publickey,
-      message: result.message,
-      signature: result.signature
-    };
-    if (!acceptableEmailProof(this.app, proof)) {
+    const document = this.document;
+    const index = signerIndexForEmail(document, result.email);
+    if (index < 0) {
       return;
     }
-    const outcome = applyEmailProof(this.document, proof, this.app);
-    if (outcome.status === 'mismatch') {
-      this.pendingInvitationProof = proof;
-      this.main?.workspace?.offerWalletRestart(outcome);
+    this.invitedSigner = index;
+    const user = document.users[index];
+    const bound = String(user.publickey || '').trim();
+    if (bound && !walletKeys(this.app).includes(bound)) {
+      if (!document.serverFinalization) {
+        this.pendingWalletRestart = index;
+        this.main?.workspace?.offerWalletRestart({
+          name: String(user.name || '').trim(),
+          email: result.email,
+          signed: (user.signatures || []).length > 0
+        });
+      }
       return;
     }
-    if (outcome.status !== 'applied') {
-      return;
+    if (!(await this.useKnownEmail(index))) {
+      this.refreshWorkspace();
     }
-    await this.keepInvitationProof(proof);
   }
 
-  async keepInvitationProof(proof) {
-    rememberEmail(this.app, proof.publickey, proof.email);
+  // True when this email was confirmed on this device in the last 30 days, so
+  // no new code is needed.
+  async useKnownEmail(index) {
+    const user = this.document?.users?.[index];
+    if (!user || this.document.serverFinalization
+      || !reuseEmailProof(this.app, user, walletKeys(this.app)[0])) {
+      return false;
+    }
+    this.document.edited = true;
     rememberVerifiedEmails(this.app, this.document);
     await this.persistDraft({
-      code: proof.signature,
       document: copy(this.document),
       shareId: this.share?.id || ''
     });
     this.invitationSecret = '';
     this.clearInvitationLocation();
     this.refreshWorkspace();
+    return true;
   }
 
   async acceptWalletRestart() {
-    const proof = this.pendingInvitationProof;
-    if (!proof || !this.document) {
-      return;
-    }
-    const outcome = applyEmailProof(this.document, proof, this.app);
-    if (outcome.status !== 'mismatch') {
-      return;
-    }
-    if (!restartSignerWallet(this.document, outcome.index)) {
-      return;
-    }
-    const applied = applyEmailProof(this.document, proof, this.app);
-    if (applied.status !== 'applied') {
+    const index = this.pendingWalletRestart;
+    this.pendingWalletRestart = null;
+    if (!Number.isInteger(index) || !restartSignerWallet(this.document, index)) {
       return;
     }
     if (this.share) {
       this.share.restartSigner = true;
     }
-    this.pendingInvitationProof = null;
-    await this.keepInvitationProof(proof);
+    if (await this.useKnownEmail(index)) {
+      return;
+    }
+    this.refreshWorkspace();
+    this.main?.workspace?.openIdentityVerification(index);
   }
 
   declineWalletRestart() {
-    this.pendingInvitationProof = null;
+    this.pendingWalletRestart = null;
     this.invitationSecret = '';
     this.clearInvitationLocation();
   }
@@ -978,6 +981,7 @@ class SaitoSign extends ModTemplate {
     if (options.receivedBy === 'link' || options.receivedBy === 'file') {
       this.receivedBy = options.receivedBy;
       if (options.receivedBy === 'file') {
+        this.invitedSigner = null;
         this.share = null;
         this.shareGate = null;
       }
@@ -985,6 +989,7 @@ class SaitoSign extends ModTemplate {
       // QA 22 Dec: a new upload is not the document this tab sent or opened
       // before. Left in place, clicking the page did nothing.
       this.receivedBy = '';
+      this.invitedSigner = null;
       this.share = null;
       this.shareGate = null;
     }
