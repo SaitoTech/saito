@@ -34,6 +34,9 @@ function waitingLabel(transfer) {
     }
     return 'Waiting for deposit verification';
   }
+  if (transfer.mode === 'manual' && transfer.status === 'succeeded' && transfer.outbound_amount) {
+    return transfer.outbound_tx_hash ? `Completed · ${transfer.outbound_tx_hash}` : 'Completed';
+  }
   return 'No administrative action for this status';
 }
 
@@ -76,6 +79,15 @@ function actionControl(transfer, advancing) {
     )}" placeholder="Deposit hash" ${disabled} /><button type="button" class="admin-button admin-payments-action" data-payment-id="${escapeHtml(
       transfer.id
     )}" data-payment-action="verify-migration" ${disabled}>Verify deposit</button>`;
+  }
+  if (transfer.action?.action === 'complete-outbound') {
+    return `<input class="admin-input" data-outbound-reference="${escapeHtml(
+      transfer.id
+    )}" placeholder="Optional payment reference" ${disabled} /><button type="button" class="admin-button admin-payments-action" data-payment-id="${escapeHtml(
+      transfer.id
+    )}" data-payment-action="complete-outbound" ${disabled}>${escapeHtml(
+      transfer.action.label || 'Mark as paid'
+    )}</button>`;
   }
   if (transfer.action?.action && transfer.action?.label) {
     return `<button type="button" class="admin-button admin-payments-action" data-payment-id="${escapeHtml(
@@ -316,7 +328,9 @@ function transferTable(rows, advancing) {
               <td>${escapeHtml(transfer.purpose || '')}</td>
               <td>${identifierCell(owner)}</td>
               <td>${escapeHtml(inbound)}${identifierCell(remote)}${identifierCell(transfer.inbound_tx_hash)}</td>
-              <td>${escapeHtml(outbound)}</td>
+              <td>${escapeHtml(outbound)}${identifierCell(transfer.outbound_address)}${identifierCell(
+                transfer.outbound_tx_hash
+              )}</td>
               <td>${escapeHtml(transfer.status)}</td>
               <td>
                 <div class="admin-payments-actions">

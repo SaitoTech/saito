@@ -26,8 +26,36 @@ function formatAmount(value) {
   return amount.toLocaleString('en-US', { maximumFractionDigits: 8 });
 }
 
-module.exports = ({ rows = [] } = {}) => {
+function formatDate(value) {
+  const time = Number(value);
+  if (!Number.isFinite(time) || time <= 0) {
+    return '';
+  }
+  return new Date(time).toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
+}
+
+function statusLabel(value) {
+  if (value === 'accepted') {
+    return 'Accepted';
+  }
+  if (value === 'submitted') {
+    return 'Queued for manual payment';
+  }
+  if (value === 'forward_failed') {
+    return 'Forwarding failed';
+  }
+  if (value === 'completed') {
+    return 'Completed';
+  }
+  if (value === 'rejected') {
+    return 'Rejected';
+  }
+  return String(value || '');
+}
+
+module.exports = ({ rows = [], withdrawals = [] } = {}) => {
   const hasEligible = rows.some((row) => decimalIsPositive(row.eligible));
+  const history = Array.isArray(withdrawals) ? withdrawals : [];
   const body = hasEligible
     ? rows
         .map((row) => {
@@ -56,6 +84,36 @@ module.exports = ({ rows = [] } = {}) => {
         .join('')
     : '';
 
+  const historyBody = history.length
+    ? `<section class="store-withdrawals store-withdrawal-history">
+        <h3>Withdrawal history</h3>
+        <table class="history">
+          <thead>
+            <tr>
+              <th>Amount</th>
+              <th>Destination</th>
+              <th>Requested</th>
+              <th>Status</th>
+              <th>Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${history
+              .map(
+                (row) => `<tr>
+                  <td>${escapeHtml(formatAmount(row.withdrawal_amount))} ${escapeHtml(row.ticker || '')}</td>
+                  <td>${escapeHtml(row.withdrawal_address || '')}</td>
+                  <td>${escapeHtml(formatDate(row.created_at))}</td>
+                  <td>${escapeHtml(statusLabel(row.status))}</td>
+                  <td>${escapeHtml(row.payment_reference || '')}</td>
+                </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </section>`
+    : '';
+
   return `
     <div class="storefront-admin">
       <div class="store-admin-page-header">
@@ -68,12 +126,15 @@ module.exports = ({ rows = [] } = {}) => {
           <tbody>${body}</tbody>
         </table>
       </section>`
-          : `<div class="storefront-empty">
+          : history.length
+            ? ''
+            : `<div class="storefront-empty">
         <div class="empty store-empty-state">
           <p>You have no balance in non-SAITO cryptocurrencies.</p>
         </div>
       </div>`
       }
+      ${historyBody}
     </div>
   `;
 };

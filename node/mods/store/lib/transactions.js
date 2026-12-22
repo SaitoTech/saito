@@ -1260,6 +1260,10 @@ module.exports = {
     return this.requestStorePeer('store-load-proceeds', { module: 'Store' }, true);
   },
 
+  requestWithdrawals() {
+    return this.requestStorePeer('store-load-withdrawals', { module: 'Store' }, true);
+  },
+
   recordStoreView({ store_key = '', kind = '', target_id = '' } = {}) {
     return this.requestStorePeer(
       'store-record-view',
@@ -1347,6 +1351,19 @@ module.exports = {
     return 0;
   },
 
+  async receiveWithdrawalsRequest(tx, mycallback = null) {
+    if (!this.app.BROWSER && mycallback != null) {
+      const sender = verifyTransactionSender(this.app, tx);
+      if (!sender) {
+        mycallback({ err: 'Unauthorized', withdrawals: [] });
+        return 1;
+      }
+      mycallback(await this.withdrawals.loadMerchantHistory(sender));
+      return 1;
+    }
+    return 0;
+  },
+
   requestWithdrawalQuote({ ticker = '', withdrawal_address = '' } = {}) {
     return this.requestStorePeer(
       'store-withdrawal-quote',
@@ -1421,6 +1438,9 @@ module.exports = {
     }
     if (request === 'store-load-proceeds') {
       return this.receiveProceedsRequest(tx, mycallback);
+    }
+    if (request === 'store-load-withdrawals') {
+      return this.receiveWithdrawalsRequest(tx, mycallback);
     }
     if (request === 'store-withdrawal-quote') {
       return this.receiveWithdrawalQuoteRequest(tx, mycallback);

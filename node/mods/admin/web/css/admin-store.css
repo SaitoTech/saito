@@ -61,6 +61,70 @@
   color: #b42318;
 }
 
+.admin-store-withdrawals {
+  margin-top: 2.5rem;
+}
+
+.admin-store-withdrawals-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.admin-store-withdrawals h2,
+.admin-store-withdrawals h3 {
+  margin: 1.25rem 0 0.75rem;
+}
+
+.admin-store-withdrawals-head h2 {
+  margin: 0;
+}
+
+.admin-store-review {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1.25rem;
+}
+
+.admin-store-review div {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.admin-store-review dt {
+  color: #6b7280;
+  font-size: 0.85rem;
+}
+
+.admin-store-review dd {
+  margin: 0;
+}
+
+.admin-store-checks {
+  margin: 0 0 1.25rem;
+  padding-left: 1.2rem;
+}
+
+.admin-store-resolve {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 36rem;
+  margin-top: 1.25rem;
+}
+
+.admin-store-resolve label {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.admin-store-resolve-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
 .admin-store [data-store-navigation] {
   margin-top: 2rem;
 }

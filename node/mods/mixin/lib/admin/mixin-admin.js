@@ -692,6 +692,37 @@ class MixinAdmin {
       this.refresh();
       return this.verifyMigration(id, amount, hash);
     }
+    if (action === 'complete-outbound') {
+      const payment_reference =
+        document.querySelector(`[data-outbound-reference="${id}"]`)?.value || '';
+      this.advancing = true;
+      this.error = '';
+      this.refresh();
+      await this.sendAdminRequest(
+        'update-admin-config',
+        {
+          module_id: 'mixin',
+          data: {
+            id,
+            action,
+            payment_reference,
+            search: this.search,
+            purpose: this.purpose,
+            page: this.page
+          }
+        },
+        (res) => {
+          this.advancing = false;
+          if (res?.err) {
+            this.error = res.err;
+          } else {
+            this.applyResult(res.result);
+          }
+          this.refresh();
+        }
+      );
+      return;
+    }
     this.advancing = true;
     this.error = '';
     this.refresh();

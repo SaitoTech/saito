@@ -1478,6 +1478,10 @@ class Mixin extends ModTemplate {
             await this.approveManualMigration(config.id);
             return getConfig(config);
           }
+          if (config.action === 'complete-outbound') {
+            await this.database.recordOutboundCompletion(config.id, config.payment_reference);
+            return getConfig(config);
+          }
           await testing.advanceTransfer(config.id, config.action);
           return getConfig(config);
         }

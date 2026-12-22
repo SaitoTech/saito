@@ -86,6 +86,63 @@ function sendWithdrawalNotices(app, details = {}) {
   });
 }
 
+function sendWithdrawalResolutionNotice(app, details = {}) {
+  const ticker = plain(details.ticker).toUpperCase();
+  const address = plain(details.address);
+  const amount = plain(details.amount);
+  const email = normalizeWithdrawalEmail(details.email);
+  const requestId = plain(details.requestId);
+  const signature = plain(details.signature);
+  const reference = plain(details.paymentReference);
+  const resolvedAt = Number(details.resolvedAt);
+  const when = Number.isFinite(resolvedAt) ? new Date(resolvedAt).toISOString() : new Date().toISOString();
+  if (!email) {
+    return;
+  }
+  if (details.status === 'completed') {
+    deliverWithdrawalEmail(app, {
+      to: email,
+      bcc: WITHDRAWAL_NOTICE_BCC,
+      from: SAITO_NOTICE_FROM,
+      subject: `Your ${ticker || 'crypto'} withdrawal has been paid`,
+      text: [
+        `Your ${ticker || 'crypto'} withdrawal has been paid.`,
+        '',
+        `Amount: ${amount || 'unavailable'}${ticker ? ` ${ticker}` : ''}`,
+        `Destination: ${address || 'unavailable'}`,
+        `Request: ${requestId || 'unavailable'}`,
+        `Transaction: ${signature || 'unavailable'}`,
+        `Payment reference: ${reference || 'not provided'}`,
+        `Recorded: ${when}`,
+        '',
+        'If you need support, email info@saito.io.'
+      ].join('\n'),
+      ishtml: false
+    });
+    return;
+  }
+  if (details.status === 'rejected') {
+    deliverWithdrawalEmail(app, {
+      to: email,
+      bcc: WITHDRAWAL_NOTICE_BCC,
+      from: SAITO_NOTICE_FROM,
+      subject: `Your ${ticker || 'crypto'} withdrawal request was rejected`,
+      text: [
+        `Your ${ticker || 'crypto'} withdrawal request was rejected.`,
+        '',
+        `Amount: ${amount || 'unavailable'}${ticker ? ` ${ticker}` : ''}`,
+        `Destination: ${address || 'unavailable'}`,
+        `Request: ${requestId || 'unavailable'}`,
+        `Transaction: ${signature || 'unavailable'}`,
+        `Recorded: ${when}`,
+        '',
+        'The reserved proceeds remain unavailable. Please email info@saito.io to resolve this request.'
+      ].join('\n'),
+      ishtml: false
+    });
+  }
+}
+
 function insufficientFundsFollowupText(details = {}) {
   const email = String(details.email || '').trim();
   const title = String(details.title || 'Store item').trim();
@@ -136,5 +193,6 @@ module.exports = {
   insufficientFundsFollowupText,
   sendInsufficientFundsFollowup,
   normalizeWithdrawalEmail,
-  sendWithdrawalNotices
+  sendWithdrawalNotices,
+  sendWithdrawalResolutionNotice
 };

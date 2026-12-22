@@ -5,7 +5,14 @@ const {
   web3SaleTicker,
   decimalIsPositive
 } = require('./web3-amount');
-const { normalizeWithdrawalEmail, sendWithdrawalNotices } = require('./email');
+const {
+  normalizeWithdrawalEmail,
+  sendWithdrawalNotices,
+  sendWithdrawalResolutionNotice
+} = require('./email');
+
+const OUTSTANDING_STATUSES = ['accepted', 'submitted', 'forward_failed'];
+const RESOLVED_STATUSES = ['completed', 'rejected'];
 
 const WITHDRAWAL_TTL_MS = 25 * 60 * 1000;
 const EMBEDDED_WITHDRAWAL_REQUEST = 'store-withdrawal';
@@ -401,12 +408,308 @@ class Withdrawals {
     return this.forwardWithdrawal(row.id, tx);
   }
 
+  withdrawalEmail(row) {
+    const tx = this.reconstructSerializedTransaction(row?.saito_tx || '');
+    const message = tx?.returnMessage?.() || {};
+    return normalizeWithdrawalEmail(message.email);
+  }
+
+  parseUuidList(value) {
+    try {
+      const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+      return Array.isArray(parsed) ? parsed.map((item) => String(item || '').trim()) : [];
+    } catch (err) {
+      return [];
+    }
+  }
+
+  merchantWithdrawal(row) {
+    return {
+      id: row.id,
+      request_id: row.request_id,
+      ticker: row.ticker,
+      withdrawal_amount: row.withdrawal_amount,
+      withdrawal_address: row.withdrawal_address,
+      status: row.status,
+      payment_reference: row.payment_reference || '',
+      last_error: row.last_error || '',
+      saito_tx_sig: row.saito_tx_sig,
+      created_at: row.created_at,
+      updated_at: row.updated_at
+    };
+  }
+
+  async loadMerchantHistory(sender = '') {
+    if (!sender) {
+      return { err: 'Unauthorized', withdrawals: [] };
+    }
+    const rows = await this.mod.database.listWithdrawals({ requester: sender });
+    return { withdrawals: (rows || []).map((row) => this.merchantWithdrawal(row)) };
+  }
+
+  async listForAdmin() {
+    const outstanding = await this.mod.database.listWithdrawals({ statuses: OUTSTANDING_STATUSES });
+    const history = await this.mod.database.listWithdrawals({ statuses: RESOLVED_STATUSES });
+    const decorate = async (row) => {
+      const identity = await this.mod.database.returnStoreIdentity(row.requester_publickey);
+      return {
+        ...this.merchantWithdrawal(row),
+        requester_publickey: row.requester_publickey,
+        merchant_name: identity?.name || '',
+        mixin_transfer_id: row.mixin_transfer_id || null
+      };
+    };
+    return {
+      outstanding: await Promise.all((outstanding || []).map(decorate)),
+      history: await Promise.all((history || []).map(decorate))
+    };
+  }
+
+  async reviewWithdrawal(id) {
+    const row = await this.mod.database.loadWithdrawal(id);
+    if (!row) {
+      return { err: 'The withdrawal request was not found.' };
+    }
+    const identity = await this.mod.database.returnStoreIdentity(row.requester_publickey);
+    const transfers = this.parseUuidList(row.transfer_uuids);
+    const payments = this.parseUuidList(row.payment_uuids);
+    const pairs = transfers.map((transfer, index) => ({
+      transfer,
+      payment: payments[index] || ''
+    }));
+    const reserved = await this.mod.database.loadWithdrawalSales(row.request_id);
+    const matched = await this.mod.database.loadSalesByPaymentPairs(pairs);
+    const sales = (reserved || []).map((sale) => {
+      const amount = multiplyDecimalAmount(sale.web3_amount, sale.quantity_sold);
+      const orderMatches =
+        String(sale.order_transfer_uuid || '') === String(sale.transfer_uuid || '') &&
+        String(sale.order_payment_uuid || '') === String(sale.inbound_payment_uuid || '');
+      return {
+        title: sale.title || '',
+        nft_id: sale.nft_id || '',
+        listing_signature: sale.listing_signature || '',
+        sold_at: sale.sold_at,
+        quantity_sold: sale.quantity_sold,
+        ticker: sale.web3_ticker,
+        unit_amount: sale.web3_amount,
+        amount,
+        seller: sale.seller || '',
+        buyer: sale.buyer || '',
+        transfer_uuid: sale.transfer_uuid || '',
+        inbound_payment_uuid: sale.inbound_payment_uuid || '',
+        order_tx_sig: sale.order_tx_sig || '',
+        payment_tx_sig: sale.payment_tx_sig || '',
+        order_status: sale.order_status || '',
+        longest_chain_sold: Number(sale.longest_chain_sold) === 1,
+        reserved_to_request: String(sale.withdrawal_request || '') === String(row.request_id),
+        purchase_identifiers_match: orderMatches
+      };
+    });
+    const reservedPairs = new Set(
+      sales.map((sale) => `${sale.transfer_uuid}\0${sale.inbound_payment_uuid}`)
+    );
+    const quotedPairsMatch =
+      pairs.length > 0 &&
+      pairs.length === sales.length &&
+      pairs.every((pair) => reservedPairs.has(`${pair.transfer}\0${pair.payment}`));
+    const claimedElsewhere = (matched || []).some(
+      (sale) =>
+        String(sale.web3_payment_withdrawal_request || '') &&
+        String(sale.web3_payment_withdrawal_request || '') !== String(row.request_id)
+    );
+    const checks = {
+      sales_found: sales.length > 0,
+      merchant_matches:
+        sales.length > 0 &&
+        sales.every((sale) => String(sale.seller || '') === String(row.requester_publickey || '')),
+      quoted_sales_match: quotedPairsMatch,
+      reserved_to_this_request: sales.length > 0 && sales.every((sale) => sale.reserved_to_request),
+      not_claimed_elsewhere: !claimedElsewhere,
+      purchase_records_present: sales.every((sale) => sale.order_tx_sig && sale.purchase_identifiers_match),
+      longest_chain: sales.every((sale) => sale.longest_chain_sold)
+    };
+    return {
+      withdrawal: {
+        ...this.merchantWithdrawal(row),
+        requester_publickey: row.requester_publickey,
+        merchant_name: identity?.name || '',
+        mixin_transfer_id: row.mixin_transfer_id || null,
+        quote_signature: row.quote_signature,
+        transfer_uuids: transfers,
+        payment_uuids: payments
+      },
+      merchant_name: identity?.name || '',
+      sales,
+      checks,
+      evidence_note:
+        'Store can confirm the sale, the treasury-signed purchase identifiers, and the current reservation. Store does not re-observe the original Mixin deposit. The inbound payment UUID is the payment hash copied onto the purchase and sale records.'
+    };
+  }
+
+  async revalidateWithdrawal(row) {
+    if (!row || !OUTSTANDING_STATUSES.includes(row.status)) {
+      return { err: 'That withdrawal is no longer outstanding.' };
+    }
+    const transfers = this.parseUuidList(row.transfer_uuids);
+    const payments = this.parseUuidList(row.payment_uuids);
+    if (!transfers.length || transfers.length !== payments.length) {
+      return { err: 'The withdrawal sale identifiers are not valid.' };
+    }
+    const sales = await this.mod.database.loadWithdrawalSales(row.request_id);
+    if (sales.length !== transfers.length) {
+      return { err: 'The reserved sales no longer match this withdrawal.' };
+    }
+    for (let i = 0; i < transfers.length; i += 1) {
+      const sale = sales.find(
+        (item) =>
+          String(item.transfer_uuid) === transfers[i] &&
+          String(item.inbound_payment_uuid) === payments[i]
+      );
+      if (!sale) {
+        return { err: 'The reserved sales no longer match this withdrawal.' };
+      }
+      if (String(sale.seller || '') !== String(row.requester_publickey || '')) {
+        return { err: 'A reserved sale does not belong to this merchant.' };
+      }
+      if (String(sale.withdrawal_request || '') !== String(row.request_id || '')) {
+        return { err: 'A sale is no longer reserved to this withdrawal.' };
+      }
+      if (Number(sale.longest_chain_sold) !== 1) {
+        return { err: 'A reserved sale is no longer on the longest chain.' };
+      }
+      if (String(sale.web3_ticker || '').toUpperCase() !== String(row.ticker || '').toUpperCase()) {
+        return { err: 'A reserved sale is for a different cryptocurrency.' };
+      }
+      if (
+        String(sale.order_tx_sig || '') === '' ||
+        String(sale.order_transfer_uuid || '') !== String(sale.transfer_uuid || '') ||
+        String(sale.order_payment_uuid || '') !== String(sale.inbound_payment_uuid || '')
+      ) {
+        return { err: 'A reserved sale is missing matching purchase payment identifiers.' };
+      }
+    }
+    const matched = await this.mod.database.loadSalesByPaymentPairs(
+      transfers.map((transfer, index) => ({ transfer, payment: payments[index] }))
+    );
+    if (
+      (matched || []).some(
+        (sale) =>
+          String(sale.web3_payment_withdrawal_request || '') &&
+          String(sale.web3_payment_withdrawal_request || '') !== String(row.request_id)
+      )
+    ) {
+      return { err: 'Those proceeds are reserved to another withdrawal.' };
+    }
+    const total = this.calculateWithdrawalAmount(sales);
+    if (!total || total !== String(row.withdrawal_amount)) {
+      return { err: 'The reserved sale amounts no longer match this withdrawal.' };
+    }
+    return { ok: true };
+  }
+
+  normalizePaymentReference(value) {
+    return String(value ?? '')
+      .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+      .trim()
+      .slice(0, 200);
+  }
+
+  async completeWithdrawal(id, paymentReference = '') {
+    const row = await this.mod.database.loadWithdrawal(id);
+    if (!row) {
+      return { err: 'The withdrawal request was not found.' };
+    }
+    if (row.status === 'completed') {
+      return { withdrawal: this.merchantWithdrawal(row) };
+    }
+    const checked = await this.revalidateWithdrawal(row);
+    if (checked.err) {
+      return checked;
+    }
+    const now = Date.now();
+    const reference = this.normalizePaymentReference(paymentReference);
+    const updated = await this.mod.database.resolveWithdrawal({
+      id: row.id,
+      status: 'completed',
+      payment_reference: reference,
+      updated_at: now
+    });
+    const current = await this.mod.database.loadWithdrawal(row.id);
+    if (Number(updated?.changes || 0) !== 1) {
+      if (current?.status === 'completed') {
+        return { withdrawal: this.merchantWithdrawal(current) };
+      }
+      return { err: 'That withdrawal could not be completed.' };
+    }
+    sendWithdrawalResolutionNotice(this.app, {
+      status: 'completed',
+      ticker: current.ticker,
+      address: current.withdrawal_address,
+      amount: current.withdrawal_amount,
+      email: this.withdrawalEmail(current),
+      requestId: current.request_id,
+      signature: current.saito_tx_sig,
+      paymentReference: current.payment_reference,
+      resolvedAt: current.updated_at
+    });
+    return { withdrawal: this.merchantWithdrawal(current) };
+  }
+
+  async rejectWithdrawal(id, reason = '') {
+    const row = await this.mod.database.loadWithdrawal(id);
+    if (!row) {
+      return { err: 'The withdrawal request was not found.' };
+    }
+    if (row.status === 'rejected') {
+      return { withdrawal: this.merchantWithdrawal(row) };
+    }
+    const checked = await this.revalidateWithdrawal(row);
+    if (checked.err) {
+      return checked;
+    }
+    const now = Date.now();
+    const updated = await this.mod.database.resolveWithdrawal({
+      id: row.id,
+      status: 'rejected',
+      last_error: String(reason || 'Rejected by the Store administrator.').slice(0, 300),
+      updated_at: now
+    });
+    const current = await this.mod.database.loadWithdrawal(row.id);
+    if (Number(updated?.changes || 0) !== 1) {
+      if (current?.status === 'rejected') {
+        return { withdrawal: this.merchantWithdrawal(current) };
+      }
+      return { err: 'That withdrawal could not be rejected.' };
+    }
+    sendWithdrawalResolutionNotice(this.app, {
+      status: 'rejected',
+      ticker: current.ticker,
+      address: current.withdrawal_address,
+      amount: current.withdrawal_amount,
+      email: this.withdrawalEmail(current),
+      requestId: current.request_id,
+      signature: current.saito_tx_sig,
+      resolvedAt: current.updated_at
+    });
+    return { withdrawal: this.merchantWithdrawal(current) };
+  }
+
   async resumeWithdrawal(row, tx) {
     if (row.status === 'submitted') {
       return {
         status: 'submitted',
         message:
           'Withdrawal request submitted to the treasury. The external cryptocurrency has not been sent.',
+        id: row.id
+      };
+    }
+    if (row.status === 'completed' || row.status === 'rejected') {
+      return {
+        status: row.status,
+        message:
+          row.status === 'completed'
+            ? 'This withdrawal has already been recorded as paid.'
+            : 'This withdrawal was rejected. Please email info@saito.io.',
         id: row.id
       };
     }
@@ -434,6 +737,9 @@ class Withdrawals {
           'Withdrawal request submitted to the treasury. The external cryptocurrency has not been sent.',
         id: row.id
       };
+    }
+    if (row.status === 'completed' || row.status === 'rejected') {
+      return this.resumeWithdrawal(row, tx);
     }
     const treasury = row.treasury_publickey;
     let result;

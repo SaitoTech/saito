@@ -13,6 +13,7 @@ class AdminWithdrawals {
     this.container = container;
     this.overlay = new WithdrawalOverlay(app, mod);
     this.balances = {};
+    this.withdrawals = [];
 
     this.app.connection.on('saito-purchase-cryptos', () => {
       if (!this.isVisible()) {
@@ -83,6 +84,26 @@ class AdminWithdrawals {
     }
   }
 
+  async loadHistory() {
+    try {
+      const response = await this.mod.requestWithdrawals();
+      this.withdrawals = Array.isArray(response?.withdrawals) ? response.withdrawals : [];
+    } catch (err) {
+      this.withdrawals = [];
+    }
+  }
+
+  ensureStyles() {
+    if (typeof document === 'undefined' || document.querySelector('link[data-store-withdrawals]')) {
+      return;
+    }
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = '/store/css/store-withdrawals.css';
+    link.setAttribute('data-store-withdrawals', '');
+    document.head.appendChild(link);
+  }
+
   render(container = '', options = {}) {
     if (container) {
       this.container = container;
@@ -91,18 +112,19 @@ class AdminWithdrawals {
       return;
     }
 
+    this.ensureStyles();
     if (options.requestTickers !== false) {
       requestStoreWeb3Tickers(this.app);
     }
     this.app.browser.replaceElementContentBySelector(
-      AdminWithdrawalsTemplate({ rows: this.returnRows() }),
+      AdminWithdrawalsTemplate({ rows: this.returnRows(), withdrawals: this.withdrawals }),
       this.container
     );
     this.attachEvents();
   }
 
   async show() {
-    await this.loadBalances();
+    await Promise.all([this.loadBalances(), this.loadHistory()]);
     this.render();
   }
 

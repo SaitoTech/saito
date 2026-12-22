@@ -75,6 +75,36 @@
   padding: var(--saito-space-lg) 0;
 }
 
+.store-withdrawal-history {
+  max-width: 56rem;
+}
+
+.store-withdrawal-history h3 {
+  margin: 0;
+  font-size: var(--font-size-medium);
+  font-family: var(--saito-font-medium);
+  font-weight: normal;
+}
+
+.store-withdrawal-history .history {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.store-withdrawal-history .history th,
+.store-withdrawal-history .history td {
+  padding: 0.75rem 0.6rem 0.75rem 0;
+  border-bottom: 1px solid var(--saito-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.store-withdrawal-history .history th {
+  color: var(--saito-muted-foreground);
+  font-weight: normal;
+}
+
 .saito-overlay > .store-withdrawal {
   width: min(92vw, 42rem);
   padding: var(--saito-space-lg);

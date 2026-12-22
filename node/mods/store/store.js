@@ -623,15 +623,33 @@ class Store extends ModTemplate {
       return {
         id: this.returnSlug(),
         name: this.name,
-        getConfig: async () => this.returnWeb3AdminConfig(),
+        getConfig: async (request = {}) => {
+          const config = this.returnWeb3AdminConfig();
+          if (request.action === 'review-withdrawal') {
+            const review = await this.withdrawals.reviewWithdrawal(request.id);
+            if (review.err) {
+              throw new Error(review.err);
+            }
+            return { ...config, review };
+          }
+          return { ...config, ...(await this.withdrawals.listForAdmin()) };
+        },
         updateConfig: async (config = {}) => {
           if (config.action === 'disable') {
-            return this.saveWeb3PaymentOptions({ enabled: false });
+            this.saveWeb3PaymentOptions({ enabled: false });
+            return {
+              ...this.returnWeb3AdminConfig(),
+              ...(await this.withdrawals.listForAdmin())
+            };
           }
           if (config.action === 'authorize') {
             const submitted = String(config.treasury_publickey || '').trim();
             if (!submitted) {
-              return this.saveWeb3PaymentOptions({ enabled: false, treasury_publickey: '' });
+              this.saveWeb3PaymentOptions({ enabled: false, treasury_publickey: '' });
+              return {
+                ...this.returnWeb3AdminConfig(),
+                ...(await this.withdrawals.listForAdmin())
+              };
             }
             if (
               typeof this.app.crypto?.isPublicKey === 'function' &&
@@ -639,10 +657,37 @@ class Store extends ModTemplate {
             ) {
               throw new Error('That is not a valid Saito public key.');
             }
-            return this.saveWeb3PaymentOptions({
+            this.saveWeb3PaymentOptions({
               enabled: true,
               treasury_publickey: submitted
             });
+            return {
+              ...this.returnWeb3AdminConfig(),
+              ...(await this.withdrawals.listForAdmin())
+            };
+          }
+          if (config.action === 'complete-withdrawal') {
+            const result = await this.withdrawals.completeWithdrawal(
+              config.id,
+              config.payment_reference
+            );
+            if (result.err) {
+              throw new Error(result.err);
+            }
+            return {
+              ...this.returnWeb3AdminConfig(),
+              ...(await this.withdrawals.listForAdmin())
+            };
+          }
+          if (config.action === 'reject-withdrawal') {
+            const result = await this.withdrawals.rejectWithdrawal(config.id, config.reason);
+            if (result.err) {
+              throw new Error(result.err);
+            }
+            return {
+              ...this.returnWeb3AdminConfig(),
+              ...(await this.withdrawals.listForAdmin())
+            };
           }
           throw new Error('Unsupported Store configuration action.');
         }

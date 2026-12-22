@@ -73,6 +73,7 @@ const TRANSFER_FIELDS = [
   'outbound_tx_hash',
   'outbound_tx_id',
   'outbound_sent_at',
+  'outbound_settled_at',
   'outbound_block_id',
   'outbound_block_hash',
   'outbound_confirmation_block_id',
@@ -776,6 +777,63 @@ class Database {
     await this.run(`UPDATE transfers SET ${assignments.join(', ')} WHERE id = $id`, params);
   }
 
+  /**
+   * Record that a manual outbound transfer was paid outside this system.
+   * This writes the existing outbound reference and completion fields only.
+   */
+  async recordOutboundCompletion(id, reference = '') {
+    const transferId = Number(id);
+    if (!Number.isInteger(transferId) || transferId <= 0) {
+      throw new Error('No transfer matches that id.');
+    }
+    return this.withImmediateTransaction(async (db) => {
+      const rows = await db.all(`SELECT * FROM transfers WHERE id = $id`, { $id: transferId });
+      const row = rows?.[0];
+      if (!row) {
+        throw new Error('No transfer matches that id.');
+      }
+      if (Number(row.excluded) === 1) {
+        throw new Error('That transfer is excluded from processing.');
+      }
+      if (row.mode !== 'manual' || !String(row.outbound_amount || '').trim()) {
+        throw new Error('That transfer is not an outstanding manual outbound payment.');
+      }
+      const paymentReference = String(reference || '').trim();
+      if (row.status === 'succeeded') {
+        if (!paymentReference || String(row.outbound_tx_hash || '') === paymentReference) {
+          return row;
+        }
+        throw new Error('That transfer is already recorded as completed.');
+      }
+      if (row.status !== 'other') {
+        throw new Error('That transfer is not awaiting manual outbound completion.');
+      }
+      const now = Date.now();
+      const result = await db.run(
+        `UPDATE transfers
+            SET status = 'succeeded',
+                outbound_tx_hash = $reference,
+                outbound_settled_at = $settled_at,
+                updated_at = $updated_at
+          WHERE id = $id
+            AND excluded = 0
+            AND mode = 'manual'
+            AND status = 'other'`,
+        {
+          $reference: paymentReference,
+          $settled_at: now,
+          $updated_at: now,
+          $id: transferId
+        }
+      );
+      if (Number(result?.changes || 0) !== 1) {
+        throw new Error('That transfer could not be recorded as completed.');
+      }
+      const updated = await db.all(`SELECT * FROM transfers WHERE id = $id`, { $id: transferId });
+      return updated?.[0] || row;
+    });
+  }
+
   async getTransfers(criteria = {}) {
     const filters = [];
     const params = {};
@@ -854,15 +912,22 @@ class Database {
       params.$purpose = selected;
     }
     if (!term) {
-      where += ` AND status IN (
-        'inbound_awaiting',
-        'inbound_broadcast',
-        'inbound_confirmed',
-        'outbound_awaiting',
-        'outbound_broadcast',
-        'treasury_submitted',
-        'treasury_accepted',
-        'treasury_rejected'
+      where += ` AND (
+        status IN (
+          'inbound_awaiting',
+          'inbound_broadcast',
+          'inbound_confirmed',
+          'outbound_awaiting',
+          'outbound_broadcast',
+          'treasury_submitted',
+          'treasury_accepted',
+          'treasury_rejected'
+        )
+        OR (
+          mode = 'manual'
+          AND outbound_amount <> ''
+          AND status IN ('other', 'succeeded')
+        )
       )`;
     } else {
       params.$q = term;
@@ -873,7 +938,10 @@ class Database {
         'inbound_address = $q',
         'inbound_sender = $q',
         'outbound_address = $q',
-        'outbound_sender = $q'
+        'outbound_sender = $q',
+        'outbound_tx_hash = $q',
+        'request_id = $q',
+        'CAST(id AS TEXT) = $q'
       ];
       if (/^0x[a-fA-F0-9]{40}$/i.test(term)) {
         params.$ql = term.toLowerCase();

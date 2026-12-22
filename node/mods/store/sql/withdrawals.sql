@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS store_withdrawals (
   status TEXT NOT NULL,
   last_error TEXT NOT NULL DEFAULT '',
   mixin_transfer_id INTEGER,
+  payment_reference TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL DEFAULT 0
 );

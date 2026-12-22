@@ -169,12 +169,22 @@ class TransferTesting {
       outbound_address: transfer.outbound_address || '',
       outbound_sender: transfer.outbound_sender || '',
       outbound_tx_sig: transfer.outbound_tx_sig || '',
+      outbound_tx_hash: transfer.outbound_tx_hash || '',
+      outbound_settled_at: transfer.outbound_settled_at || '',
+      request_id: transfer.request_id || '',
       publickey: transfer.publickey || '',
       action: this.nextAction(transfer)
     };
   }
 
   nextAction(transfer) {
+    if (
+      transfer.mode === 'manual' &&
+      transfer.status === 'other' &&
+      String(transfer.outbound_amount || '').trim()
+    ) {
+      return { action: 'complete-outbound', label: 'Mark as paid' };
+    }
     if (transfer.purpose === 'store-purchase') {
       if (transfer.status === 'inbound_awaiting') {
         return { action: 'detect-inbound', label: 'Mark inbound payment detected' };

@@ -317,6 +317,13 @@ class Database {
     for (const sql of statements) {
       await db.exec(sql);
     }
+    try {
+      await db.exec(
+        `ALTER TABLE store_withdrawals ADD COLUMN payment_reference TEXT NOT NULL DEFAULT ''`
+      );
+    } catch (err) {
+      // column already exists
+    }
   }
 
   async ensureStoreAnalytics() {
@@ -3447,7 +3454,7 @@ class Database {
       return this.app.storage.runDatabase(
         `UPDATE store_withdrawals
          SET status = 'submitted', last_error = '', mixin_transfer_id = $transfer, updated_at = $now
-         WHERE id = $id AND status <> 'submitted'`,
+         WHERE id = $id AND status IN ('accepted', 'forward_failed')`,
         {
           $transfer: withdrawal.mixin_transfer_id,
           $now: now,
@@ -3459,7 +3466,7 @@ class Database {
     return this.app.storage.runDatabase(
       `UPDATE store_withdrawals
        SET status = 'forward_failed', last_error = $error, updated_at = $now
-       WHERE id = $id AND status <> 'submitted'`,
+       WHERE id = $id AND status IN ('accepted', 'forward_failed')`,
       {
         $error: withdrawal.last_error || '',
         $now: now,
@@ -3467,6 +3474,142 @@ class Database {
       },
       this.dbname
     );
+  }
+
+  async listWithdrawals({ requester = '', statuses = [] } = {}) {
+    const filters = [];
+    const params = {};
+    const key = String(requester || '').trim();
+    if (key) {
+      filters.push('requester_publickey = $requester');
+      params.$requester = key;
+    }
+    const wanted = (Array.isArray(statuses) ? statuses : [])
+      .map((status) => String(status || '').trim())
+      .filter(Boolean);
+    if (wanted.length) {
+      filters.push(`status IN (${wanted.map((_, index) => `$status_${index}`).join(', ')})`);
+      wanted.forEach((status, index) => {
+        params[`$status_${index}`] = status;
+      });
+    }
+    const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
+    const rows = await this.app.storage.queryDatabase(
+      `SELECT * FROM store_withdrawals ${where} ORDER BY created_at DESC, id DESC`,
+      params,
+      this.dbname
+    );
+    return rows || [];
+  }
+
+  async loadWithdrawalSales(requestId = '') {
+    const request = String(requestId || '').trim();
+    if (!request) {
+      return [];
+    }
+    const rows = await this.app.storage.queryDatabase(
+      `SELECT listing_sales.id AS sale_id,
+              listing_sales.signature AS listing_signature,
+              listing_sales.block_hash_listed AS block_hash_listed,
+              listing_sales.sold_at AS sold_at,
+              listing_sales.quantity_sold AS quantity_sold,
+              listing_sales.web3_ticker AS web3_ticker,
+              listing_sales.web3_amount AS web3_amount,
+              listing_sales.seller AS seller,
+              listing_sales.buyer AS buyer,
+              listing_sales.block_id_sold AS block_id_sold,
+              listing_sales.longest_chain_sold AS longest_chain_sold,
+              listing_sales.transfer_uuid AS transfer_uuid,
+              listing_sales.inbound_payment_uuid AS inbound_payment_uuid,
+              listing_sales.web3_payment_withdrawal_request AS withdrawal_request,
+              listing_sales.web3_payment_withdrawal_processed AS withdrawal_processed,
+              listings.nft_id AS nft_id,
+              IFNULL(summary.title, '') AS title,
+              orders.order_tx_sig AS order_tx_sig,
+              orders.payment_tx_sig AS payment_tx_sig,
+              orders.status AS order_status,
+              orders.inbound_payment_uuid AS order_payment_uuid,
+              orders.transfer_uuid AS order_transfer_uuid
+         FROM listing_sales
+         LEFT JOIN listings
+           ON listings.signature = listing_sales.signature
+          AND listings.block_hash_listed = listing_sales.block_hash_listed
+         LEFT JOIN summary
+           ON summary.nft_id = listings.nft_id
+          AND summary.price = listings.price
+         LEFT JOIN orders
+           ON orders.transfer_uuid = listing_sales.transfer_uuid
+          AND orders.inbound_payment_uuid = listing_sales.inbound_payment_uuid
+          AND orders.longest_chain_received = 1
+        WHERE listing_sales.web3_payment_withdrawal_request = $request
+        ORDER BY listing_sales.sold_at ASC, listing_sales.id ASC`,
+      { $request: request },
+      this.dbname
+    );
+    return rows || [];
+  }
+
+  async loadSalesByPaymentPairs(pairs = []) {
+    const sales = [];
+    for (const pair of pairs) {
+      const transfer = String(pair?.transfer || '').trim();
+      const payment = String(pair?.payment || '').trim();
+      if (!transfer || !payment) {
+        continue;
+      }
+      const rows = await this.app.storage.queryDatabase(
+        `SELECT id, seller, web3_ticker, web3_amount, quantity_sold,
+                transfer_uuid, inbound_payment_uuid,
+                web3_payment_withdrawal_request, longest_chain_sold
+           FROM listing_sales
+          WHERE transfer_uuid = $transfer
+            AND inbound_payment_uuid = $payment
+          ORDER BY longest_chain_sold DESC, id DESC
+          LIMIT 1`,
+        { $transfer: transfer, $payment: payment },
+        this.dbname
+      );
+      if (rows?.[0]) {
+        sales.push(rows[0]);
+      }
+    }
+    return sales;
+  }
+
+  /**
+   * Complete or reject one outstanding withdrawal. Reservations stay in place.
+   * The status predicate makes a second concurrent resolution a no-op.
+   */
+  async resolveWithdrawal({
+    id,
+    status,
+    payment_reference = '',
+    last_error = '',
+    updated_at = Date.now()
+  } = {}) {
+    const next = String(status || '').trim();
+    if (next !== 'completed' && next !== 'rejected') {
+      throw new Error('A withdrawal can only be completed or rejected.');
+    }
+    return this.withImmediateTransaction(async (db) => {
+      const result = await db.run(
+        `UPDATE store_withdrawals
+            SET status = $status,
+                payment_reference = $payment_reference,
+                last_error = CASE WHEN $status = 'rejected' THEN $last_error ELSE last_error END,
+                updated_at = $updated_at
+          WHERE id = $id
+            AND status IN ('accepted', 'submitted', 'forward_failed')`,
+        {
+          $status: next,
+          $payment_reference: next === 'completed' ? String(payment_reference || '') : '',
+          $last_error: next === 'rejected' ? String(last_error || '') : '',
+          $updated_at: Number(updated_at) || Date.now(),
+          $id: id
+        }
+      );
+      return result;
+    });
   }
 }
 
