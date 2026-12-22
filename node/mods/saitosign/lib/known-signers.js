@@ -122,8 +122,11 @@ function pruneCachedSigners(app) {
 }
 
 function looksDerived(name, email) {
-  const label = normalizeName(name).toLowerCase();
-  return !label || label === nameFromEmail(email).toLowerCase() || label === normalizeEmail(email);
+  // Names made from an email are lower case, so "Jane Seller" typed for
+  // jane.seller@... is a real name and is kept.
+  const label = normalizeName(name);
+  const address = normalizeEmail(email);
+  return !label || label === nameFromEmail(address) || label.toLowerCase() === address;
 }
 
 function rememberedName(app, email) {

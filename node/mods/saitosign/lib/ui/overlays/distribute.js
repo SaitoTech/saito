@@ -422,9 +422,12 @@ class ShareFlow {
     // QA: a first-time sender is not recognised as a signer (no key or
     // saved email yet), so they used to get no way to sign. Offer it to
     // anyone who sent a document with signature boxes.
-    view.signNow = senderIsSigner(this.app, this.mod.document)
-      ? 'me'
-      : (hasSignatureBoxes(this.mod.document) ? 'maybe' : '');
+    // QA 22 Dec: when it is not clear which signer the sender is, the names
+    // are the buttons. "Yes, sign it now" used to be followed by "Who are you?".
+    const signers = signersWithBoxes(this.mod.document);
+    const mine = senderSignerIndex(this.app, this.mod.document, view.senderEmail);
+    view.signNow = mine >= 0 ? 'me' : (signers.length ? 'maybe' : '');
+    view.signChoices = mine >= 0 ? signers.filter((signer) => signer.index === mine) : signers;
     this.show('share-sent', 'forward');
   }
 
@@ -566,25 +569,24 @@ module.exports = ShareFlow;
 // QA M1: is the person who just sent this document also one of its signers
 // on this device? Then offer "Sign it now" instead of making them open the
 // emailed link and start over.
-function hasSignatureBoxes(record) {
-  return (Array.isArray(record?.actions) ? record.actions : []).some((action) => {
-    return action.type === 'signature' || action.type === 'initial';
-  });
+function signersWithBoxes(record) {
+  const actions = Array.isArray(record?.actions) ? record.actions : [];
+  return (Array.isArray(record?.users) ? record.users : [])
+    .map((user, index) => ({ index, name: String(user?.name || user?.email || 'Signer') }))
+    .filter(({ index }) => actions.some((action) => Number(action.user) === index
+      && (action.type === 'signature' || action.type === 'initial')));
 }
 
-function senderIsSigner(app, record) {
-  const users = Array.isArray(record?.users) ? record.users : [];
-  const actions = Array.isArray(record?.actions) ? record.actions : [];
+// This device's key decides first, then an email known to be the sender's.
+// Returns -1 when the sender is not one of the signers, as far as we know.
+function senderSignerIndex(app, record, senderEmail) {
   const keys = walletKeys(app);
-  const me = myKeychainEmail(app);
-  const myEmail = String(me?.email || '').trim().toLowerCase();
-  return users.some((user, index) => {
-    const hasFields = actions.some((action) => Number(action.user) === index
-      && (action.type === 'signature' || action.type === 'initial'));
-    if (!hasFields) return false;
-    const key = String(user?.publickey || '').trim();
-    const email = String(user?.email || '').trim().toLowerCase();
-    return (key && keys.includes(key)) || (myEmail && email === myEmail);
-  });
+  const emails = [senderEmail, myKeychainEmail(app)?.email]
+    .map((email) => String(email || '').trim().toLowerCase())
+    .filter(Boolean);
+  const signers = signersWithBoxes(record);
+  const byKey = signers.find(({ index }) => keys.includes(String(record.users[index]?.publickey || '').trim()));
+  const byEmail = signers.find(({ index }) => emails.includes(String(record.users[index]?.email || '').trim().toLowerCase()));
+  return (byKey || byEmail)?.index ?? -1;
 }
 

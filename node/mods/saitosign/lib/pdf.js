@@ -2,6 +2,7 @@ const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 const fontkit = require('@pdf-lib/fontkit');
 const { allActionsSigned, emailEvidence, verifyServerAttestation } = require('./auth');
 const { pdfEntries } = require('./document');
+const { isProtectedPdf, unlockPdf } = require('./protected-pdf');
 
 const SIGNATURE_FONT_URL = '/saitosign/fonts/dancing-script-latin-400-normal.woff';
 const SIGNATURE_FONT_FILE = 'dancing-script-latin-400-normal.woff';
@@ -74,7 +75,10 @@ class PDF {
       }
       let sourceDocument;
       try {
-        sourceDocument = await PDFDocument.load(sourceBytes, { ignoreEncryption: false });
+        const readable = isProtectedPdf(Buffer.from(sourceBytes).toString('latin1'))
+          ? await unlockPdf(sourceBytes)
+          : sourceBytes;
+        sourceDocument = await PDFDocument.load(readable, { ignoreEncryption: false });
       } catch (err) {
         throw new Error(`The original PDF “${source?.name || `Document ${documentIndex + 1}`}” could not be read: ${err.message}`);
       }

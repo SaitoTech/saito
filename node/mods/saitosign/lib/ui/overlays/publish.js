@@ -1017,8 +1017,9 @@ class PublishOverlay {
 
       if (action.dataset.publishAction === 'sign-after-send') {
         // QA M1: the sender is also a signer; go straight into signing.
+        const chosen = action.dataset.signerIndex;
         this.close();
-        this.mod.main?.workspace?.requestIdentityVerification?.();
+        this.mod.main?.workspace?.signAsSender?.(chosen ? Number(chosen) : undefined);
         return;
       }
 

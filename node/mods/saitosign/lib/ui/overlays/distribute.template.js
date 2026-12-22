@@ -167,9 +167,9 @@ function shareFlowSlide(state) {
               ? `You may also send others the above link (valid for ${retentionPhrase()}).`
               : `Share this link instead (valid for ${retentionPhrase()})`}</p>
             ${view.signNow === 'maybe'
-              ? '<p class="share-instruction">Are you one of the signers?</p><button type="button" class="saito-button-primary" data-publish-action="sign-after-send">Yes, sign it now</button>'
+              ? '<p class="share-instruction">Are you one of the signers?</p>' + (view.signChoices || []).map((signer) => `<button type="button" class="saito-button-primary" data-publish-action="sign-after-send" data-signer-index="${Number(signer.index)}">Sign as ${escapeHTML(signer.name)}</button>`).join('')
               : view.signNow
-                ? '<button type="button" class="saito-button-primary" data-publish-action="sign-after-send">Sign it now</button>'
+                ? `<button type="button" class="saito-button-primary" data-publish-action="sign-after-send" data-signer-index="${Number(view.signChoices?.[0]?.index)}">Sign it now</button>`
                 : ''}
           </div>
         </div>

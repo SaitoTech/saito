@@ -632,7 +632,11 @@ function rememberEmail(app, publickey, email) {
     data.identifier = '';
   }
   app.keychain.addKey(key, data);
-  require('./known-signers').dropCachedSigner(app, address);
+  // QA 22 Dec: confirming an email must not lose the full name typed for it.
+  const { rememberedName, dropCachedSigner } = require('./known-signers');
+  if (!rememberedName(app, address)) {
+    dropCachedSigner(app, address);
+  }
 }
 
 function emailVerificationMessage(email, publickey) {

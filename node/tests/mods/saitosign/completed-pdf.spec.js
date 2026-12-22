@@ -279,3 +279,16 @@ test('a completed session with an unreadable source PDF fails instead of produci
   );
 });
 
+
+test('a protected PDF that opens without a password can be completed', async () => {
+  const { readFileSync } = require('node:fs');
+  const bytes = readFileSync(require('node:path').join(__dirname, 'fixtures', 'protected-no-password.pdf'));
+  const { app, record } = await fixture({ docs: [['Form.pdf', [[612, 1008], [612, 1008], [612, 1008]]]] });
+  record.document.pdf[0].pdf = bytes.toString('base64');
+  record.hash = documentHash(app, record);
+  record.users[0].signatures[0].document_hash = record.hash;
+  record.serverFinalization.message = serverFinalizationMessage(app, record);
+  const output = await PDFDocument.load(await outputPdf(app, record));
+  assert.ok(output.getPageCount() >= 5);
+  assert.deepEqual(output.getPage(3).getSize(), { width: 612, height: 1008 });
+});

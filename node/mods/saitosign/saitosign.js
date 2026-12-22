@@ -883,7 +883,7 @@ class SaitoSign extends ModTemplate {
       next.creator = String(this.app.wallet?.publicKey || '').trim();
       await createCreatorProof(this.app, next, next.creator);
     } catch (err) {
-      this.main.fail('That PDF could not be read.');
+      this.main.fail(err?.code === 'pdf-password' ? err.message : 'That PDF could not be read.');
       return;
     }
 
@@ -981,7 +981,11 @@ class SaitoSign extends ModTemplate {
         this.shareGate = null;
       }
     } else if (options.receivedBy === 'new') {
+      // QA 22 Dec: a new upload is not the document this tab sent or opened
+      // before. Left in place, clicking the page did nothing.
       this.receivedBy = '';
+      this.share = null;
+      this.shareGate = null;
     }
     this.document = next;
     rememberVerifiedEmails(this.app, next);
