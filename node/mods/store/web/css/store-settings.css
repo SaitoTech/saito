@@ -52,15 +52,31 @@
 .store-settings-identity {
   display: grid;
   grid-template-columns: 16rem minmax(0, 1fr);
-  gap: 1.6rem 2rem;
-  align-items: start;
+  grid-template-rows: auto auto;
+  gap: 1.1rem 2rem;
+  align-items: stretch;
 }
 
-.store-settings-identity-fields {
+.store-settings-identity-main,
+.store-settings-identity-extra {
   display: flex;
   flex-direction: column;
   gap: 1.1rem;
   min-width: 0;
+}
+
+.store-settings-identity-main {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.store-settings-identity-extra {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.store-settings-identity-extra:not(:has(:not([hidden]))) {
+  display: none;
 }
 
 .store-settings-field {
@@ -95,13 +111,16 @@
 
 .store-settings-logo-drop {
   position: relative;
+  grid-column: 1;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.7rem;
   width: 16rem;
-  height: 12rem;
+  height: auto;
+  min-height: 100%;
   padding: 1rem;
   box-sizing: border-box;
   overflow: hidden;
@@ -120,12 +139,26 @@
   outline: none;
 }
 
+.store-settings-logo-mark {
+  display: block;
+  width: 5.2rem;
+  height: calc(5.2rem * 134 / 118);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
 .store-settings-logo-default {
   display: block;
-  width: min(100%, 12rem);
-  height: auto;
-  object-fit: contain;
+  height: 100%;
+  width: auto;
+  max-width: none;
   filter: brightness(0);
+}
+
+.store-settings-logo-prompt {
+  font-size: 1.4rem;
+  line-height: 1.3;
+  color: var(--settings-muted);
 }
 
 .store-settings-logo-drop.has-logo {
@@ -139,8 +172,10 @@
   object-fit: contain;
 }
 
-.store-settings-logo-drop input[type='file'] {
-  display: none;
+.store-settings-logo-drop input[type='file'],
+.store-settings-logo-drop input[type='file'].treated,
+.store-settings-logo-drop label.treated {
+  display: none !important;
 }
 
 .store-settings-categories-section,
@@ -169,6 +204,29 @@
 
 .store-settings-add {
   flex: 0 0 auto;
+}
+
+.store-settings-editor .saito-button-primary,
+.store-settings-dialog .saito-button-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0.75rem 1.2rem;
+  border: 1px solid color-mix(in srgb, var(--settings-accent) 35%, var(--settings-border));
+  border-radius: 0.45rem;
+  background: var(--settings-accent);
+  color: #ffffff;
+  font: inherit;
+  font-size: 1.6rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  width: fit-content;
+  min-width: 20rem;
+  min-height: 3.6rem;
+  max-width: 100%;
+  cursor: pointer;
 }
 
 .store-settings-categories {
@@ -399,8 +457,47 @@
 
 .store-settings-dialog .saito-overlay-closebox {
   display: block;
+  position: absolute;
   top: 0.55rem;
   right: 0.55rem;
+  width: 4.2rem;
+  height: 3.4rem;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--settings-accent) 42%, var(--settings-border));
+  border-radius: 0.8rem;
+  background: var(--settings-accent);
+  cursor: pointer;
+}
+
+.store-settings-dialog .saito-overlay-closebox-btn {
+  pointer-events: none;
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: transparent;
+  background: transparent;
+  font-size: 0;
+}
+
+.store-settings-dialog .saito-overlay-closebox::before,
+.store-settings-dialog .saito-overlay-closebox::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1.45rem;
+  height: 2px;
+  border-radius: 999px;
+  background: #ffffff;
+  transform-origin: center;
+}
+
+.store-settings-dialog .saito-overlay-closebox::before {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.store-settings-dialog .saito-overlay-closebox::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
 }
 
 .store-settings-dialog form {
@@ -431,10 +528,25 @@
 @media (max-width: 800px) {
   .store-settings-identity {
     grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
   }
 
   .store-settings-logo-drop {
+    grid-column: 1;
+    grid-row: 1;
     width: min(100%, 16rem);
+    min-height: 12rem;
+    height: 12rem;
+  }
+
+  .store-settings-identity-main {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .store-settings-identity-extra {
+    grid-column: 1;
+    grid-row: 3;
   }
 
   .store-settings-categories-head {
@@ -448,4 +560,37 @@
   .store-settings-menu {
     grid-column: 4;
   }
+}
+
+/* Saito Admin loads this stylesheet without saito.css.
+   Store pages use a 12px root font; Admin uses 16px. */
+.admin-store .admin-store-settings {
+  margin-top: 2rem;
+}
+
+.admin-store .admin-store-settings-head {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 0.8rem;
+}
+
+.admin-store .admin-store-settings-head,
+.admin-store [data-store-settings] {
+  zoom: 0.75;
+}
+
+.admin-store .store-settings-editor button,
+.admin-store .store-settings-save,
+.admin-store .store-settings-dialog button {
+  appearance: none;
+  -webkit-appearance: none;
+  font-family: inherit;
+}
+
+.admin-store .store-settings-categories-head h3 {
+  margin: 0;
+}
+
+.admin-store .store-settings-dialog p {
+  margin: 0;
 }

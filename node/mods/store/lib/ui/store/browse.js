@@ -141,6 +141,7 @@ class Browse {
       this.has_loaded = true;
       this.loading = false;
       this.renderCatalog();
+      this.recordPublicView();
 
       if (scroll) {
         this.scrollToListings();
@@ -186,6 +187,27 @@ class Browse {
     if (footer) {
       footer.hidden = true;
       footer.innerHTML = '';
+    }
+  }
+
+  recordPublicView() {
+    if (this.loadFailed) {
+      return;
+    }
+    if (this.featured && !this.category) {
+      this.mod.analytics?.recordPublicView?.({
+        store_key: '',
+        kind: 'store',
+        target_id: ''
+      });
+      return;
+    }
+    if (this.category) {
+      this.mod.analytics?.recordPublicView?.({
+        store_key: '',
+        kind: 'category',
+        target_id: this.category
+      });
     }
   }
 

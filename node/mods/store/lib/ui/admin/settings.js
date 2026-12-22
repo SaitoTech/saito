@@ -183,6 +183,7 @@ class AdminSettings {
     const host = this.host();
     return (
       host?.closest('.storefront-admin')?.querySelector('[data-action="save-settings"]') ||
+      host?.closest('.admin-store')?.querySelector('[data-action="save-settings"]') ||
       host?.querySelector('[data-action="save-settings"]') ||
       null
     );

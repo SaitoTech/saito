@@ -111,26 +111,7 @@
   opacity: 0.85;
 }
 
-.chat-popup.saito-dm-chat .chat-file-button {
-  position: absolute;
-  left: 0.35rem;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.4rem;
-  height: 2.4rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--saito-muted-foreground, #abaaae);
-  cursor: pointer;
-}
-
-.chat-popup.saito-dm-chat .chat-footer .saito-input .text-input {
-  padding-left: 2.6rem;
-}
-
-.chat-file-input {
+.chat-file-input,
+.chat-file-input + label {
   display: none;
 }

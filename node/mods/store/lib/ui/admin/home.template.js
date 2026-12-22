@@ -204,7 +204,7 @@ function dashboard({
         <h2 class="store-admin-page-title">Welcome to Your Store</h2>
         ${
           shareUrl
-            ? `<a class="merchant-welcome-link" data-action="preview-store" href="${url}">View your store</a>`
+            ? `<a class="merchant-welcome-link" data-action="preview-store" href="${url}">view your store</a>`
             : ''
         }
       </div>
@@ -252,8 +252,8 @@ function dashboard({
     <section class="merchant-checklist is-complete" data-merchant-checklist>
       <div class="merchant-ready">
         <h3>Your store is ready!</h3>
-        <p>You've finished setting up your store. You can return to this management console anytime to add new listings, check the status of your sales, manage orders, and withdraw proceeds in supported third-party cryptocurrencies when applicable.</p>
-        <p>When you're ready to share your store with customers, give them the following link. Anyone who opens it will arrive at your public storefront.</p>
+        <p>Your Store is ready to handle orders. Return to this management console anytime to add new listings, check the status of your sales, manage orders, and withdraw payments in third-party cryptocurrencies when applicable.</p>
+        <p>To share your store with customers, simply give them the following link. Anyone who opens it will arrive at your front page.</p>
         ${shareField}
       </div>
     </section>

@@ -141,6 +141,26 @@ class Storefront {
 
     this.loading = false;
     this.render();
+    this.recordPublicView();
+  }
+
+  recordPublicView() {
+    if (this.loadFailed || !this.inventoryLoaded || !this.publicKey) {
+      return;
+    }
+    if (this.featured || !this.category) {
+      this.mod.analytics?.recordPublicView?.({
+        store_key: this.publicKey,
+        kind: 'store',
+        target_id: ''
+      });
+      return;
+    }
+    this.mod.analytics?.recordPublicView?.({
+      store_key: this.publicKey,
+      kind: 'category',
+      target_id: this.category
+    });
   }
 
   renderResults() {

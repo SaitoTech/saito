@@ -8,6 +8,7 @@ const Listings = require('./lib/listings');
 const Moderation = require('./lib/moderation');
 const Orders = require('./lib/orders');
 const Withdrawals = require('./lib/withdrawals');
+const Analytics = require('./lib/analytics');
 const storeProtocol = require('./lib/transactions');
 const { serveCachedImageResponse, initializeImageCache } = require('./lib/images');
 const { isCategoryId, isNftId, isListingSignature } = require('./lib/categories');
@@ -146,6 +147,7 @@ class Store extends ModTemplate {
     this.moderation = new Moderation(app, this);
     this.orders = new Orders(app, this);
     this.withdrawals = new Withdrawals(app, this);
+    this.analytics = new Analytics(app, this);
     this.withdrawalQuoteSequence = 0;
     this.pendingSpendRecovery = [];
     this._summary_mutation_tail = Promise.resolve();

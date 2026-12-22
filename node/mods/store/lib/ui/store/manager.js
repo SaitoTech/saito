@@ -4,6 +4,7 @@ const Storefront = require('./storefront');
 const AdminHome = require('../admin/home');
 const AdminListings = require('../admin/listings');
 const AdminSales = require('../admin/sales');
+const AdminAnalytics = require('../admin/analytics');
 const AdminWithdrawals = require('../admin/withdrawals');
 const AdminShipping = require('../admin/shipping');
 const AdminModerate = require('../admin/moderate');
@@ -24,6 +25,7 @@ class Manager {
       onSell: callbacks.onSell
     });
     this.sales = new AdminSales(app, mod, '');
+    this.analytics = new AdminAnalytics(app, mod, '');
     this.withdrawals = new AdminWithdrawals(app, mod, '');
     this.shipping = new AdminShipping(app, mod, '');
     this.moderate = new AdminModerate(app, mod, '');
@@ -54,6 +56,7 @@ class Manager {
     this.adminHome.render(`${this.container} [data-panel="admin-home"]`);
     this.adminListings.render(`${this.container} [data-panel="admin-listings"]`);
     this.sales.render(`${this.container} [data-panel="sales"]`);
+    this.analytics.render(`${this.container} [data-panel="analytics"]`);
     this.withdrawals.render(`${this.container} [data-panel="withdrawals"]`);
     this.shipping.render(`${this.container} [data-panel="shipping"]`);
     this.moderate.render(`${this.container} [data-panel="moderate"]`);
@@ -97,6 +100,11 @@ class Manager {
   showSales() {
     this.show('sales');
     return this.sales.show();
+  }
+
+  showAnalytics() {
+    this.show('analytics');
+    return this.analytics.show();
   }
 
   showWithdrawals() {
@@ -143,6 +151,9 @@ class Manager {
     }
     if (this.activePanel === 'sales') {
       return this.sales.show();
+    }
+    if (this.activePanel === 'analytics') {
+      return this.analytics.load({ force: true });
     }
     if (this.activePanel === 'shipping') {
       return this.shipping.show();

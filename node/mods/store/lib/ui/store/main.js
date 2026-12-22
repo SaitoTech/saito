@@ -249,6 +249,11 @@ class Main {
       return;
     }
 
+    if (view === 'analytics') {
+      this.openAnalytics();
+      return;
+    }
+
     if (view === 'withdrawals') {
       this.openWithdrawals();
       return;
@@ -473,6 +478,15 @@ class Main {
     this.menu.dashboardView = 'sold';
     this.setComposition('admin');
     this.manager.showSales();
+    if (this.mod.publicKey) {
+      this.setAdminUrl(this.mod.publicKey);
+    }
+  }
+
+  openAnalytics() {
+    this.menu.dashboardView = 'analytics';
+    this.setComposition('admin');
+    this.manager.showAnalytics();
     if (this.mod.publicKey) {
       this.setAdminUrl(this.mod.publicKey);
     }

@@ -189,6 +189,7 @@ class Database {
     await this.migrateListingInclusionUniqueness();
     await this.ensureListingSales();
     await this.ensureStoreCatalog();
+    await this.ensureStoreAnalytics();
     await this.migrateLegacyMarketplaceCategories();
     await this.ensureStoreWithdrawals();
     await this.ensureOrderRefunds();
@@ -315,6 +316,166 @@ class Database {
     const statements = this.returnSchemaStatements('withdrawals.sql');
     for (const sql of statements) {
       await db.exec(sql);
+    }
+  }
+
+  async ensureStoreAnalytics() {
+    const db = await this.app.storage.returnDatabaseByName(this.dbname);
+    if (!db) {
+      return;
+    }
+    const statements = this.returnSchemaStatements('store_analytics.sql');
+    for (const sql of statements) {
+      await db.exec(sql);
+    }
+  }
+
+  async incrementStoreAnalyticsView({
+    store_key = '',
+    day = '',
+    kind = '',
+    target_id = ''
+  } = {}) {
+    await this.app.storage.runDatabase(
+      `INSERT INTO store_analytics_daily (store_key, day, kind, target_id, views)
+       VALUES ($store_key, $day, $kind, $target_id, 1)
+       ON CONFLICT(store_key, day, kind, target_id)
+       DO UPDATE SET views = views + 1`,
+      {
+        $store_key: String(store_key || ''),
+        $day: String(day || ''),
+        $kind: String(kind || ''),
+        $target_id: String(target_id || '')
+      },
+      this.dbname
+    );
+  }
+
+  async returnStoreAnalyticsRows({
+    store_key = '',
+    start_day = '',
+    end_day = '',
+    kind = ''
+  } = {}) {
+    const params = {
+      $store_key: String(store_key || ''),
+      $start_day: String(start_day || ''),
+      $end_day: String(end_day || '')
+    };
+    let kind_sql = '';
+    if (kind) {
+      kind_sql = ' AND kind = $kind';
+      params.$kind = String(kind);
+    }
+    try {
+      return (
+        (await this.app.storage.queryDatabase(
+          `SELECT store_key, day, kind, target_id, views
+             FROM store_analytics_daily
+            WHERE store_key = $store_key
+              AND day >= $start_day
+              AND day <= $end_day${kind_sql}
+            ORDER BY day ASC, kind ASC, target_id ASC`,
+          params,
+          this.dbname
+        )) || []
+      );
+    } catch (err) {
+      return [];
+    }
+  }
+
+  async returnStoreAnalyticsFirstDay(store_key = '') {
+    try {
+      const rows = await this.app.storage.queryDatabase(
+        `SELECT MIN(day) AS day
+           FROM store_analytics_daily
+          WHERE store_key = $store_key`,
+        { $store_key: String(store_key || '') },
+        this.dbname
+      );
+      return String(rows?.[0]?.day || '');
+    } catch (err) {
+      return '';
+    }
+  }
+
+  async returnMerchantAnalyticsListings(seller = '') {
+    const key = String(seller || '').trim();
+    if (!key) {
+      return [];
+    }
+    try {
+      return (
+        (await this.app.storage.queryDatabase(
+          `SELECT listings.nft_id AS nft_id,
+                  listings.price AS price,
+                  listings.category AS category,
+                  listings.signature AS signature,
+                  listings.quantity AS quantity,
+                  listings.longest_chain_sold AS longest_chain_sold,
+                  listings.web3_ticker AS web3_ticker,
+                  listings.web3_amount AS web3_amount,
+                  IFNULL(summary.title, '') AS title
+             FROM listings
+             LEFT JOIN summary
+               ON summary.nft_id = listings.nft_id
+              AND summary.price = listings.price
+            WHERE listings.seller = $seller
+              AND listings.on_chain = 1
+              AND listings.longest_chain_listed = 1
+            ORDER BY listings.created_at DESC, listings.id DESC`,
+          { $seller: key },
+          this.dbname
+        )) || []
+      );
+    } catch (err) {
+      return [];
+    }
+  }
+
+  async returnMerchantSalesInRange({ seller = '', start_ms = 0, end_ms = 0 } = {}) {
+    const key = String(seller || '').trim();
+    if (!key) {
+      return [];
+    }
+    try {
+      return (
+        (await this.app.storage.queryDatabase(
+          `SELECT listing_sales.sold_at AS sold_at,
+                  listing_sales.quantity_sold AS quantity_sold,
+                  listing_sales.web3_ticker AS web3_ticker,
+                  listing_sales.web3_amount AS web3_amount,
+                  listings.nft_id AS nft_id,
+                  listings.price AS price,
+                  listings.quantity AS quantity,
+                  listings.signature AS signature,
+                  IFNULL(summary.title, '') AS title
+             FROM listing_sales
+             JOIN listings
+               ON listings.signature = listing_sales.signature
+              AND listings.block_hash_listed = listing_sales.block_hash_listed
+             LEFT JOIN summary
+               ON summary.nft_id = listings.nft_id
+              AND summary.price = listings.price
+            WHERE listing_sales.seller = $seller
+              AND listing_sales.longest_chain_sold = 1
+              AND listing_sales.event_type = 'sale'
+              AND listing_sales.buyer != ''
+              AND listing_sales.buyer != listing_sales.seller
+              AND listing_sales.sold_at >= $start_ms
+              AND listing_sales.sold_at < $end_ms
+            ORDER BY listing_sales.sold_at DESC, listing_sales.id DESC`,
+          {
+            $seller: key,
+            $start_ms: Number(start_ms) || 0,
+            $end_ms: Number(end_ms) || 0
+          },
+          this.dbname
+        )) || []
+      );
+    } catch (err) {
+      return [];
     }
   }
 

@@ -1,6 +1,6 @@
 /** Seller sidebar. Home is the merchant dashboard. */
 function dashboardTemplate({ dashboardView = 'store-admin' } = {}) {
-  const view = ['store-admin', 'active', 'sold', 'withdrawals', 'shipping', 'settings'].includes(dashboardView)
+  const view = ['store-admin', 'active', 'sold', 'analytics', 'withdrawals', 'shipping', 'settings'].includes(dashboardView)
     ? dashboardView
     : 'store-admin';
 
@@ -19,6 +19,7 @@ function dashboardTemplate({ dashboardView = 'store-admin' } = {}) {
       ${item('sold', 'Sales')}
       ${item('shipping', 'Shipping')}
       ${item('withdrawals', 'Withdrawals')}
+      ${item('analytics', 'Analytics')}
       ${item('settings', 'Settings', { action: 'settings' })}
     </ul>
   `;

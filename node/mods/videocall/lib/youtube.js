@@ -1023,6 +1023,7 @@ class YouTube {
   fail(message, reason) {
     const resumed = this.resuming;
     this.finishResume(false);
+    if (resumed) this.mod?.clearYoutubeResume?.();
     if (this.state !== 'error') this.setState('error', message, reason || message);
     else this.detail = message;
     this.notify();
@@ -1033,6 +1034,7 @@ class YouTube {
   resumeAfterCall(url) {
     const value = String(url || '').trim();
     if (!value) return;
+    if (this.resuming || this.state === 'starting' || this.state === 'broadcasting') return;
     this.finishResume(false);
     this.resumeUrl = value;
     this.resuming = true;
@@ -1074,7 +1076,10 @@ class YouTube {
 
   setState(state, detail, reason) {
     const previous = this.state;
-    if (state === 'broadcasting') this.resuming = false;
+    if (state === 'broadcasting') {
+      this.resuming = false;
+      this.mod?.clearYoutubeResume?.();
+    }
     this.state = state;
     this.detail = detail || '';
     log('info', this.attemptId, `state ${previous} -> ${state}`, { reason: reason || '', detail: this.detail });

@@ -1260,6 +1260,80 @@ module.exports = {
     return this.requestStorePeer('store-load-proceeds', { module: 'Store' }, true);
   },
 
+  recordStoreView({ store_key = '', kind = '', target_id = '' } = {}) {
+    return this.requestStorePeer(
+      'store-record-view',
+      {
+        module: 'Store',
+        store_key: String(store_key || ''),
+        kind: String(kind || ''),
+        target_id: String(target_id || '')
+      },
+      false
+    );
+  },
+
+  requestAnalytics({
+    public_key = '',
+    start_day = '',
+    end_day = '',
+    category_id = '',
+    product_id = ''
+  } = {}) {
+    return this.requestStorePeer(
+      'store-load-analytics',
+      {
+        module: 'Store',
+        public_key: String(public_key || ''),
+        start_day: String(start_day || ''),
+        end_day: String(end_day || ''),
+        category_id: String(category_id || ''),
+        product_id: String(product_id || '')
+      },
+      true
+    );
+  },
+
+  async receiveRecordViewRequest(tx, mycallback = null) {
+    if (!this.app.BROWSER && mycallback != null) {
+      try {
+        mycallback(await this.analytics.recordView(requestData(tx)));
+      } catch (err) {
+        mycallback({ err: err?.message || 'Unable to record view' });
+      }
+      return 1;
+    }
+    return 0;
+  },
+
+  async receiveLoadAnalyticsRequest(tx, mycallback = null) {
+    if (!this.app.BROWSER && mycallback != null) {
+      try {
+        const data = requestData(tx);
+        const sender = verifyTransactionSender(this.app, tx);
+        if (!sender) {
+          mycallback({ err: 'Unauthorized' });
+          return 1;
+        }
+        const store_key = String(data.public_key ?? '');
+        if (store_key === '') {
+          if (typeof this.isStoreAdmin !== 'function' || !this.isStoreAdmin(tx)) {
+            mycallback({ err: 'Unauthorized' });
+            return 1;
+          }
+        } else if (sender !== store_key) {
+          mycallback({ err: 'Unauthorized' });
+          return 1;
+        }
+        mycallback(await this.analytics.loadForOwner(store_key, data));
+      } catch (err) {
+        mycallback({ err: err?.message || 'Unable to load analytics' });
+      }
+      return 1;
+    }
+    return 0;
+  },
+
   async receiveProceedsRequest(tx, mycallback = null) {
     if (!this.app.BROWSER && mycallback != null) {
       const sender = verifyTransactionSender(this.app, tx);
@@ -1353,6 +1427,12 @@ module.exports = {
     }
     if (request === 'store-withdrawal-request') {
       return this.receiveWithdrawalRequest(tx, mycallback);
+    }
+    if (request === 'store-record-view') {
+      return this.receiveRecordViewRequest(tx, mycallback);
+    }
+    if (request === 'store-load-analytics') {
+      return this.receiveLoadAnalyticsRequest(tx, mycallback);
     }
 
     return 0;

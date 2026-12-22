@@ -1868,6 +1868,7 @@ class Videocall extends ModTemplate {
 
     this.call_reconnect = true;
     this.youtubeResumeUrl = typeof session.youtube === 'string' ? session.youtube.trim() : '';
+    this.twitterResumePending = session.twitter === true;
     this.deferCallInterface = true;
     this.initializeCallInterface({
       ui: this.room_obj.ui,
@@ -1931,6 +1932,7 @@ class Videocall extends ModTemplate {
     if (typeof sconfirm === 'function') accepted = await sconfirm(message);
     if (!accepted) {
       this.youtubeResumeUrl = '';
+      this.twitterResumePending = false;
       this.playback_allowed = false;
       this.call_reconnect = false;
       if (this.streams?.active) await this.streams.leaveCall();
@@ -1939,9 +1941,31 @@ class Videocall extends ModTemplate {
     }
     this.playback_allowed = true;
     this.playRestoredMedia();
+    try {
+      await this.local_media_ready;
+    } catch (err) {
+      console.error(err);
+    }
+    try {
+      await this.swarmcasts?.restoreBroadcastPipeline?.();
+    } catch (err) {
+      console.error(err);
+    }
     const youtubeUrl = this.youtubeResumeUrl;
-    this.youtubeResumeUrl = '';
-    if (youtubeUrl) this.youtube?.resumeAfterCall?.(youtubeUrl);
+    if (youtubeUrl) {
+      try {
+        this.youtube?.resumeAfterCall?.(youtubeUrl);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    if (this.twitterResumePending) {
+      try {
+        this.twitter?.resumeAfterCall?.();
+      } catch (err) {
+        console.error(err);
+      }
+    }
     return true;
   }
 
@@ -1993,6 +2017,7 @@ class Videocall extends ModTemplate {
       video: this.streams?.videoEnabled === true,
       audio: this.streams?.audioEnabled !== false,
       youtube: this.liveYoutubeUrl(),
+      twitter: this.liveTwitterActive(),
       presentation:
         this.activePresentation ||
         (previous?.call_id === room.call_id ? this.sessionPresentation(previous) : this.sessionPresentation()),
@@ -2008,6 +2033,7 @@ class Videocall extends ModTemplate {
       previous.video === next.video &&
       previous.audio === next.audio &&
       (previous.youtube || '') === next.youtube &&
+      previous.twitter === next.twitter &&
       (previous.presentation || '') === next.presentation &&
       previous.status === next.status;
     next.created_at = sameCall && Number(previous.created_at) ? previous.created_at : now;
@@ -2017,9 +2043,29 @@ class Videocall extends ModTemplate {
   }
 
   liveYoutubeUrl() {
+    const pending = String(this.youtubeResumeUrl || '').trim();
+    if (pending) return pending;
+    if (this.youtube?.resuming) {
+      const resume = String(this.youtube.resumeUrl || this.youtube.ingestionUrl || '').trim();
+      if (resume) return resume;
+    }
     const state = this.youtube?.state;
     if (state !== 'starting' && state !== 'broadcasting') return '';
     return String(this.youtube.ingestionUrl || '').trim();
+  }
+
+  liveTwitterActive() {
+    if (this.twitterResumePending) return true;
+    const state = this.twitter?.broadcast_state;
+    return state === 'starting' || state === 'broadcasting';
+  }
+
+  clearYoutubeResume() {
+    this.youtubeResumeUrl = '';
+  }
+
+  clearTwitterResume() {
+    this.twitterResumePending = false;
   }
 
   touchCallSession() {
@@ -2103,8 +2149,8 @@ class Videocall extends ModTemplate {
     const publication = restorePublication(this, record);
     if (!publication) return null;
     this.ownSwarmcastRecovery();
-    if (this.swarmcastNeedsResume) this.swarmcasts.showResume();
-    else if (publication.parent) publication.joinNewParent(publication.parent).catch((err) => console.error(err));
+    this.swarmcastPipelineRestored = false;
+    if (publication.parent) publication.joinNewParent(publication.parent).catch((err) => console.error(err));
     else if (publication.broadcaster && publication.broadcaster !== publication.selfKey()) {
       publication.joinNewParent(publication.broadcaster).catch((err) => console.error(err));
     }

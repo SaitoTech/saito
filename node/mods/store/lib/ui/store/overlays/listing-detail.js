@@ -128,6 +128,22 @@ class ListingDetailOverlay {
     return returnListingMeta(summary);
   }
 
+  recordPublicView(summary = {}) {
+    if (this.preview) {
+      return;
+    }
+    const seller = String(summary?.seller || '').trim();
+    const target_id = summaryBucketKey(summary?.nft_id, summary?.price);
+    if (!seller || !target_id) {
+      return;
+    }
+    this.mod.analytics?.recordPublicView?.({
+      store_key: seller,
+      kind: 'product',
+      target_id
+    });
+  }
+
   returnSellerDisplay(seller = '') {
     const key = String(seller || '').trim();
     if (!key) {
@@ -347,6 +363,7 @@ class ListingDetailOverlay {
     if (!(summary instanceof Listing)) {
       return;
     }
+    this.recordPublicView(summary);
 
     const finish = () => {
       if (this.overlay?.visible && this.mode === 'view' && this.summary === summary) {

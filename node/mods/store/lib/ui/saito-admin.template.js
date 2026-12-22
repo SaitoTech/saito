@@ -36,7 +36,12 @@ module.exports = (view = {}) => {
             ${status ? `<p class="admin-store-status" data-web3-status>${escape(status)}</p>` : '<p class="admin-store-status" data-web3-status></p>'}`
           : ''
       }
-      <div data-store-settings></div>
+      <div class="admin-store-settings">
+        <div class="admin-store-settings-head">
+          <button type="button" class="store-settings-save" data-action="save-settings">Save</button>
+        </div>
+        <div data-store-settings></div>
+      </div>
     </div>
   `;
 };

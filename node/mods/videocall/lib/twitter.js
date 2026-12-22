@@ -100,6 +100,9 @@ class Twitter {
     this.relay_publickey = '';
     this.hls_token = '';
     this.broadcast_state = 'idle';
+    this.resuming = false;
+    this.resume_started = false;
+    this.resume_timer = null;
     this.detail = '';
     this.playlist_ready = false;
     this.on_status = null;
@@ -152,7 +155,11 @@ class Twitter {
     this.broadcast_state = state;
     this.detail = detail || '';
     log('info', `state ${state}`, { ready: this.playlist_ready === true });
+    if (state === 'broadcasting' || (state === 'error' && this.resume_started)) {
+      this.finishResume();
+    }
     this.notify();
+    this.mod?.persistCallState?.();
   }
 
   library() {
@@ -196,8 +203,13 @@ class Twitter {
   }
 
   noteRelay(publickey) {
-    if (!publickey || this.relay_publickey) return;
+    if (!publickey) return;
+    if (this.relay_publickey) {
+      this.continueResume();
+      return;
+    }
     this.relay_publickey = publickey;
+    this.continueResume();
     if (this.broadcast_state === 'starting' || this.broadcast_state === 'broadcasting' || this.broadcast_state === 'stopping' || this.broadcast_state === 'preparing') {
       this.notify();
       return;
@@ -262,6 +274,7 @@ class Twitter {
   async startBroadcast() {
     if (this.shutdown_promise || ['preparing', 'starting', 'broadcasting', 'stopping'].includes(this.broadcast_state)) return;
     if (!this.relay_publickey) {
+      if (this.resuming) return;
       this.setState('error', NO_RELAY);
       return;
     }
@@ -288,13 +301,54 @@ class Twitter {
   }
 
   fail(message) {
+    const resumed = this.resuming || this.mod?.twitterResumePending;
+    this.finishResume();
     if (this.shutdown_promise) return this.shutdown_promise;
     if (this.broadcast_state !== 'starting' && this.broadcast_state !== 'broadcasting' && !this.hls_output && !this.display_stream) {
       this.playlist_ready = false;
       this.setState('error', message);
+      if (resumed) this.announceResumeFailed();
       return this.closeBroadcast();
     }
+    if (resumed) this.announceResumeFailed();
     return this.finishBroadcast(message);
+  }
+
+  resumeAfterCall() {
+    if (this.resume_started || this.resuming || this.broadcast_state === 'starting' || this.broadcast_state === 'broadcasting') {
+      return;
+    }
+    this.resume_started = true;
+    this.resuming = true;
+    this.resume_timer = setTimeout(() => {
+      if (!this.resuming || this.broadcast_state === 'starting' || this.broadcast_state === 'broadcasting') return;
+      log('warn', 'resume timed out before a relay connected');
+      this.fail('The Twitter stream could not be continued.');
+    }, 20000);
+    log('info', 'resume scheduled after the call continued');
+    this.continueResume();
+  }
+
+  continueResume() {
+    if (!this.resuming || !this.relay_publickey) return;
+    this.resuming = false;
+    clearTimeout(this.resume_timer);
+    this.resume_timer = null;
+    this.startBroadcast();
+  }
+
+  finishResume() {
+    this.resuming = false;
+    clearTimeout(this.resume_timer);
+    this.resume_timer = null;
+    this.mod?.clearTwitterResume?.();
+  }
+
+  announceResumeFailed() {
+    if (this.mod?.app?.BROWSER != 1) return;
+    const tell = globalThis.siteMessage || this.mod.app.browser?.siteMessage;
+    if (typeof tell !== 'function') return;
+    tell('The Twitter stream could not be continued.', 4000);
   }
 
   finishBroadcast(message) {
@@ -400,7 +454,10 @@ class Twitter {
   noteReady(ready) {
     if (this.broadcast_state !== 'starting' && this.broadcast_state !== 'broadcasting') return;
     this.playlist_ready = ready === true;
-    if (this.broadcast_state === 'starting') this.broadcast_state = 'broadcasting';
+    if (this.broadcast_state === 'starting') {
+      this.setState('broadcasting', ready ? '' : BUILDING);
+      return;
+    }
     this.detail = ready ? '' : BUILDING;
     this.notify();
   }

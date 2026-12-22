@@ -77,7 +77,10 @@ module.exports = ({
 } = {}) => {
   const logoPreview = logo
     ? `<img class="store-settings-logo-image" src="${escapeHtml(logo)}" alt="Store logo" />`
-    : `<img class="store-settings-logo-default" src="/saito/img/logo.svg" alt="Saito" />`;
+    : `<span class="store-settings-logo-mark" aria-hidden="true">
+         <img class="store-settings-logo-default" src="/saito/img/logo.svg" alt="" />
+       </span>
+       <span class="store-settings-logo-prompt">upload logo</span>`;
 
   const additional =
     context === 'merchant'
@@ -98,17 +101,19 @@ module.exports = ({
   return `
     <div class="store-settings-editor">
       <section class="store-settings-identity">
-        <div class="store-settings-logo-drop${logo ? ' has-logo' : ''}" data-logo-drop tabindex="0" role="button" aria-label="Drag-and-drop logo">
+        <div class="store-settings-logo-drop${logo ? ' has-logo' : ''}" data-logo-drop tabindex="0" role="button" aria-label="upload logo">
           ${logoPreview}
           <input type="file" data-logo-input accept="image/png,image/jpeg,image/webp" hidden />
         </div>
-        <div class="store-settings-identity-fields">
+        <div class="store-settings-identity-main">
           <label class="store-settings-field">
             <input type="text" data-field="name" maxlength="60" value="${escapeHtml(name)}" placeholder="Store name" aria-label="Store name" />
           </label>
           <label class="store-settings-field">
             <textarea data-field="description" maxlength="280" rows="3" placeholder="Store description" aria-label="Store description">${escapeHtml(description)}</textarea>
           </label>
+        </div>
+        <div class="store-settings-identity-extra">
           <button type="button" class="store-settings-text-button" data-action="remove-logo"${logo ? '' : ' hidden'}>Remove logo</button>
           <p class="store-settings-error" data-logo-error${logoError ? '' : ' hidden'}>${escapeHtml(logoError)}</p>
         </div>
