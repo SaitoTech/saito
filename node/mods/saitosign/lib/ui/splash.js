@@ -1,5 +1,6 @@
 const SplashTemplate = require('./splash.template');
 const { isPdf } = require('../document');
+const { ACCEPT, prepareUpload } = require('../upload');
 const { looksLikeWebTransaction } = require('../transaction');
 const { isZipFile, looksLikeZip } = require('../zip');
 
@@ -44,7 +45,7 @@ class Splash {
 
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'application/pdf,.pdf,.saitosign,.zip,application/zip,.saito,.json,application/json';
+    input.accept = ACCEPT + ',.saitosign,.zip,application/zip,.saito,.json,application/json';
     // QA: several PDFs can be picked at once; they are combined in order.
     input.multiple = true;
     input.style.display = 'none';
@@ -187,7 +188,7 @@ class Splash {
       const kind = await this.takeFile(file, { quiet: true });
       if (kind === 'pdf') {
         staged += 1;
-      } else if (kind === 'import') {
+      } else if (kind === 'import' || kind === 'refused') {
         return;
       }
     }
@@ -201,7 +202,14 @@ class Splash {
     this.render({ celebrate: false, freshIndex: this.staged.length - 1 });
   }
 
-  async takeFile(file, options = {}) {
+  async takeFile(upload, options = {}) {
+    let file;
+    try {
+      file = await prepareUpload(upload);
+    } catch (err) {
+      this.main.fail(err?.code === 'upload' ? err.message : 'That file could not be read.');
+      return 'refused';
+    }
     if (isPdf(file)) {
       if (options.quiet) {
         this.staged.push(file);

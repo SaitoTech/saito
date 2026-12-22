@@ -20,7 +20,7 @@ const TIPS = {
   upload: {
     title: 'Getting started',
     steps: [
-      'Drag a PDF onto the box, or click it to choose a file.',
+      'Drag a PDF, photo or scan onto the box, or click it to choose a file. Save Word documents as a PDF first.',
       'Next you will click on the page wherever someone needs to sign.',
       'Finally you send it. Everyone gets an email with a link to sign.'
     ]

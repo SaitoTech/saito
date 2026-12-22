@@ -91,6 +91,7 @@
     "three": "0.180.0",
     "unzipper": "0.12.5",
     "url": "0.11.4",
+    "utif2": "4.1.0",
     "ws": "8.23.3"
   },
   "devDependencies": {

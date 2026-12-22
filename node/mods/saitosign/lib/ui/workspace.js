@@ -29,6 +29,7 @@ const {
   openPdfs
 } = require('../document');
 const { addInitial, addSignature, userActionsSigned, userSignaturesUploaded, verifiedMethods, verifyActionSignature, commitmentIntact, documentFullyVerified, verificationSatisfied, createCreatorProof } = require('../auth');
+const { ACCEPT, CHOOSE_MESSAGE, prepareUpload } = require('../upload');
 const { knownSigners, matchSigner, rememberSigner } = require('../known-signers');
 
 function walletKeys(app) {
@@ -885,7 +886,7 @@ class Workspace {
     }
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'application/pdf,.pdf';
+    input.accept = ACCEPT;
     input.style.display = 'none';
     input.onchange = () => {
       const file = input.files && input.files[0];
@@ -896,14 +897,21 @@ class Workspace {
     input.click();
   }
 
-  async appendPdf(file) {
+  async appendPdf(upload) {
     const doc = this.mod.document;
     const root = document.querySelector('.saito-container > .workspace');
     if (!doc || doc.finalized) {
       return;
     }
-    if (!isPdf(file)) {
-      this.notice = 'Choose a PDF or a SaitoSign transaction.';
+    let file = null;
+    let problem = '';
+    try {
+      file = await prepareUpload(upload);
+    } catch (err) {
+      problem = err?.code === 'upload' ? err.message : 'That file could not be read.';
+    }
+    if (!file || !isPdf(file)) {
+      this.notice = problem || CHOOSE_MESSAGE;
       if (root) {
         this.update(root);
       }

@@ -21,6 +21,7 @@ const { readZip, looksLikeZip, isZipFile } = require('./lib/zip');
 const { buildDocumentArchive, textFromZip } = require('./lib/archive');
 const Main = require('./lib/ui/main');
 const HomePage = require('./index');
+const { CHOOSE_MESSAGE } = require('./lib/upload');
 const { verifyEmail, signEmailVerification, myKeychainEmail, rememberVerifiedEmails, rememberEmail, documentUnchanged, createCreatorProof, verifyCreatorProof, finalizeDocument, verifyFinalization, signingConfigurationError, requireEmailVerification, walletKeys, rememberAcceptedSignatures, allActionsSigned, verifyServerAttestation } = require('./lib/auth');
 const { loadDraft, saveDraft, clearDraft, claimDraft } = require('./lib/draft');
 const { issueCode, redeemCode } = require('./lib/email-code');
@@ -813,7 +814,7 @@ class SaitoSign extends ModTemplate {
       return this.importPdfs([file]);
     }
 
-    this.main.fail('Choose a PDF or a SaitoSign transaction.');
+    this.main.fail(CHOOSE_MESSAGE);
   }
 
   async importZip(file) {
@@ -866,13 +867,13 @@ class SaitoSign extends ModTemplate {
     }
     const list = Array.isArray(files) ? files.filter(Boolean) : [];
     if (!list.length) {
-      this.main.fail('Choose a PDF or a SaitoSign transaction.');
+      this.main.fail(CHOOSE_MESSAGE);
       return;
     }
 
     for (const file of list) {
       if (!isPdf(file) && !(await pdfBytes(file))) {
-        this.main.fail('Choose a PDF or a SaitoSign transaction.');
+        this.main.fail(CHOOSE_MESSAGE);
         return;
       }
     }
