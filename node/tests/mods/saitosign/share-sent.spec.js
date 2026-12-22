@@ -23,7 +23,8 @@ test('the finished share screen is a confirmation without a step title', () => {
   const failed = sent('stored');
   assert.equal(success.title, '');
   assert.equal(failed.title, '');
-  assert.match(success.body, /Your document is ready to share/);
+  assert.match(success.body, /Your document has been sent/);
+  assert.match(failed.body, /Your document is ready to share/);
   assert.match(success.body, /Invitation emails have been sent to your recipients/);
   assert.doesNotMatch(success.body, /could not send the invitation emails/);
   assert.match(failed.body, /SaitoSign could not send the invitation emails\./);

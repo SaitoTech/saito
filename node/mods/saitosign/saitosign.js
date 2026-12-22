@@ -417,6 +417,30 @@ class SaitoSign extends ModTemplate {
     });
   }
 
+  async refreshSentDocument() {
+    const share = this.share;
+    if (this.retired || !share?.id || !share.token || share.encrypted) {
+      return false;
+    }
+    try {
+      const result = await sendShare(this.app, { action: 'fetch', document_id: share.id, token: share.token }, 30000);
+      if (!result?.success || result.is_encrypted || !result.document_hash || result.document_hash === share.serverHash) {
+        return false;
+      }
+      const hydrated = await hydrate(await documentFromStored(this.app, result.document, ''));
+      if (this.share !== share) {
+        return false;
+      }
+      this.share = { ...share, serverHash: result.document_hash };
+      rememberAcceptedSignatures(this.share, hydrated);
+      this.useDocument(hydrated);
+      return true;
+    } catch (err) {
+      // The status is still shown, from the copy already on the page.
+      return false;
+    }
+  }
+
   async refreshStaleShare(maxAge = 10 * 60 * 1000) {
     const share = this.share;
     if (this.retired || !share?.id || !share.token || share.encrypted || this.receivedBy !== 'link') {

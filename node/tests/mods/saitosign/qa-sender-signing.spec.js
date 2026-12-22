@@ -3,6 +3,8 @@ const { finalizeDocument, emailVerificationMessage } = require('../../../mods/sa
 const Workspace = require('../../../mods/saitosign/lib/ui/workspace');
 const ShareFlow = require('../../../mods/saitosign/lib/ui/overlays/distribute');
 const shareFlowSlide = require('../../../mods/saitosign/lib/ui/overlays/distribute.template');
+const shareSlide = require('../../../mods/saitosign/lib/ui/overlays/publish.share');
+const workspaceTemplate = require('../../../mods/saitosign/lib/ui/workspace.template');
 const SaitoSign = require('../../../mods/saitosign/saitosign');
 
 const ME = 'my-key';
@@ -89,8 +91,51 @@ test('after sending, "Sign it now" is tied to the sender when their email is kno
 test('after sending, an unknown sender picks their name in one click', async () => {
   const { view, body } = await afterSending('');
   expect(view.signNow).toBe('maybe');
-  expect(body).toMatch(/data-signer-index="0">Sign as Arnold Shuchat/);
-  expect(body).toMatch(/data-signer-index="1">Sign as Hockeyrsvps/);
+  expect(body).toMatch(/data-signer-index="0">Yes, sign as Arnold Shuchat/);
+  expect(body).toMatch(/data-signer-index="1">Yes, sign as Hockeyrsvps/);
+  expect(body).toMatch(/data-publish-action="return-home">No, I'm done/);
+});
+
+test('a sender who gave another email is not asked to sign, only offered Done', async () => {
+  const { view, body } = await afterSending('assistant@example.com');
+  expect(view.signNow).toBe('');
+  expect(body).toMatch(/Your document has been sent/);
+  expect(body).toMatch(/data-publish-action="return-home">Done/);
+  expect(body).not.toMatch(/sign-after-send/);
+});
+
+test('after closing the sent screen, the sender sees progress and is not asked to sign', async () => {
+  const cryptoApp = app();
+  const record = await sentDocument(cryptoApp);
+  const workspace = new Workspace(cryptoApp, { document: record, receivedBy: '', share: { id: 'share' } });
+  const view = workspace.view();
+  expect(view.awaiting_identity).toBe(false);
+  expect(view.field_list.map((field) => field.name)).toEqual(['Arnold Shuchat', 'Hockeyrsvps']);
+  const rail = workspaceTemplate.rail(view);
+  expect(rail).toMatch(/This document has been sent\. You do not need to do anything else\./);
+  expect(rail).toMatch(/data-export>Check Status/);
+  expect(rail).not.toMatch(/Start as|asked to sign/);
+});
+
+test('someone else opening the link is still asked to sign', async () => {
+  const cryptoApp = app();
+  const record = await sentDocument(cryptoApp);
+  const other = { ...cryptoApp, wallet: { publicKey: 'other-key' } };
+  const workspace = new Workspace(other, { document: record, receivedBy: 'link', share: { id: 'share' }, invitedSigner: 1 });
+  expect(workspace.view().invitee_name).toBe('Hockeyrsvps');
+  // And so is the sender, when they open an invitation of their own.
+  const own = new Workspace(cryptoApp, { document: record, receivedBy: 'link', share: { id: 'share' }, invitedSigner: 0 });
+  expect(own.view().invitee_name).toBe('Arnold Shuchat');
+});
+
+test('the status screen tells the sender who is still to sign and lets them leave', () => {
+  const slide = shareSlide({
+    sent: true, actionStatus: { required: 2, remaining: 1 },
+    signers: [{ name: 'Arnold Shuchat', signed: true }, { name: 'Hockeyrsvps', signed: false }]
+  });
+  expect(slide.body).toMatch(/Waiting for Hockeyrsvps to sign\. You do not need to do anything else\./);
+  expect(slide.body).toMatch(/data-publish-action="close">Done/);
+  expect(slide.body).not.toMatch(/I need to share this document/);
 });
 
 test('a new upload in a tab that already sent a document can be edited', () => {

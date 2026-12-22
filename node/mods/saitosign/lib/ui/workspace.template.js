@@ -119,7 +119,7 @@ function signersSectionHTML(view) {
 }
 
 function exportControl(view) {
-  if (view.signatures_uploaded) {
+  if (view.signatures_uploaded || view.sent) {
     return { show: true, verified: true, label: 'Check Status' };
   }
   if (view.finalized && view.signing_ready === false) {

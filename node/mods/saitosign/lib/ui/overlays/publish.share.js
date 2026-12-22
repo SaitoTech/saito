@@ -150,6 +150,17 @@ function signedActions() {
   `;
 }
 
+// The sender of a document that is already out for signature.
+function waitingActions(state) {
+  const names = (state.signers || []).filter((signer) => !signer.signed).map((signer) => signer.name || signer.email).filter(Boolean);
+  const waiting = names.length ? `Waiting for ${names.join(', ')} to sign.` : 'Waiting for signatures.';
+  return `
+    <p class="share-instruction">${escapeHTML(waiting)} You do not need to do anything else.</p>
+    <button type="button" class="saito-button-primary" data-publish-action="close">Done</button>
+    <p class="share-download-note">Need to sign it too? Choose Done, then click your own box on the page.</p>
+  `;
+}
+
 function distributeActions() {
   return `
     <p class="share-instruction">Share this document. SaitoSign will email each recipient a link to open it.</p>
@@ -408,7 +419,9 @@ function shareSlide(state) {
   const status = state.actionStatus;
   const fullySigned = Boolean(status) && status.required > 0 && status.remaining === 0;
   let actions = signedActions();
-  if (!fullySigned && !state.distributeOnly) {
+  if (!fullySigned && state.sent) {
+    actions = waitingActions(state);
+  } else if (!fullySigned && !state.distributeOnly) {
     actions = readyActions();
   } else if (!fullySigned) {
     actions = distributeActions();

@@ -28,8 +28,9 @@ const {
   isPdf,
   openPdfs
 } = require('../document');
-const { addInitial, addSignature, userActionsSigned, userSignaturesUploaded, verifiedMethods, verifyActionSignature, commitmentIntact, documentFullyVerified, verificationSatisfied, createCreatorProof } = require('../auth');
+const { allActionsSigned, addInitial, addSignature, userActionsSigned, userSignaturesUploaded, verifiedMethods, verifyActionSignature, commitmentIntact, documentFullyVerified, verificationSatisfied, createCreatorProof } = require('../auth');
 const { ACCEPT, CHOOSE_MESSAGE, prepareUpload } = require('../upload');
+const { viewingAsSender } = require('../share-access');
 const { knownSigners, matchSigner, rememberSigner } = require('../known-signers');
 
 function walletKeys(app) {
@@ -376,6 +377,10 @@ class Workspace {
       if (event.target.closest('[data-export]')) {
         if (doc.finalized) {
           this.cancelSignSequence();
+          if (viewingAsSender(this.app, doc, this.mod)) {
+            this.showSentStatus();
+            return;
+          }
           if (userSignaturesUploaded(this.app, doc, this.mod.share?.acceptedSignatures)) {
             this.publish.openStatus('', 'status');
             return;
@@ -1073,6 +1078,9 @@ class Workspace {
   // confirmed were listed.
   signAsSender(chosenIndex) {
     const doc = this.mod.document;
+    if (Number.isInteger(chosenIndex)) {
+      this.mod.invitedSigner = chosenIndex;
+    }
     const index = Number.isInteger(chosenIndex) ? chosenIndex : recognizedSignerIndex(this.app, doc, this.mod);
     const user = index == null ? null : doc?.users?.[index];
     if (user && signerRelation(this.app, user, doc).verified) {
@@ -1087,6 +1095,20 @@ class Workspace {
       return;
     }
     this.requestIdentityVerification();
+  }
+
+  // Fetches the stored copy first, so the sender sees who has signed by now.
+  async showSentStatus() {
+    if (this.checkingStatus) {
+      return;
+    }
+    this.checkingStatus = true;
+    try {
+      await this.mod.refreshSentDocument();
+    } finally {
+      this.checkingStatus = false;
+    }
+    this.publish.openStatus('', 'status');
   }
 
   requestIdentityVerification() {
@@ -1282,6 +1304,11 @@ class Workspace {
   }
 
   guideText(doc) {
+    if (viewingAsSender(this.app, doc, this.mod)) {
+      return allActionsSigned(this.app, doc.actions, doc.users, doc)
+        ? 'Everyone has signed this document.'
+        : 'This document has been sent. You do not need to do anything else.';
+    }
     const started = (doc?.actions || []).length > 0;
     const index = recognizedSignerIndex(this.app, doc, this.mod);
     const user = index == null ? null : doc?.users?.[index];
@@ -2073,7 +2100,8 @@ class Workspace {
     const awaitingIdentity = needsIdentityGate(this.app, doc, this.mod);
     const shared = this.mod.receivedBy === 'link' || Boolean(this.mod.share?.id);
     const assignedSigner = shared ? recognizedSignerIndex(this.app, doc, this.mod) : null;
-    const includeAction = (action) => !shared || (assignedSigner != null && action.user === assignedSigner);
+    const sent = viewingAsSender(this.app, doc, this.mod);
+    const includeAction = (action) => !shared || sent || (assignedSigner != null && action.user === assignedSigner);
     const focus = this.focus_field;
     const confirming = this.confirming_field;
     const selected = (id) => focus != null && Number(id) === Number(focus);
@@ -2098,6 +2126,7 @@ class Workspace {
       invitee_email: invitee ? maskAddress(invitee.user?.email) : '',
       can_edit: canConfigure(this.app, doc, this.mod),
       finalized: doc.finalized === true,
+      sent,
       verified: documentFullyVerified(this.app, doc),
       signatures_uploaded: userSignaturesUploaded(this.app, doc, this.mod.share?.acceptedSignatures),
       signing_ready: signingReady(this.app, doc, this.mod),
@@ -2696,7 +2725,7 @@ function needsIdentityGate(app, doc, mod) {
   if (!shared && (!doc?.finalized || isDocumentCreator(app, doc))) {
     return false;
   }
-  if (!doc) {
+  if (!doc || viewingAsSender(app, doc, mod)) {
     return false;
   }
   const index = recognizedSignerIndex(app, doc, mod);

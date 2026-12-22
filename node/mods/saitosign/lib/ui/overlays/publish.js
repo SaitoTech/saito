@@ -31,6 +31,7 @@ const {
   knownSigner
 } = require('../../auth');
 const { applyKnownVerifications, keepMethod, proofPublicKey, signerKeyForRecord, rememberEmailProof, reuseEmailProof } = require('../../verification-records');
+const { viewingAsSender } = require('../../share-access');
 const { addUser, copy, resolveSigner, adoptTypedName } = require('../../document');
 const { shareMetadata } = require('../../transaction');
 const { shareLink } = require('../../share-protocol');
@@ -305,6 +306,7 @@ class PublishOverlay {
       history: [],
       allowUnfinalize: false,
       completionNote: String(completionNote || ''),
+      sent: viewingAsSender(this.app, record, this.mod),
       uploadBusy: false,
       uploaded: extra.uploaded === true,
       uploadNote: ''
