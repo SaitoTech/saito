@@ -1744,6 +1744,18 @@ class Workspace {
     });
   }
 
+  // QA 21 Dec: "Add a person" with an email already on the document corrects
+  // that person's name (before they sign) instead of refusing the box.
+  adoptSignerName(doc, index, name) {
+    if (!adoptTypedName(doc, index, name, this.app.wallet?.publicKey)) {
+      duplicateSignerNotice();
+      return false;
+    }
+    rememberSigner(this.app, doc.users[index].name, doc.users[index].email);
+    renamedSignerNotice(doc.users[index].name);
+    return true;
+  }
+
   armPlacement(form) {
     const doc = this.mod.document;
     if (!canConfigure(this.app, doc, this.mod)) {
@@ -1774,8 +1786,7 @@ class Workspace {
         if (extra) {
           extra.hidden = true;
         }
-        if (decision.conflict) {
-          duplicateSignerNotice();
+        if (decision.conflict && !this.adoptSignerName(doc, decision.index, name)) {
           return false;
         }
         this.intent = { type, user: decision.index, newName: '', everyPage };
@@ -1822,8 +1833,7 @@ class Workspace {
       }
       const decision = resolveSigner(doc, email, name);
       if (decision.action === 'existing') {
-        if (decision.conflict) {
-          duplicateSignerNotice();
+        if (decision.conflict && !this.adoptSignerName(doc, decision.index, name)) {
           return false;
         }
         userIndex = decision.index;
