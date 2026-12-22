@@ -109,6 +109,19 @@ test('single PDF with multiple signers includes each signer in the summary and a
   assert.match(pages[2].text, /action 2/);
 });
 
+test('the PDF shows the downloader\'s local time beside UTC, and ignores a bad time zone', async () => {
+  const { app, record } = await fixture();
+  const local = await inspectPdf(await new PDF(app).generateCompletedPDF(record, { timeZone: 'Asia/Tokyo' }));
+  assert.match(local[0].text, /Session completion: 2026-11-30T12:30:00.*UTC/);
+  assert.match(local[0].text, /Local time \(Asia\/Tokyo\): Nov 30, 2026, 9:30 PM/);
+  assert.match(local[2].text, /9:30 PM [^/]*\/ Nov 30, 2026, 12:30 PM UTC/);
+  for (const timeZone of ['Not/AZone', '', null, { a: 1 }, 'UTC', 'x'.repeat(500)]) {
+    const pages = await inspectPdf(await new PDF(app).generateCompletedPDF(record, { timeZone }));
+    assert.doesNotMatch(pages[0].text, /Local time/);
+  }
+  assert.doesNotMatch(local[0].text, /in this ZIP/);
+});
+
 test('multiple PDFs merge in source order with a page mapping for later documents', async () => {
   const { app, record } = await fixture({
     docs: [['First.pdf', [[612, 792]]], ['Second.pdf', [[792, 612]]]],

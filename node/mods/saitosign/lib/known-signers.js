@@ -207,5 +207,6 @@ module.exports = {
   matchSigner,
   rememberSigner,
   rememberedName,
+  looksDerived,
   dropCachedSigner
 };

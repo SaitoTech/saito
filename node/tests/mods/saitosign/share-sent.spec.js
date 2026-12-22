@@ -174,15 +174,15 @@ test('both upload progress overlays stay centered and have no back button', () =
   assert.match(signatures, /share-spinner/);
 });
 
-test('each progress overlay keeps its own three-second minimum', () => {
+test('each progress overlay keeps its own one-second minimum', () => {
   const now = 10000;
-  assert.equal(PROGRESS_MINIMUM_MS, 3000);
-  assert.equal(progressHold(now - 1000, now), 2000);
+  assert.equal(PROGRESS_MINIMUM_MS, 1000);
+  assert.equal(progressHold(now - 400, now), 600);
   assert.equal(progressHold(now - PROGRESS_MINIMUM_MS, now), 0);
   assert.equal(progressHold(now - 4500, now), 0);
   assert.equal(progressHold(0, now), 0);
-  assert.equal(progressHold(now - 2500, now), 500);
-  assert.equal(progressHold(now - 200, now), 2800);
+  assert.equal(progressHold(now - 900, now), 100);
+  assert.equal(progressHold(now - 200, now), 800);
 });
 
 test('the finished share screen has no back button', () => {

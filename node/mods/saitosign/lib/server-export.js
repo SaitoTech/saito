@@ -4,7 +4,7 @@ const { createPrepareTransaction, readPrepareTransaction } = require('./transact
 const { zipDocumentTransaction, zipPackage } = require('./archive');
 const { uploaderKey } = require('./signature-merge');
 
-async function buildServerDocumentArchive(app, record, tx = null) {
+async function buildServerDocumentArchive(app, record, tx = null, options = {}) {
   const transaction = tx || await createPrepareTransaction(app, record);
   const actions = Array.isArray(record?.actions) ? record.actions : [];
   const required = actions.filter((action) => action.type === 'signature' || action.type === 'initial');
@@ -15,7 +15,7 @@ async function buildServerDocumentArchive(app, record, tx = null) {
 
   let signedPdf;
   try {
-    signedPdf = await new PDF(app).generateCompletedPDF(record);
+    signedPdf = await new PDF(app).generateCompletedPDF(record, options);
   } catch (err) {
     throw new Error(`The completed PDF could not be generated: ${err.message}`);
   }
@@ -39,7 +39,7 @@ async function handleCompletedExportRequest(mod, data, tx) {
     return { success: false, error: 'The document does not have valid signatures from every required signer.' };
   }
   try {
-    const archive = await buildServerDocumentArchive(mod.app, record);
+    const archive = await buildServerDocumentArchive(mod.app, record, null, { timeZone: data?.time_zone });
     return {
       success: true,
       filename: archive.filename,

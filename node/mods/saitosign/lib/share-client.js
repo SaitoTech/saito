@@ -131,13 +131,13 @@ async function payloadForUpload(app, record, password) {
   };
 }
 
-async function requestCompletedArchive(app, record, timeoutMs = 120000) {
+async function requestCompletedArchive(app, record, { timeZone = '', timeoutMs = 120000 } = {}) {
   const prepare = await createPrepareTransaction(app, record);
   const serialized = prepare.serialize_to_web(app);
   const request = await app.wallet.createUnsignedTransaction();
   request.msg = {
     request: 'saitosign export completed',
-    data: { transaction: serialized }
+    data: { transaction: serialized, time_zone: timeZone }
   };
   if (typeof request.packData === 'function') {
     request.packData();

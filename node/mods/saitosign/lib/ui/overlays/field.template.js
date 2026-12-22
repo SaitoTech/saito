@@ -1,3 +1,5 @@
+const { looksDerived } = require('../../known-signers');
+
 function escapeHTML(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -15,7 +17,8 @@ function knownSignerList(people) {
   if (!list.length) {
     return '';
   }
-  const names = list.map((person) => `<option value="${escapeHTML(person.name)}" label="${escapeHTML(person.email)}"></option>`).join('');
+  // A name that is only the first part of the email is not worth suggesting.
+  const names = list.filter((person) => !looksDerived(person.name, person.email)).map((person) => `<option value="${escapeHTML(person.name)}" label="${escapeHTML(person.email)}"></option>`).join('');
   const emails = list.map((person) => `<option value="${escapeHTML(person.email)}" label="${escapeHTML(person.name)}"></option>`).join('');
   return `<datalist id="saitosign-known-signers-field">${names}</datalist>
         <datalist id="saitosign-known-signers-email">${emails}</datalist>

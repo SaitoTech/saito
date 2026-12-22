@@ -1,4 +1,5 @@
-const PROGRESS_MINIMUM_MS = 3000;
+// QA 21 Dec: long enough to read, without adding seconds to each signing.
+const PROGRESS_MINIMUM_MS = 1000;
 
 function progressHold(startedAt, now = Date.now()) {
   const started = Number(startedAt);
@@ -354,8 +355,8 @@ function signatureUploadedSlide(state) {
           ${everyoneSigned
             ? `<button type="button" class="saito-button-primary" data-publish-action="download-completed">Download signed copy</button>
           <button type="button" class="saito-text-link share-evidence" data-publish-action="download-evidence">Download the evidence package (ZIP)</button>
-          ${state.emailNotice ? '' : '<p class="share-instruction">A copy has also been sent to every signer\'s email.</p>'}`
-            : `<p class="share-instruction">We'll email you the signed copy as soon as everyone else has signed.</p>
+          ${state.emailNotice ? '' : '<p class="share-instruction">A download link has also been emailed to every signer.</p>'}`
+            : `<p class="share-instruction">We'll email you a link to the signed copy as soon as everyone else has signed.</p>
           <p class="share-instruction">It is now safe to close this browser tab.</p>`}
           ${email}
           ${linkField}

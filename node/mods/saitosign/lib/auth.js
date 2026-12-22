@@ -595,8 +595,12 @@ function myKeychainEmail(app) {
     const keys = walletKeys(app);
     // QA 20 Dec: use the name the person typed for themselves before
     // ("Arnold Shuchat"), not one made from the email ("ashuchat").
+    // QA 21 Dec: when no real name is known, say so (named: false), so the
+    // sender is asked for it instead of signing as "ashuchat".
+    const typed = rememberedName(app, email);
     return {
-      name: rememberedName(app, email) || nameFromEmail(email) || email,
+      name: typed || nameFromEmail(email) || email,
+      named: Boolean(typed),
       email,
       publickey: keys[keys.length - 1]
     };

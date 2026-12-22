@@ -2241,3 +2241,7 @@
   height: 1.8rem;
   accent-color: var(--saito-primary);
 }
+
+.saitosign-publish .saito-text-link.share-evidence {
+  align-self: center;
+}
