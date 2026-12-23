@@ -69,7 +69,7 @@ function fieldListHTML(view) {
           (field) => `
             <li class="row${field.signed ? ' signed' : ''}${field.active ? ' active' : ''}${field.confirming ? ' confirming' : ''}${field.cue ? ' cue-target' : ''}">
               <button type="button" class="open" data-open-field="${field.id}"${field.active ? ' aria-current="true"' : ''}>
-                <i class="swatch" style="background:${field.signed ? 'var(--saitosign-signed-ink)' : field.color}" aria-hidden="true"></i>
+                <i class="swatch" style="background:${field.color}" aria-hidden="true"></i>
                 <span class="label">${escapeHTML(field.label)}</span>
                 ${field.cue ? '<span class="cue">SIGN</span>' : ''}
               </button>
@@ -178,7 +178,7 @@ function fieldsHTML(page) {
   const placed = page.fields
     .map(
       (field) => `
-        <button type="button" class="field${field.signed ? ' signed' : ''}${field.readonly ? ' readonly' : ''}${field.active ? ' active' : ''}${field.confirming ? ' confirming' : ''}" ${field.readonly ? 'tabindex="-1" aria-disabled="true"' : `data-field-id="${field.id}"`} data-box-type="${escapeHTML(field.type || '')}" style="left:${pct(field.x)};top:${pct(field.y)};width:${pct(field.width)};height:${pct(field.height)}${field.signed ? '' : `;background:${field.color};border-color:${field.color}`}">
+        <button type="button" class="field${field.signed ? ' signed' : ''}${field.readonly ? ' readonly' : ''}${field.active ? ' active' : ''}${field.confirming ? ' confirming' : ''}" ${field.readonly ? 'tabindex="-1" aria-disabled="true"' : `data-field-id="${field.id}"`} data-box-type="${escapeHTML(field.type || '')}" style="left:${pct(field.x)};top:${pct(field.y)};width:${pct(field.width)};height:${pct(field.height)};--signer:${field.color}"${field.title ? ` title="${escapeHTML(field.title)}"` : ''}>
           <span class="text">${escapeHTML(field.label)}</span>
           ${handlesHTML(page.editable)}
         </button>
@@ -188,7 +188,7 @@ function fieldsHTML(page) {
 
   const draft = page.draft
     ? `
-      <div class="field draft active" style="left:${pct(page.draft.x)};top:${pct(page.draft.y)};width:${pct(page.draft.width)};height:${pct(page.draft.height)};background:${page.draft.color || ''};border-color:${page.draft.color || ''}">
+      <div class="field draft active" style="left:${pct(page.draft.x)};top:${pct(page.draft.y)};width:${pct(page.draft.width)};height:${pct(page.draft.height)};${page.draft.color ? `--signer:${page.draft.color}` : ''}">
         <span class="text">${escapeHTML(page.draft.label || '')}</span>
       </div>
     `

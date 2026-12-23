@@ -138,11 +138,36 @@ function rememberedName(app, email) {
   return cached && !looksDerived(cached.name, address) ? cached.name : '';
 }
 
+// Contacts the user removed. Some come from Saito keys, which SaitoSign should
+// not delete, so removed ones are listed here and left out.
+function hiddenContacts(app) {
+  const list = app?.options?.saitosign?.hidden_contacts;
+  return Array.isArray(list) ? list.map(normalizeEmail).filter(Boolean) : [];
+}
+
+function writeHidden(app, emails) {
+  writeCachedSigners(app, cachedSigners(app));
+  app.options.saitosign.hidden_contacts = emails.slice(0, SIGNER_CACHE_LIMIT);
+  app.storage?.saveOptions?.();
+}
+
+function forgetContact(app, email) {
+  const address = normalizeEmail(email);
+  if (!app || !address) {
+    return;
+  }
+  dropCachedSigner(app, address);
+  if (keylistSigners(app).some((person) => person.email === address) && !hiddenContacts(app).includes(address)) {
+    writeHidden(app, [address].concat(hiddenContacts(app)));
+  }
+}
+
 function knownSigners(app) {
   const keys = keylistSigners(app).map((person) => {
     const typed = rememberedName(app, person.email);
     return typed ? { ...person, name: typed } : person;
   });
+  const hidden = hiddenContacts(app);
   const seen = new Set(keys.map((person) => person.email));
   const cached = pruneCachedSigners(app).filter((person) => {
     if (seen.has(person.email)) {
@@ -151,7 +176,7 @@ function knownSigners(app) {
     seen.add(person.email);
     return true;
   });
-  return keys.concat(cached);
+  return keys.concat(cached).filter((person) => !hidden.includes(person.email));
 }
 
 function matchSigner(app, value) {
@@ -173,6 +198,10 @@ function rememberSigner(app, name, email) {
   const label = normalizeName(name);
   if (!app || !address || !label || isEmailAddress(label)) {
     return;
+  }
+  // Typing a removed contact in again brings it back.
+  if (hiddenContacts(app).includes(address)) {
+    writeHidden(app, hiddenContacts(app).filter((entry) => entry !== address));
   }
   // A name made from the email ("ashuchat") never replaces a real name the
   // sender typed earlier.
@@ -211,5 +240,6 @@ module.exports = {
   rememberSigner,
   rememberedName,
   looksDerived,
+  forgetContact,
   dropCachedSigner
 };

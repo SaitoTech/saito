@@ -205,6 +205,9 @@ function readRecord(data) {
   if (data.metadata && typeof data.metadata === 'object') {
     record.metadata = readShareMetadata(data.metadata);
   }
+  if (Array.isArray(data.signerCompletions)) {
+    record.signerCompletions = JSON.parse(JSON.stringify(data.signerCompletions));
+  }
   if (data.serverFinalization && typeof data.serverFinalization === 'object') {
     record.serverFinalization = JSON.parse(JSON.stringify(data.serverFinalization));
   }
@@ -259,6 +262,9 @@ function readLegacy(data) {
   };
   if (data.metadata && typeof data.metadata === 'object') {
     record.metadata = readShareMetadata(data.metadata);
+  }
+  if (Array.isArray(data.signerCompletions)) {
+    record.signerCompletions = JSON.parse(JSON.stringify(data.signerCompletions));
   }
   if (data.serverFinalization && typeof data.serverFinalization === 'object') {
     record.serverFinalization = JSON.parse(JSON.stringify(data.serverFinalization));

@@ -93,10 +93,10 @@ test('single PDF with one signer has a cover, cursive signature and appendix rec
   assert.equal(pages.length, 3);
   assert.match(pages[0].text, /Certificate of Completion/);
   assert.match(pages[0].text, /Ada Lovelace/);
-  assert.match(pages[0].text, /Session completion: 2026-11-30T12:30:00/);
+  assert.match(pages[0].text, /Whole document.*Completed +Nov 30, 2026, 12:30:00 PM UTC/);
   assert.match(pages[1].text, /Ada Lovelace/);
   assert.match(pages[2].text, /Electronic Signature Records/);
-  assert.match(pages[2].text, /signatures\.json.*action 1/);
+  assert.match(pages[2].text, /signatures\.json.*Signature - Agreement\.pdf, page 1 \(action 1\)/);
 });
 
 test('single PDF with multiple signers includes each signer in the summary and appendix', async () => {
@@ -120,12 +120,10 @@ test('single PDF with multiple signers includes each signer in the summary and a
 test('the PDF shows the downloader\'s local time beside UTC, and ignores a bad time zone', async () => {
   const { app, record } = await fixture();
   const local = await inspectOutput(app, record, { timeZone: 'Asia/Tokyo' });
-  assert.match(local[0].text, /Session completion: 2026-11-30T12:30:00.*UTC/);
-  assert.match(local[0].text, /Local time \(Asia\/Tokyo\): Nov 30, 2026, 9:30 PM/);
-  assert.match(local[2].text, /9:30 PM [^/]*\/ Nov 30, 2026, 12:30 PM UTC/);
+  assert.match(local[0].text, /9:30:00 PM [^/]*\/ Nov 30, 2026, 12:30:00 PM UTC/);
   for (const timeZone of ['Not/AZone', '', null, { a: 1 }, 'UTC', 'x'.repeat(500)]) {
     const pages = await inspectOutput(app, record, { timeZone });
-    assert.doesNotMatch(pages[0].text, /Local time/);
+    assert.match(pages[0].text, /Completed +Nov 30, 2026, 12:30:00 PM UTC/);
   }
   assert.doesNotMatch(local[0].text, /in this ZIP/);
 });
@@ -140,7 +138,7 @@ test('multiple PDFs merge in source order with a page mapping for later document
   assert.match(pages[1].text, /First\.pdf source page 1/);
   assert.match(pages[2].text, /Second\.pdf source page 1/);
   assert.match(pages[2].text, /Ada Lovelace/);
-  assert.match(pages[3].text, /Original page: 1/);
+  assert.match(pages[3].text, /Signature - Second\.pdf, page 1/);
 });
 
 test('different signers can sign different documents', async () => {
@@ -180,7 +178,7 @@ test('initial fields render initials and remain individually recorded', async ()
   });
   const pages = await inspectOutput(app, record);
   assert.match(pages[1].text, /AL/);
-  assert.match(pages[2].text, /Field type: Initial/);
+  assert.match(pages[2].text, /Initial - Agreement\.pdf, page 1/);
 });
 
 // QA (decision with David): the process is time-stamped once, when signing
@@ -195,8 +193,7 @@ test('date fields show the server-attested completion time', async () => {
   const pages = await inspectOutput(app, record);
   assert.doesNotMatch(pages[1].text, /Timestamp unavailable/);
   assert.match(pages[1].text, /Nov 30, 2026/);
-  assert.match(pages[2].text, /Field type: Timestamp/);
-  assert.match(pages[2].text, /Document completed: Nov 30, 2026.*2026-11-30T12:30:00\.000Z, server-attested/);
+  assert.match(pages[2].text, /Date - Agreement\.pdf, page 1/);
 });
 
 test('signature-on-all-pages actions render on every grouped page', async () => {

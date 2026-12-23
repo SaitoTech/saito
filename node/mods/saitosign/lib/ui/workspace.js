@@ -96,13 +96,14 @@ function canSignAction(app, action, user, record) {
   return verificationSatisfied(app, record, user);
 }
 
+const { signerColor, initials, pagePoints, minimumBox, signatureText } = require('../box-text');
+
 const MIN_DRAG = 12;
-const CLICK_WIDTH = 0.221;
-const CLICK_HEIGHT = 0.033;
-const MIN_BOX_WIDTH = 0.025;
-const MIN_BOX_HEIGHT = 0.025;
+// QA 23 Dec: a new box is about 16 points high on a Letter page (it was 26),
+// and can be shrunk to 8 points, so it fits between two lines of a contract.
+const CLICK_WIDTH = 0.17;
+const CLICK_HEIGHT = 0.0202;
 const ZOOM_MIN = 1;
-const SIGNER_COLORS = ['#e85d04', '#1d7874', '#315a9b', '#9b2226', '#6a4c93', '#0a7ea4', '#bc6c25', '#2d6a4f'];
 const ZOOM_MAX = 3;
 const ZOOM_STEP = 1.35;
 const SIGN_CONFIRM_MS = 500;
@@ -586,7 +587,7 @@ class Workspace {
     if (direct) {
       const box = !rect || rect.pixels < MIN_DRAG
         ? defaultFieldBox(drag, drag.x0, drag.y0, this.field_type)
-        : fitBox(rect);
+        : fitBox(rect, minimumBox(this.mod.document, page));
       this.placeSignature(page, box, root);
       return;
     }
@@ -819,7 +820,7 @@ class Workspace {
   applyResize(event) {
     const resize = this.resize;
     const point = pointerFraction(resize.box, event.clientX, event.clientY);
-    const next = resizeBox(resize, resize.edge, point.x, point.y);
+    const next = resizeBox(resize, resize.edge, point.x, point.y, minimumBox(this.mod.document, resize.action.page));
     resize.next = next;
     const el = resize.stage.querySelector(`[data-field-id="${CSS.escape(String(resize.action.id))}"]`);
     if (!el) {
@@ -829,6 +830,11 @@ class Workspace {
     el.style.top = `${(next.y * 100).toFixed(2)}%`;
     el.style.width = `${(next.width * 100).toFixed(2)}%`;
     el.style.height = `${(next.height * 100).toFixed(2)}%`;
+    const text = el.querySelector('.text');
+    if (text) {
+      const name = this.mod.document.users[resize.action.user]?.name || '';
+      text.textContent = boxLabel(resize.action.type, name, this.mod.document, { ...resize.action, ...next });
+    }
   }
 
   finishResize(event) {
@@ -1674,10 +1680,6 @@ class Workspace {
     if (label) {
       label.textContent = rowLabel;
     }
-    const swatch = button?.querySelector('.swatch');
-    if (swatch) {
-      swatch.style.background = 'var(--saitosign-signed-ink)';
-    }
     const field = root.querySelector(`.pdf-page .field[data-field-id="${CSS.escape(String(action.id))}"]`);
     if (!field) {
       return;
@@ -1960,12 +1962,11 @@ class Workspace {
       return;
     }
     const color = signerColor(index);
-    el.style.background = color;
-    el.style.borderColor = color;
+    el.style.setProperty('--signer', color);
     const name = chosen === 'new' ? '' : doc.users[index]?.name || '';
     const text = el.querySelector('.text');
     if (text) {
-      text.textContent = boxLabel(type, name);
+      text.textContent = boxLabel(type, name, doc, draft);
     }
   }
 
@@ -2197,7 +2198,8 @@ class Workspace {
               id: action.id,
               type: action.type,
               name,
-              label: signed ? signedBoxLabel(action.type, name, kind) : boxLabel(action.type, name),
+              label: signed ? signedBoxLabel(action.type, name, kind, doc, action) : boxLabel(action.type, name, doc, action),
+              title: name,
               signed,
               color: signerColor(doc.users[action.user] ? action.user : doc.users.length),
               x: action.x,
@@ -2342,7 +2344,7 @@ class Workspace {
       }
       const swatch = button.querySelector('.swatch');
       if (swatch) {
-        swatch.style.background = field.signed ? 'var(--saitosign-signed-ink)' : field.color;
+        swatch.style.background = field.color;
       }
     });
     const file = rail.querySelector('.file');
@@ -2994,14 +2996,6 @@ function clampZoom(value, floor = ZOOM_MIN) {
   return Math.min(ZOOM_MAX, Math.max(floor, zoom));
 }
 
-function signerColor(index) {
-  const n = Number(index);
-  if (!Number.isInteger(n) || n < 0) {
-    return '#6b625b';
-  }
-  return SIGNER_COLORS[n % SIGNER_COLORS.length];
-}
-
 // QA: a Date box needs no action from the signer. Per the decision with
 // David, the process is time-stamped once, when signing is complete, and
 // every Date box shows that time. So a Date box counts as done once its
@@ -3022,17 +3016,29 @@ function fieldDone(app, action, doc) {
 // QA: once signed, a box on the page shows the signer's name (as it will
 // appear in the finished PDF) instead of "signed - Arn...", so it is obvious
 // who signed where. Date boxes say they are dated on completion.
-function signedBoxLabel(type, name, kind) {
+function signedBoxLabel(type, name, kind, doc, action) {
   if (type === 'date') {
     return 'dated on completion';
   }
-  return name || kind;
+  if (type === 'initial') {
+    return name ? initials(name) : kind;
+  }
+  return signatureText(doc, action, name) || kind;
 }
 
 // QA: lead with the person's name. "signature - Arnold B..." was cut off
 // before the part that matters, and lower-case type words read as jargon.
-function boxLabel(type, name) {
+// QA 23 Dec: a smaller box shows just the name, then only the initials, at
+// the same size as the finished PDF will.
+function boxLabel(type, name, doc, action) {
   const who = String(name || '').trim();
+  if (who && type !== 'date' && action) {
+    const shown = signatureText(doc, action, who);
+    const width = Number(action.width) * pagePoints(doc, action.page).width;
+    if (shown !== who || width < (who.length + 11) * 5.5) {
+      return shown;
+    }
+  }
   if (type === 'date') {
     return who ? `Date: ${who}` : 'Date';
   }
@@ -3120,7 +3126,7 @@ function pointerFraction(box, clientX, clientY) {
   };
 }
 
-function resizeBox(start, edge, px, py) {
+function resizeBox(start, edge, px, py, least) {
   let left = start.x;
   let top = start.y;
   let right = start.x + start.width;
@@ -3144,14 +3150,14 @@ function resizeBox(start, edge, px, py) {
     y: Math.min(top, bottom),
     width: Math.abs(right - left),
     height: Math.abs(bottom - top)
-  });
+  }, least);
 }
 
-function fitBox(box) {
+function fitBox(box, least = minimumBox(null, 1)) {
   let x = box.x;
   let y = box.y;
-  let width = Math.max(box.width, MIN_BOX_WIDTH);
-  let height = Math.max(box.height, MIN_BOX_HEIGHT);
+  let width = Math.max(box.width, least.width);
+  let height = Math.max(box.height, least.height);
   if (width > 1) {
     width = 1;
   }

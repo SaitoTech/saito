@@ -15,6 +15,8 @@ const {
   finalizeDocument,
   serverFinalizationMessage,
   serverFinalizationReady,
+  signerCompletedAt,
+  stampSignerCompletion,
   verifyPhoto,
   verifyServerAttestation
 } = require('../../../mods/saitosign/lib/auth');
@@ -163,10 +165,20 @@ test('the completing signature produces one verifiable finalization over every c
   const created = await createServerFinalization(cryptoApp, complete, SERVER, Date.parse('2026-11-23T00:00:00.000Z'));
   assert.equal(created.created, true);
   const proof = complete.serverFinalization;
-  assert.equal(proof.version, 1);
+  assert.equal(proof.version, 2);
   assert.equal(proof.publickey, SERVER);
   assert.equal(proof.finalized_at, '2026-11-23T00:00:00.000Z');
-  assert.equal(proof.message, serverFinalizationMessage(cryptoApp, complete));
+  assert.equal(proof.message, serverFinalizationMessage(cryptoApp, complete, proof.finalized_at));
+  // The completion time cannot be changed afterwards.
+  const backdated = clone(complete);
+  backdated.serverFinalization.finalized_at = '2026-11-22T00:00:00.000Z';
+  assert.equal(verifyServerAttestation(cryptoApp, backdated, SERVER), false);
+  // Documents completed before this version still check out.
+  const older = clone(complete);
+  older.serverFinalization.version = 1;
+  older.serverFinalization.message = serverFinalizationMessage(cryptoApp, older);
+  older.serverFinalization.signature = cryptoApp.crypto.signMessage(older.serverFinalization.message, SERVER);
+  assert.equal(verifyServerAttestation(cryptoApp, older, SERVER), true);
   assert.match(proof.message, /^Request received for finalization of documents .+ with signatures /);
   assert.equal(verifyServerAttestation(cryptoApp, complete, SERVER), true);
 
@@ -372,4 +384,49 @@ test('expired finalized documents are deleted and an open collection window is n
     retentionMs: SHARE_RETENTION_MS
   });
   assert.equal(closed - Date.parse('2026-11-23T12:00:00.000Z'), 30 * 24 * 60 * 60 * 1000);
+});
+
+test('each signer gets one finishing time, kept when the next person signs', async () => {
+  const cryptoApp = app();
+  const original = await baseDocument(cryptoApp);
+  let stored = original;
+  const sign = async (index, key, at, options = {}) => {
+    const submitted = await signedCopy(cryptoApp, stored, index, key);
+    cryptoApp.signingKey(SERVER);
+    const result = await commitCanonicalMerge({
+      app: cryptoApp,
+      signerKey: key,
+      serverKey: SERVER,
+      submitted,
+      ...options,
+      readCanonical: async () => ({ record: stored, storageHash: 'hash' }),
+      buildArchive: async (record) => record,
+      stamp: (record, slot) => stampSignerCompletion(cryptoApp, record, slot, SERVER, Date.parse(at)),
+      finalize: (record) => createServerFinalization(cryptoApp, record, SERVER, Date.parse(at)),
+      writeCanonical: async (packed) => { stored = clone(packed); return { document_hash: 'hash' }; }
+    });
+    assert.equal(result.ok, true, result.error);
+    return result;
+  };
+  await sign(0, 'user-a', '2026-12-23T08:31:35.000Z');
+  assert.equal(signerCompletedAt(cryptoApp, stored, 0, SERVER), '2026-12-23T08:31:35.000Z');
+  assert.equal(signerCompletedAt(cryptoApp, stored, 1, SERVER), '');
+  assert.equal(stored.serverFinalization, undefined);
+
+  // Starting again on another device replaces the time.
+  await sign(0, 'user-a2', '2026-12-23T08:31:50.000Z', { restart: true });
+  assert.equal(stored.signerCompletions.length, 1);
+  assert.equal(signerCompletedAt(cryptoApp, stored, 0, SERVER), '2026-12-23T08:31:50.000Z');
+
+  await sign(1, 'user-b', '2026-12-23T08:32:20.000Z');
+  assert.equal(signerCompletedAt(cryptoApp, stored, 0, SERVER), '2026-12-23T08:31:50.000Z');
+  assert.equal(signerCompletedAt(cryptoApp, stored, 1, SERVER), '2026-12-23T08:32:20.000Z');
+  assert.equal(stored.serverFinalization.finalized_at, '2026-12-23T08:32:20.000Z');
+
+  // Survives copying, and a changed time or signature is not accepted.
+  const kept = copy(stored);
+  assert.deepEqual(kept.signerCompletions, stored.signerCompletions);
+  kept.signerCompletions[0].completed_at = '2026-12-22T08:31:50.000Z';
+  assert.equal(signerCompletedAt(cryptoApp, kept, 0, SERVER), '');
+  assert.equal(signerCompletedAt(cryptoApp, stored, 0, 'another-server'), '');
 });

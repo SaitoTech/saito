@@ -778,22 +778,55 @@
   cursor: default;
 }
 
-/* QA 21 Dec: a signed box was neon green at 40% opacity, which is hard to read
-   on a white page. Dark ink on a light tint, close to the finished PDF. */
+/* QA 23 Dec: every signer keeps one colour, before and after signing, so a
+   small box that only shows initials still tells you whose it is. Text scales
+   with the box. Signed boxes: dark ink on a light tint, as in the PDF. */
+.workspace .field,
 .workspace .field.signed,
 .workspace .field.signed:hover,
 .workspace .field.signed:focus-visible,
 .workspace .field.signed.moving,
 .workspace .field.signed.active,
 .workspace .field.signed.active:hover {
+  --signer: var(--saito-primary);
+  overflow: visible;
+  padding: 0;
   opacity: 1;
-  background: rgba(20, 120, 50, 0.1);
-  border-color: #14783a;
+  border-color: var(--signer);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--signer) 22%, transparent);
+  container-type: size;
 }
 
-.workspace .field.signed .text {
-  color: #0f3d20;
+.workspace .field.signed,
+.workspace .field.signed:hover {
+  background: color-mix(in srgb, var(--signer) 10%, transparent);
+  box-shadow: none;
 }
+
+.workspace .field .text,
+.workspace .field.signed .text {
+  padding: 0 0.2em;
+  color: color-mix(in srgb, var(--signer) 45%, #000);
+  font-size: min(1.4rem, 72cqh);
+  line-height: 1.35;
+}
+
+.workspace .field.signed[data-box-type="signature"] .text {
+  font-size: 72cqh;
+}
+
+/* The corner squares sit outside the box, so they do not cover a small one. */
+.workspace .field .handle {
+  width: 1rem;
+  height: 1rem;
+  border-color: var(--signer);
+}
+
+.workspace .field .handle.nw { top: -1rem; left: -1rem; }
+.workspace .field .handle.ne { top: -1rem; right: -1rem; }
+.workspace .field .handle.sw { bottom: -1rem; left: -1rem; }
+.workspace .field .handle.se { right: -1rem; bottom: -1rem; }
 
 /* The first row also holds the SIGN button, so let "page 1" wrap, not vanish. */
 .workspace .field-list .row .label {

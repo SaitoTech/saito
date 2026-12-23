@@ -659,6 +659,10 @@ class SaitoSign extends ModTemplate {
     share.conflict = false;
     share.restartSigner = false;
     rememberAcceptedSignatures(share, this.document);
+    // Checked against the server's signature before they are printed.
+    if (Array.isArray(result.signer_completions)) {
+      this.document.signerCompletions = result.signer_completions;
+    }
     this.adoptServerFinalization(result.server_finalization);
     return {
       ok: true,

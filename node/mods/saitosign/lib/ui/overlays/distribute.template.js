@@ -160,6 +160,8 @@ function shareFlowSlide(state) {
   }
   if (step === 'share-sent') {
     const sent = view.outcome === 'success';
+    // QA 23 Dec: a mistyped address went unnoticed, so list where it went.
+    const invited = sent ? (view.recipients || []).filter((recipient) => !recipient.signed) : [];
     const link = view.link
       ? `
         <div class="share-link-field">
@@ -178,8 +180,10 @@ function shareFlowSlide(state) {
             <i class="fa-solid fa-circle-check share-mark" aria-hidden="true"></i>
             <p class="share-status">${sent ? 'Your document has been sent' : 'Your document is ready to share'}</p>
             <p class="share-instruction">${escapeHTML(sent
-              ? 'Invitation emails have been sent to your recipients.'
+              ? (invited.length ? 'Invitation emails have been sent to:' : 'Invitation emails have been sent to your recipients.')
               : 'SaitoSign could not send the invitation emails.')}</p>
+            ${invited.length ? `${recipientsHTML({ recipients: invited })}
+            <p class="share-instruction">Is an address wrong? That person will not get the email. Start again with the right address.</p>` : ''}
             ${link}
             <p class="share-instruction">${sent
               ? `You may also send others the above link (valid for ${retentionPhrase()}).`

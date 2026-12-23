@@ -363,6 +363,9 @@ function copy(record) {
   if (record?.metadata && typeof record.metadata === 'object') {
     next.metadata = JSON.parse(JSON.stringify(record.metadata));
   }
+  if (Array.isArray(record?.signerCompletions)) {
+    next.signerCompletions = JSON.parse(JSON.stringify(record.signerCompletions));
+  }
   if (record?.serverFinalization && typeof record.serverFinalization === 'object') {
     next.serverFinalization = JSON.parse(JSON.stringify(record.serverFinalization));
   }
@@ -397,6 +400,9 @@ async function hydrate(saved) {
   record.edited = saved.edited === true || record.actions.length > 0;
   if (saved.metadata && typeof saved.metadata === 'object') {
     record.metadata = saved.metadata;
+  }
+  if (Array.isArray(saved.signerCompletions)) {
+    record.signerCompletions = JSON.parse(JSON.stringify(saved.signerCompletions));
   }
   if (saved.serverFinalization && typeof saved.serverFinalization === 'object') {
     record.serverFinalization = JSON.parse(JSON.stringify(saved.serverFinalization));

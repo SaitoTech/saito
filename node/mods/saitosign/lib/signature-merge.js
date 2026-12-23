@@ -223,6 +223,7 @@ function mergeSignatureRecords(app, canonical, submitted, signerKey, serverKey, 
     user.publickey = key;
     user.signatures = [];
     user.verifications = [];
+    next.signerCompletions = (next.signerCompletions || []).filter((entry) => Number(entry?.user) !== slot);
   } else {
     user.publickey = key;
   }
@@ -384,6 +385,7 @@ async function commitCanonicalMerge({
   readCanonical,
   writeCanonical,
   buildArchive,
+  stamp,
   finalize,
   restart = false
 }) {
@@ -395,6 +397,9 @@ async function commitCanonicalMerge({
     });
     if (!merged.ok) {
       return merged;
+    }
+    if (merged.changed && typeof stamp === 'function') {
+      await stamp(merged.record, merged.slot);
     }
     let finalizedNow = false;
     let finalizedAt = '';

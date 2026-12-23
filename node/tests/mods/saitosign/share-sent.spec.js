@@ -238,3 +238,15 @@ test('a completed document status downloads the archive instead of asking to sha
   assert.match(distributing.body, /data-publish-action="share">I need to share this document/);
   assert.doesNotMatch(distributing.body, /download-completed/);
 });
+
+test('after sending, the invited addresses are listed so a typo can be seen', () => {
+  const view = { outcome: 'success', link: 'https://saito.example/share/abc', recipients: [
+    { name: 'Hockey RSVPs', email: 'hockeyrvsps@example.com', signed: false },
+    { name: 'Ada', email: 'ada@example.com', signed: true }
+  ] };
+  const { body } = shareFlowSlide({ step: 'share-sent', shareView: view });
+  assert.match(body, /hockeyrvsps@example\.com/);
+  assert.doesNotMatch(body, /ada@example\.com/);
+  const failed = shareFlowSlide({ step: 'share-sent', shareView: { ...view, outcome: 'stored' } });
+  assert.doesNotMatch(failed.body, /hockeyrvsps@example\.com/);
+});

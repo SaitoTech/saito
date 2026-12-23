@@ -23,7 +23,7 @@ function matchContacts(people, value) {
 }
 
 // `inputs` are the name and email boxes; choosing a contact fills both.
-function attachContactList({ list, inputs, people, onChoose }) {
+function attachContactList({ list, inputs, people, onChoose, onForget }) {
   if (!list) {
     return;
   }
@@ -75,6 +75,23 @@ function attachContactList({ list, inputs, people, onChoose }) {
         span.textContent = text;
         row.appendChild(span);
       });
+      if (onForget) {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'forget';
+        remove.tabIndex = -1;
+        remove.textContent = '×';
+        remove.title = 'Remove from my contacts';
+        remove.setAttribute('aria-label', `Remove ${person.email} from my contacts`);
+        remove.addEventListener('mousedown', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onForget(person);
+          people.splice(people.indexOf(person), 1);
+          show(input);
+        });
+        row.appendChild(remove);
+      }
       // mousedown, not click: the box would lose focus and hide the list first.
       row.addEventListener('mousedown', (event) => {
         event.preventDefault();
