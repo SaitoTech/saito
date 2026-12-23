@@ -337,3 +337,34 @@
   line-height: 1.35;
   opacity: 0.7;
 }
+
+.saitosign-field .contacts {
+  max-height: 18rem;
+  overflow-y: auto;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: var(--saito-background);
+  color: var(--saito-foreground);
+}
+
+.saitosign-field .contacts[hidden] {
+  display: none;
+}
+
+.saitosign-field .contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--saito-space-sm);
+  padding: var(--saito-space-sm);
+  cursor: pointer;
+}
+
+.saitosign-field .contact span + span {
+  opacity: 0.7;
+}
+
+.saitosign-field .contact:hover,
+.saitosign-field .contact[aria-selected='true'] {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}

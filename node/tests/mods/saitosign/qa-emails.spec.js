@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const { createHash, randomBytes } = require('crypto');
 const test = require('node:test');
+const { JSDOM } = require('jsdom');
+const { attachContactList } = require('../../../mods/saitosign/lib/ui/contact-list');
 const { buttonEmail } = require('../../../mods/saitosign/lib/share-email');
 const { handleShareRequest } = require('../../../mods/saitosign/lib/share-server');
 const buildMessage = require('../../../mods/mailrelay/lib/message');
@@ -49,11 +51,23 @@ test('each invited signer gets their own link, and the mail relay accepts the me
 });
 
 test('a name made from an email is not suggested, but the address still is', () => {
-  const html = fieldTemplate({
-    signers: [], choose_new: true, editable: true, type: 'signature',
-    known_signers: [{ name: 'ashuchat', email: 'ashuchat@gmail.com' }, { name: 'Jane Seller', email: 'jane@example.com' }]
-  });
-  assert.doesNotMatch(html, /<option value="ashuchat"/);
-  assert.match(html, /<option value="ashuchat@gmail\.com"/);
-  assert.match(html, /<option value="Jane Seller"/);
+  const people = [{ name: 'ashuchat', email: 'ashuchat@gmail.com' }, { name: 'Jane Seller', email: 'jane@example.com' }];
+  const doc = new JSDOM(fieldTemplate({
+    signers: [], choose_new: true, editable: true, type: 'signature', known_signers: people
+  })).window.document;
+  const input = doc.querySelector('[data-signer-name]');
+  const list = doc.querySelector('#saitosign-contacts');
+  global.document = doc;
+  try {
+    attachContactList({ list, inputs: [input], people, onChoose() {} });
+    const rows = (value) => {
+      input.value = value;
+      input.dispatchEvent(new doc.defaultView.Event('input'));
+      return [...list.children].map((row) => [...row.children].map((span) => span.textContent));
+    };
+    assert.deepEqual(rows('ashu'), [['ashuchat@gmail.com']]);
+    assert.deepEqual(rows('Jan'), [['Jane Seller', 'jane@example.com']]);
+  } finally {
+    delete global.document;
+  }
 });

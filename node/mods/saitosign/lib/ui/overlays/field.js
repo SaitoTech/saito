@@ -1,5 +1,6 @@
 const SaitoOverlay = require('../../../../../lib/saito/ui/saito-overlay/saito-overlay');
 const { looksDerived } = require('../../known-signers');
+const { attachContactList } = require('../contact-list');
 const FieldTemplate = require('./field.template');
 const DeletePrompt = require('./delete');
 const { pdfEntries } = require('../../document');
@@ -75,6 +76,12 @@ class FieldOverlay {
       }
       const target = event.target;
       if (target && target.closest && target.closest('.saito-overlay-closebox')) {
+        return;
+      }
+
+      if (typeof target?.contactListKey === 'function' && target.contactListKey(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
         return;
       }
 
@@ -193,6 +200,24 @@ class FieldOverlay {
       fillCompanion(form, event.target);
       showError(form, '');
       refreshDisclosure();
+    });
+
+    const name_input = form.querySelector('[data-signer-name]');
+    const email_input = form.querySelector('[data-signer-email]');
+    attachContactList({
+      list: form.querySelector('#saitosign-contacts'),
+      inputs: [name_input, email_input].filter(Boolean),
+      people: form.knownSigners,
+      onChoose: (person) => {
+        email_input.value = person.email;
+        const named = !looksDerived(person.name, person.email);
+        name_input.value = named ? person.name : '';
+        showError(form, '');
+        refreshDisclosure();
+        if (!named) {
+          name_input.focus();
+        }
+      }
     });
 
     type_select?.addEventListener('change', () => {

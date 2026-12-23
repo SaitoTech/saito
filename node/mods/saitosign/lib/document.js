@@ -1,3 +1,5 @@
+const { looksDerived } = require('./known-signers');
+const { isProtectedPdf, describeProtectedPdf } = require('./protected-pdf');
 const { copyVerification } = require('./verification-records');
 
 const ACTION_TYPES = {
@@ -138,7 +140,9 @@ function resolveSigner(record, value, explicitName, exceptIndex = -1) {
 
   const existingName = String(record.users[index].name || '').trim();
   const conflict = explicitName != null
-    && !sameLabel(providedName, existingName)
+    && (!sameLabel(providedName, existingName)
+      // "Jane Seller" replaces "jane seller" made from the email.
+      || (looksDerived(existingName, emailKey) && !looksDerived(providedName, emailKey)))
     && !sameLabel(providedName, emailKey);
   return { action: 'existing', index, conflict };
 }
@@ -158,11 +162,10 @@ function adoptTypedName(record, index, name, actorKey) {
   if (!canEdit(record, actorKey)) {
     return false;
   }
-  if (sameLabel(next, user.name)) {
+  if (next === String(user.name || '').trim()) {
     return false;
   }
-  const local = String(user.email || '').split('@')[0].replace(/[._+-]+/g, ' ').trim().toLowerCase();
-  if (local && next.toLowerCase() === local) {
+  if (looksDerived(next, user.email)) {
     return false;
   }
   user.name = next;
@@ -430,11 +433,12 @@ async function describe(bytes, name) {
     throw new Error('not a pdf');
   }
   const file = new File([bytes], name, { type: 'application/pdf' });
-  const [page_width, page_height] = pageSize(text);
+  const pages = isProtectedPdf(text) ? await describeProtectedPdf(bytes) : null;
+  const [page_width, page_height] = pages ? [pages.page_width, pages.page_height] : pageSize(text);
   return {
     name,
     pdf: Buffer.from(bytes).toString('base64'),
-    page_count: await readPageCount(text),
+    page_count: pages ? pages.page_count : await readPageCount(text),
     page_width,
     page_height,
     url:

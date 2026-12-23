@@ -1,5 +1,3 @@
-const { looksDerived } = require('../../known-signers');
-
 function escapeHTML(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -8,20 +6,14 @@ function escapeHTML(value) {
     .replace(/"/g, '&quot;');
 }
 
-// QA 20 Dec: one suggestion per person in each box. Typing the start of a
-// name offers "Arnold Shuchat  ashuchat@gmail.com"; typing the start of an
-// email offers the address with the name beside it. The note says where the
-// list comes from, since people asked whether a contact list was kept.
+// Suggestions are drawn by ../contact-list.js. The note says where the list
+// comes from, since people asked whether a contact list was kept.
 function knownSignerList(people) {
   const list = Array.isArray(people) ? people : [];
   if (!list.length) {
     return '';
   }
-  // A name that is only the first part of the email is not worth suggesting.
-  const names = list.filter((person) => !looksDerived(person.name, person.email)).map((person) => `<option value="${escapeHTML(person.name)}" label="${escapeHTML(person.email)}"></option>`).join('');
-  const emails = list.map((person) => `<option value="${escapeHTML(person.email)}" label="${escapeHTML(person.name)}"></option>`).join('');
-  return `<datalist id="saitosign-known-signers-field">${names}</datalist>
-        <datalist id="saitosign-known-signers-email">${emails}</datalist>
+  return `<div id="saitosign-contacts" class="contacts" role="listbox" aria-label="Your contacts" hidden></div>
         <p class="contacts-hint">Start typing to pick from people you have sent documents to. This list is kept only on this device.</p>`;
 }
 
@@ -72,8 +64,8 @@ function fieldTemplate(view) {
         </select>
       </label>
       <div class="new-signer"${chooseNew ? '' : ' hidden'}>
-        <input data-signer-name type="text" placeholder="Full name" value="${escapeHTML(view.new_name || '')}" aria-label="Signer name" autocomplete="name" list="saitosign-known-signers-field" />
-        <input data-signer-email type="email" placeholder="Email address" value="${escapeHTML(view.new_email || '')}" aria-label="Signer email" autocomplete="off" list="saitosign-known-signers-email" />
+        <input data-signer-name type="text" placeholder="Full name" value="${escapeHTML(view.new_name || '')}" aria-label="Signer name" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="saitosign-contacts" />
+        <input data-signer-email type="email" placeholder="Email address" value="${escapeHTML(view.new_email || '')}" aria-label="Signer email" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="saitosign-contacts" />
         ${knownSignerList(view.known_signers)}
       </div>
       <div class="what"${signerReady ? '' : ' hidden'}>

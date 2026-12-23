@@ -914,7 +914,7 @@ class Workspace {
     try {
       added = await openPdfs([file]);
     } catch (err) {
-      this.notice = 'That PDF could not be read.';
+      this.notice = err?.code === 'pdf-password' ? err.message : 'That PDF could not be read.';
       if (root) {
         this.update(root);
       }
@@ -1058,6 +1058,27 @@ class Workspace {
       this.update(current);
     }
     this.openField(root);
+  }
+
+  // QA 22 Dec: "Sign it now" opened the other signer's email check once the
+  // sender's own email was already confirmed, because only people still to be
+  // confirmed were listed.
+  signAsSender(chosenIndex) {
+    const doc = this.mod.document;
+    const index = Number.isInteger(chosenIndex) ? chosenIndex : recognizedSignerIndex(this.app, doc);
+    const user = index == null ? null : doc?.users?.[index];
+    if (user && signerRelation(this.app, user, doc).verified) {
+      const next = unsignedPlacements(this.app, doc, index)[0];
+      if (next) {
+        this.continueSigning(next.id);
+        return;
+      }
+    }
+    if (user && eligibleIdentitySigners(this.app, doc).some((candidate) => candidate.index === index)) {
+      this.openIdentityVerification(index);
+      return;
+    }
+    this.requestIdentityVerification();
   }
 
   requestIdentityVerification() {
