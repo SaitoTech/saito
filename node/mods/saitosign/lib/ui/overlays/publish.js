@@ -1636,8 +1636,11 @@ class PublishOverlay {
       { ...this.state, checking: false, pendingCode: '', verifyError: '', devCode: '' },
       'email'
     );
+    if (this.readyToSign()) {
+      this.continueAfterVerification();
+      return;
+    }
     this.paintSlide();
-    this.advanceWhenVerified();
   }
 
   redeemShortCode(email, publickey, code) {
@@ -1662,20 +1665,13 @@ class PublishOverlay {
     });
   }
 
-  // QA: when nothing else is required (the usual email-only case), go on to
-  // signing by itself after a short "verified" pause, saving a click.
-  advanceWhenVerified() {
-    if (this.state.step !== 'verify' || this.state.afterVerify !== 'sign') {
-      return;
-    }
-    if (!flow.requiredComplete(this.withKnownVerifications(this.state))) {
-      return;
-    }
-    setTimeout(() => {
-      if (this.state.step === 'verify' && this.state.afterVerify === 'sign') {
-        this.continueAfterVerification();
-      }
-    }, 1200);
+  // When nothing else is required (the usual email-only case), go straight on
+  // to signing. QA 23 Dec: an "all done" window used to flash by for a second,
+  // too fast to read.
+  readyToSign() {
+    return this.state.step === 'verify'
+      && this.state.afterVerify === 'sign'
+      && flow.requiredComplete(this.withKnownVerifications(this.state)) === true;
   }
 
   takePhoto() {

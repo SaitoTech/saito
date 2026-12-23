@@ -1,5 +1,5 @@
 const { looksDerived } = require('./known-signers');
-const { isProtectedPdf, describeProtectedPdf } = require('./protected-pdf');
+const { isProtectedPdf, describeProtectedPdf, unlockWithPassword } = require('./protected-pdf');
 const { copyVerification } = require('./verification-records');
 
 const ACTION_TYPES = {
@@ -376,11 +376,11 @@ async function openPdf(file) {
   return openPdfs([file]);
 }
 
-async function openPdfs(files) {
+async function openPdfs(files, options = {}) {
   const record = emptyDocument();
   const list = [];
   for (const file of files || []) {
-    list.push(await readFile(file));
+    list.push(await readFile(file, options));
   }
   if (!list.length) {
     throw new Error('not a pdf');
@@ -423,9 +423,19 @@ async function hydrate(saved) {
   return record;
 }
 
-async function readFile(file) {
+async function readFile(file, { askPassword } = {}) {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  return describe(bytes, file.name || 'document.pdf');
+  const name = file.name || 'document.pdf';
+  try {
+    return await describe(bytes, name);
+  } catch (err) {
+    if (err?.code !== 'pdf-password' || typeof askPassword !== 'function') {
+      throw err;
+    }
+    // The unlocked copy becomes the document: signers and the server could
+    // not open the locked one without being given the password.
+    return describe(await unlockWithPassword(bytes, name, askPassword), name);
+  }
 }
 
 async function readBase64(pdf, name) {

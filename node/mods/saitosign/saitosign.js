@@ -24,6 +24,7 @@ const HomePage = require('./index');
 const { CHOOSE_MESSAGE } = require('./lib/upload');
 const { verifyEmail, signEmailVerification, myKeychainEmail, rememberVerifiedEmails, documentUnchanged, createCreatorProof, verifyCreatorProof, finalizeDocument, verifyFinalization, signingConfigurationError, requireEmailVerification, walletKeys, rememberAcceptedSignatures, allActionsSigned, verifyServerAttestation } = require('./lib/auth');
 const { loadDraft, saveDraft, clearDraft, claimDraft } = require('./lib/draft');
+const { askPdfPassword } = require('./lib/ui/pdf-password');
 const { issueCode, redeemCode } = require('./lib/email-code');
 const {
   recoveryPlan,
@@ -919,7 +920,7 @@ class SaitoSign extends ModTemplate {
 
     let next;
     try {
-      next = await openPdfs(list);
+      next = await openPdfs(list, { askPassword: askPdfPassword });
       next.creator = String(this.app.wallet?.publicKey || '').trim();
       await createCreatorProof(this.app, next, next.creator);
     } catch (err) {
@@ -1182,6 +1183,13 @@ class SaitoSign extends ModTemplate {
     for (const dir of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
       expressapp.use(pdfRoute + dir, express.static(path.join(pdfRoot, dir)));
     }
+
+    // Opens password-locked PDFs in the sender's browser. Found by path, since
+    // require.resolve would pull the library into the browser bundle.
+    expressapp.get('/' + slug + '/unlock/pdf-lib.esm.min.js', function (req, res) {
+      res.type('text/javascript');
+      res.sendFile(path.join(pdfRoot, '..', '@cantoo', 'pdf-lib', 'dist', 'pdf-lib.esm.min.js'));
+    });
 
     expressapp.get(['/' + slug, '/' + slug + '/'], function (req, res) {
       res.setHeader('Content-type', 'text/html');
