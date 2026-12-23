@@ -17,6 +17,26 @@ const TRX_ASSET = '25dabac5-056a-48ff-b9f9-f67395dc407c';
 
 function testCrypto() {
   return {
+    generateKeys() {
+      return '11'.repeat(32);
+    },
+    generatePublicKey(privateKey) {
+      return `pub-${String(privateKey).slice(0, 4)}`;
+    },
+    generateSharedSecret() {
+      return 'ab'.repeat(32);
+    },
+    encrypt(key, plaintext) {
+      return Buffer.from(`gcm:${key.toString('hex')}:${plaintext.toString('utf8')}`);
+    },
+    decrypt(key, ciphertext) {
+      const text = Buffer.from(ciphertext).toString('utf8');
+      const prefix = `gcm:${key.toString('hex')}:`;
+      if (!text.startsWith(prefix)) {
+        throw new Error('authentication failed');
+      }
+      return Buffer.from(text.slice(prefix.length));
+    },
     encryptWithPublicKey(buf, publicKey) {
       return Buffer.from(`enc:${publicKey}:${buf.toString('utf8')}`);
     },

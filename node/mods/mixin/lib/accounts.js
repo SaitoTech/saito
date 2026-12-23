@@ -31,39 +31,19 @@ class Accounts {
   }
 
   encryptCredentials(credentials, publicKey) {
-    if (this.app?.BROWSER) {
-      const ephemeralPrivate = this.app.crypto.generateKeys();
-      const ephemeralPublic = this.app.crypto.generatePublicKey(ephemeralPrivate);
-      const shared = this.app.crypto.generateSharedSecret(ephemeralPrivate, publicKey);
-      const sealed = this.app.crypto.encrypt(
-        Buffer.from(shared, 'hex'),
-        Buffer.from(JSON.stringify(credentials), 'utf8')
-      );
-      return 'EC1:' + ephemeralPublic + ':' + Buffer.from(sealed).toString('base64');
-    }
-    const buf = Buffer.from(JSON.stringify(credentials), 'utf8');
-    return this.app.crypto.encryptWithPublicKey(buf, publicKey).toString('base64');
-  }
-
-  decryptCredentials(ciphertext, privateKey) {
-    const decrypted = this.app.crypto.decryptWithPrivateKey(
-      Buffer.from(ciphertext, 'base64'),
-      privateKey
+    const ephemeralPrivate = this.app.crypto.generateKeys();
+    const ephemeralPublic = this.app.crypto.generatePublicKey(ephemeralPrivate);
+    const shared = this.app.crypto.generateSharedSecret(ephemeralPrivate, publicKey);
+    const sealed = this.app.crypto.encrypt(
+      Buffer.from(shared, 'hex'),
+      Buffer.from(JSON.stringify(credentials), 'utf8')
     );
-    return JSON.parse(decrypted.toString('utf8'));
+    return 'EC1:' + ephemeralPublic + ':' + Buffer.from(sealed).toString('base64');
   }
 
-  // Browser backups use EC1. The server continues to use decryptCredentials().
-  async restoreBrowserCredentials(ciphertext, privateKey) {
+  decryptEc1Credentials(ciphertext, privateKey) {
     const stored = typeof ciphertext === 'string' ? ciphertext : '';
-    if (!stored.startsWith('EC1:')) {
-      if (!stored) {
-        throw new Error('Mixin credential backup is empty');
-      }
-      await this.offerLegacyDownload(stored);
-      throw new Error('This Mixin backup uses an older encryption format that this version cannot decrypt');
-    }
-    const body = stored.slice(4);
+    const body = stored.startsWith('EC1:') ? stored.slice(4) : '';
     const splitAt = body.indexOf(':');
     const ephemeralPublic = splitAt > 0 ? body.slice(0, splitAt) : '';
     const payload = splitAt > 0 ? body.slice(splitAt + 1) : '';
@@ -79,9 +59,38 @@ class Accounts {
     } catch (err) {
       throw new Error('Mixin credential backup is damaged');
     }
+    try {
+      return JSON.parse(plain);
+    } catch (err) {
+      throw new Error('Mixin credential backup is damaged');
+    }
+  }
+
+  decryptCredentials(ciphertext, privateKey) {
+    const stored = typeof ciphertext === 'string' ? ciphertext : '';
+    if (stored.startsWith('EC1:')) {
+      return this.decryptEc1Credentials(stored, privateKey);
+    }
+    const decrypted = this.app.crypto.decryptWithPrivateKey(
+      Buffer.from(ciphertext, 'base64'),
+      privateKey
+    );
+    return JSON.parse(decrypted.toString('utf8'));
+  }
+
+  // Browser restore accepts EC1 backups only. Server decrypt still reads older envelopes.
+  async restoreBrowserCredentials(ciphertext, privateKey) {
+    const stored = typeof ciphertext === 'string' ? ciphertext : '';
+    if (!stored.startsWith('EC1:')) {
+      if (!stored) {
+        throw new Error('Mixin credential backup is empty');
+      }
+      await this.offerLegacyDownload(stored);
+      throw new Error('This Mixin backup uses an older encryption format that this version cannot decrypt');
+    }
     let parsed;
     try {
-      parsed = JSON.parse(plain);
+      parsed = this.decryptEc1Credentials(stored, privateKey);
     } catch (err) {
       throw new Error('Mixin credential backup is damaged');
     }

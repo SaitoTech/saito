@@ -62,7 +62,7 @@ impl MiningThread {
         // The new way of validation will be wasting a GT instance if the validation fails
         // old way used a static method instead
         let gt = GoldenTicket::create(self.target, random_bytes, self.public_key);
-        if gt.validate(self.difficulty) {
+        if gt.validate(self.difficulty, self.target_id) {
             info!(
                 "golden ticket found. sending to mempool. previous block : {:?}:{:?}\n random : {:?} key : {:?} solution : {:?}\n for difficulty : {:?}\n spent_time : {:?}",
                 self.target_id,

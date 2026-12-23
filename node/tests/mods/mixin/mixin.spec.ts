@@ -60,6 +60,32 @@ const credentials = {
   spend_private_key: 'spend'
 };
 
+function ec1Crypto() {
+  return {
+    generateKeys: () => '11'.repeat(32),
+    generatePublicKey: (privateKey) => `pub-${String(privateKey).slice(0, 4)}`,
+    generateSharedSecret: () => 'ab'.repeat(32),
+    encrypt(key, plaintext) {
+      return Buffer.from(`gcm:${key.toString('hex')}:${plaintext.toString('utf8')}`);
+    },
+    decrypt(key, ciphertext) {
+      const text = Buffer.from(ciphertext).toString('utf8');
+      const prefix = `gcm:${key.toString('hex')}:`;
+      if (!text.startsWith(prefix)) {
+        throw new Error('authentication failed');
+      }
+      return Buffer.from(text.slice(prefix.length));
+    },
+    encryptWithPublicKey(buf, publicKey) {
+      return Buffer.from(`enc:${publicKey}:${buf.toString('utf8')}`);
+    },
+    decryptWithPrivateKey(buf) {
+      const text = buf.toString('utf8');
+      return Buffer.from(text.slice(text.indexOf('{')));
+    }
+  };
+}
+
 async function openMixinDatabase() {
   const db = await open({ filename: ':memory:', driver: sqlite3.Database });
   const sqlDir = path.join(__dirname, '../../../mods/mixin/sql');
@@ -288,15 +314,7 @@ describe('Mixin accounts and database', () => {
     const app = {
       options: {},
       storage: { saveOptions() {} },
-      crypto: {
-        encryptWithPublicKey(buf, publicKey) {
-          return Buffer.from(`enc:${publicKey}:${buf.toString('utf8')}`);
-        },
-        decryptWithPrivateKey(buf) {
-          const text = buf.toString('utf8');
-          return Buffer.from(text.slice(text.indexOf('{')));
-        }
-      }
+      crypto: ec1Crypto()
     };
     const accounts = new Accounts(app, mod);
 
@@ -304,6 +322,7 @@ describe('Mixin accounts and database', () => {
     const second = await accounts.createAccount('saito-key');
 
     expect(first.restored).toBe(false);
+    expect(first.ciphertext.startsWith('EC1:')).toBe(true);
     expect(second).toEqual({
       ciphertext: first.ciphertext,
       restored: true,
@@ -410,15 +429,7 @@ describe('Mixin transfer queue', () => {
       options: {},
       storage: { saveOptions() {} },
       wallet: { getPrivateKey: async () => 'private' },
-      crypto: {
-        encryptWithPublicKey(buf, publicKey) {
-          return Buffer.from(`enc:${publicKey}:${buf.toString('utf8')}`);
-        },
-        decryptWithPrivateKey(buf) {
-          const text = buf.toString('utf8');
-          return Buffer.from(text.slice(text.indexOf('{')));
-        }
-      }
+      crypto: ec1Crypto()
     };
   }
 

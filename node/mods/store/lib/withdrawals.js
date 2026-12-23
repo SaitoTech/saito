@@ -439,12 +439,98 @@ class Withdrawals {
     };
   }
 
+  merchantPayment(row, latestBlockId, waitBlocks, withdrawalStatusByRequest = {}) {
+    const ticker = web3SaleTicker(row?.web3_ticker);
+    const amount = multiplyDecimalAmount(row?.web3_amount, row?.quantity_sold);
+    if (!ticker || !decimalIsPositive(amount)) {
+      return null;
+    }
+    const processed = Number(row?.withdrawal_processed) === 1;
+    const request = String(row?.withdrawal_request || '').trim();
+    const soldBlock = Number(row?.block_id_sold);
+    const latest = Number(latestBlockId);
+    const wait = Math.max(0, Math.floor(Number(waitBlocks) || 0));
+    const canonical = Number(row?.longest_chain_sold) === 1;
+    const matured =
+      canonical && Number.isFinite(latest) && soldBlock > 0 && latest >= soldBlock + wait;
+    let status = 'pending';
+    if (processed) {
+      status = 'withdrawn';
+    } else if (request) {
+      status = String(withdrawalStatusByRequest[request] || 'pending');
+    } else if (matured) {
+      status = 'available';
+    }
+    const title = String(row?.title || '').trim();
+    return {
+      kind: 'payment',
+      at: Number(row?.sold_at || 0) || 0,
+      ticker,
+      amount,
+      description: title || 'Cryptocurrency payment',
+      status,
+      reference: String(
+        row?.inbound_payment_uuid || row?.signature || row?.block_hash_sold || ''
+      ).trim(),
+      canonical
+    };
+  }
+
+  summarizeReceived(payments = []) {
+    const received = {};
+    for (const payment of payments || []) {
+      if (!payment?.canonical) {
+        continue;
+      }
+      const ticker = String(payment.ticker || '').trim();
+      if (!ticker) {
+        continue;
+      }
+      if (!received[ticker]) {
+        received[ticker] = { amount: '0', count: 0 };
+      }
+      received[ticker].amount = addDecimalAmounts(received[ticker].amount, payment.amount);
+      received[ticker].count += 1;
+    }
+    return received;
+  }
+
   async loadMerchantHistory(sender = '') {
     if (!sender) {
-      return { err: 'Unauthorized', withdrawals: [] };
+      return { err: 'Unauthorized', withdrawals: [], payments: [], received: {} };
     }
-    const rows = await this.mod.database.listWithdrawals({ requester: sender });
-    return { withdrawals: (rows || []).map((row) => this.merchantWithdrawal(row)) };
+    let latestBlockId = null;
+    try {
+      latestBlockId = Number(await this.app.blockchain?.getLatestBlockId?.());
+    } catch (err) {
+      latestBlockId = null;
+    }
+    const withdrawalRows = await this.mod.database.listWithdrawals({ requester: sender });
+    const statusByRequest = {};
+    for (const row of withdrawalRows || []) {
+      const requestId = String(row?.request_id || '').trim();
+      if (requestId) {
+        statusByRequest[requestId] = row.status;
+      }
+    }
+    const paymentRows = await this.mod.database.returnMerchantWeb3Payments(sender);
+    const payments = [];
+    for (const row of paymentRows || []) {
+      const payment = this.merchantPayment(
+        row,
+        latestBlockId,
+        this.mod.web3_withdrawal_blocks,
+        statusByRequest
+      );
+      if (payment) {
+        payments.push(payment);
+      }
+    }
+    return {
+      withdrawals: (withdrawalRows || []).map((row) => this.merchantWithdrawal(row)),
+      payments: payments.map(({ canonical, ...payment }) => payment),
+      received: this.summarizeReceived(payments)
+    };
   }
 
   async listForAdmin() {

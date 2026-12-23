@@ -3278,7 +3278,7 @@ impl Block {
                 // of the previous block. the solution is invalid if it is not
                 // current with the state of the chain..
                 //
-                if !gt.validate(previous_block.difficulty) {
+                if !gt.validate(previous_block.difficulty, self.id) {
                     error!(
                         "ERROR 801923: Golden Ticket solution does not validate against previous_block_hash : {:?}",
                         previous_block.hash.to_hex(),

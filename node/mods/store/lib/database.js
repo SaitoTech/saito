@@ -1396,6 +1396,61 @@ class Database {
   }
 
   /**
+   * Merchant-facing web3 payment rows for Withdrawals history and lifetime
+   * receipts. Canonical sales are included even after withdrawal. Unprocessed
+   * non-canonical sales are included so pending proceeds still have a matching
+   * payment row. This does not change withdrawal eligibility.
+   */
+  async returnMerchantWeb3Payments(seller = '') {
+    const key = String(seller || '').trim();
+    if (!key) {
+      return [];
+    }
+    try {
+      return (
+        (await this.app.storage.queryDatabase(
+          `SELECT listing_sales.id AS id,
+                  listing_sales.sold_at AS sold_at,
+                  listing_sales.quantity_sold AS quantity_sold,
+                  listing_sales.web3_ticker AS web3_ticker,
+                  listing_sales.web3_amount AS web3_amount,
+                  listing_sales.signature AS signature,
+                  listing_sales.block_hash_sold AS block_hash_sold,
+                  listing_sales.block_id_sold AS block_id_sold,
+                  listing_sales.longest_chain_sold AS longest_chain_sold,
+                  listing_sales.inbound_payment_uuid AS inbound_payment_uuid,
+                  listing_sales.web3_payment_withdrawal_processed AS withdrawal_processed,
+                  listing_sales.web3_payment_withdrawal_request AS withdrawal_request,
+                  IFNULL(summary.title, '') AS title
+             FROM listing_sales
+             LEFT JOIN listings
+               ON listings.signature = listing_sales.signature
+              AND listings.block_hash_listed = listing_sales.block_hash_listed
+             LEFT JOIN summary
+               ON summary.nft_id = listings.nft_id
+              AND summary.price = listings.price
+            WHERE listing_sales.seller = $seller
+              AND listing_sales.event_type = 'sale'
+              AND TRIM(listing_sales.web3_ticker) != ''
+              AND UPPER(TRIM(listing_sales.web3_ticker)) != 'SAITO'
+              AND (
+                listing_sales.longest_chain_sold = 1
+                OR (
+                  listing_sales.web3_payment_withdrawal_processed = 0
+                  AND IFNULL(listing_sales.web3_payment_withdrawal_request, '') = ''
+                )
+              )
+            ORDER BY listing_sales.sold_at DESC, listing_sales.id DESC`,
+          { $seller: key },
+          this.dbname
+        )) || []
+      );
+    } catch (err) {
+      return [];
+    }
+  }
+
+  /**
    * Local reservation so the queue does not build a second fulfillment before
    * the first one is in a block. Does not write sale identity or chain flags.
    * Matches an inclusion that is listed and not canonically sold, including one

@@ -1,108 +1,262 @@
-/* Store Admin — web3 withdrawal balances. */
+/* Store Admin — cryptocurrency withdrawals dashboard. */
 
-.store-withdrawals {
+.store .storefront-admin.store-withdrawals-page,
+.store-withdrawals-page {
   display: flex;
   flex-direction: column;
   gap: var(--saito-space-lg);
-  max-width: 40rem;
+  width: min(100%, 96rem);
   min-width: 0;
-  padding-top: var(--saito-space-sm);
 }
 
-.store-withdrawals .balances {
-  width: 100%;
-  border-collapse: collapse;
+.store-withdrawals-page .withdrawals-lead {
+  margin: 0.45rem 0 0;
+  max-width: 42rem;
+  font-size: 1.4rem;
+  line-height: 1.5;
+  color: var(--saito-muted-foreground);
 }
 
-.store-withdrawals .balances th,
-.store-withdrawals .balances td {
-  padding: 0.85rem 0;
-  border-bottom: 1px solid var(--saito-border);
-  vertical-align: top;
-  text-align: left;
-}
-
-.store-withdrawals .balances th {
-  width: 6.5rem;
-  padding-right: var(--saito-space-lg);
-  font-size: var(--font-size-medium);
-  font-family: var(--saito-font-medium);
-  font-weight: normal;
-  letter-spacing: 0.04em;
-  color: var(--saito-foreground);
-}
-
-.store-withdrawals .eligible,
-.store-withdrawals .pending {
+.store-withdrawals-page .withdrawals-summary {
   display: grid;
-  grid-template-columns: 6.5rem 6.5rem 1fr;
-  align-items: baseline;
-  column-gap: var(--saito-space-md);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--saito-space-md);
 }
 
-.store-withdrawals .pending {
-  margin-top: 0.35rem;
+.store-withdrawals-page .withdrawals-card,
+.store-withdrawals-page .withdrawals-panel {
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius-lg);
+  background: var(--saito-card);
+  box-shadow: var(--saito-elevation-1);
 }
 
-.store-withdrawals .amount {
+.store-withdrawals-page .withdrawals-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: var(--saito-space-lg);
+}
+
+.store-withdrawals-page .withdrawals-card.is-available {
+  background: color-mix(in srgb, var(--saito-status-success, #10b981) 10%, var(--saito-card));
+}
+
+.store-withdrawals-page .withdrawals-card-label {
+  margin: 0;
+  font-size: 1.2rem;
+  font-family: var(--saito-font-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--saito-muted-foreground);
+}
+
+.store-withdrawals-page .withdrawals-card-value {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0.15rem 0 0;
+  font-size: 2.2rem;
+  font-family: var(--saito-font-heavy);
+  line-height: 1.15;
+  color: var(--saito-foreground);
   font-variant-numeric: tabular-nums;
 }
 
-.store-withdrawals .amount {
-  text-align: right;
-  color: var(--saito-foreground);
-}
-
-.store-withdrawals .label,
-.store-withdrawals .empty {
+.store-withdrawals-page .withdrawals-card-hint,
+.store-withdrawals-page .withdrawals-panel-head p,
+.store-withdrawals-page .withdrawals-empty,
+.store-withdrawals-page .withdrawals-muted {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.45;
   color: var(--saito-muted-foreground);
 }
 
-.store-withdrawals .withdraw-link {
-  justify-self: end;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
+.store-withdrawals-page .withdrawals-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saito-space-md);
+  min-width: 0;
+  padding: var(--saito-space-lg);
+}
+
+.store-withdrawals-page .withdrawals-panel-head h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1.8rem;
+  font-family: var(--saito-font-heavy);
+  line-height: 1.3;
   color: var(--saito-foreground);
-  font: inherit;
-  text-decoration: underline dashed;
-  text-underline-offset: 0.18em;
-  cursor: pointer;
 }
 
-.store-withdrawals .empty {
-  padding: var(--saito-space-lg) 0;
+.store-withdrawals-page .withdrawals-table-wrap {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
 }
 
-.store-withdrawal-history {
-  max-width: 56rem;
-}
-
-.store-withdrawal-history h3 {
-  margin: 0;
-  font-size: var(--font-size-medium);
-  font-family: var(--saito-font-medium);
-  font-weight: normal;
-}
-
-.store-withdrawal-history .history {
+.store-withdrawals-page .withdrawals-table {
   width: 100%;
   border-collapse: collapse;
 }
 
-.store-withdrawal-history .history th,
-.store-withdrawal-history .history td {
-  padding: 0.75rem 0.6rem 0.75rem 0;
+.store-withdrawals-page .withdrawals-table th,
+.store-withdrawals-page .withdrawals-table td {
+  padding: 0.9rem 1.1rem 0.9rem 0;
   border-bottom: 1px solid var(--saito-border);
   text-align: left;
-  vertical-align: top;
+  vertical-align: middle;
+  font-size: var(--font-size-medium);
+  line-height: 1.4;
+  color: var(--saito-foreground);
+}
+
+.store-withdrawals-page .withdrawals-table th {
+  font-size: var(--font-size-small);
+  font-family: var(--saito-font-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--saito-muted-foreground);
+  white-space: nowrap;
+}
+
+.store-withdrawals-page .withdrawals-table tbody tr:last-child th,
+.store-withdrawals-page .withdrawals-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.store-withdrawals-page .withdrawals-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.store-withdrawals-page .withdrawals-amount.is-in {
+  color: var(--saito-status-success, #0f7b4c);
+}
+
+.store-withdrawals-page .withdrawals-amount.is-out {
+  color: var(--saito-foreground);
+}
+
+.store-withdrawals-page .withdrawals-asset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-family: var(--saito-font-medium);
+}
+
+.store-withdrawals-page .withdrawals-asset-icon,
+.store-withdrawals-page .withdrawals-asset-mark {
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+
+.store-withdrawals-page .withdrawals-asset-icon {
+  object-fit: contain;
+  background: var(--saito-background);
+}
+
+.store-withdrawals-page .withdrawals-asset-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--saito-foreground) 8%, var(--saito-card));
+  font-size: 1.2rem;
+}
+
+.store-withdrawals-page .withdrawals-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.store-withdrawals-page .withdrawals-withdraw {
+  margin: 0;
+  min-height: 3.2rem;
+  padding: 0.45rem 1.1rem;
+}
+
+.store-withdrawals-page .withdrawals-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.store-withdrawals-page .withdrawals-filter {
+  margin: 0;
+  padding: 0.45rem 0.95rem;
+  border: 1px solid var(--saito-border);
+  border-radius: 999px;
+  background: var(--saito-card);
+  color: var(--saito-foreground);
+  font: inherit;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+.store-withdrawals-page .withdrawals-filter.is-active {
+  border-color: color-mix(in srgb, var(--saito-foreground) 18%, var(--saito-border));
+  background: color-mix(in srgb, var(--saito-foreground) 8%, var(--saito-card));
+  font-family: var(--saito-font-medium);
+}
+
+.store-withdrawals-page .withdrawals-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--saito-foreground) 7%, var(--saito-card));
+  font-size: 1.2rem;
+  white-space: nowrap;
+}
+
+.store-withdrawals-page .withdrawals-status.is-positive {
+  background: color-mix(in srgb, var(--saito-status-success, #10b981) 16%, var(--saito-card));
+}
+
+.store-withdrawals-page .withdrawals-status.is-pending {
+  background: color-mix(in srgb, #d97706 16%, var(--saito-card));
+}
+
+.store-withdrawals-page .withdrawals-status.is-negative {
+  background: color-mix(in srgb, var(--saito-error, #b42318) 14%, var(--saito-card));
+}
+
+.store-withdrawals-page .withdrawals-reference {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.store-withdrawals-page .withdrawals-history-table th:nth-child(1),
+.store-withdrawals-page .withdrawals-history-table td:nth-child(1),
+.store-withdrawals-page .withdrawals-history-table th:nth-child(2),
+.store-withdrawals-page .withdrawals-history-table td:nth-child(2),
+.store-withdrawals-page .withdrawals-history-table th:nth-child(3),
+.store-withdrawals-page .withdrawals-history-table td:nth-child(3),
+.store-withdrawals-page .withdrawals-history-table th:nth-child(4),
+.store-withdrawals-page .withdrawals-history-table td:nth-child(4),
+.store-withdrawals-page .withdrawals-history-table th:nth-child(6),
+.store-withdrawals-page .withdrawals-history-table td:nth-child(6),
+.store-withdrawals-page .withdrawals-history-table th:nth-child(7),
+.store-withdrawals-page .withdrawals-history-table td:nth-child(7) {
+  white-space: nowrap;
+}
+
+.store-withdrawals-page .withdrawals-history-table td:nth-child(5) {
+  min-width: 10rem;
   overflow-wrap: anywhere;
 }
 
-.store-withdrawal-history .history th {
-  color: var(--saito-muted-foreground);
-  font-weight: normal;
+@media (max-width: 900px) {
+  .store-withdrawals-page .withdrawals-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .store-withdrawals-page .withdrawals-history-table {
+    min-width: 52rem;
+  }
 }
 
 .saito-overlay > .store-withdrawal {

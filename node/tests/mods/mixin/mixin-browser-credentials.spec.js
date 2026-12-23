@@ -163,21 +163,52 @@ describe('browser Mixin credential encryption', () => {
     expect(global.sconfirm).not.toHaveBeenCalled();
   });
 
-  test('the server encryption path is unchanged', () => {
+  test('the server encrypts new credentials as EC1', () => {
     const app = {
       BROWSER: 0,
       crypto: {
-        encryptWithPublicKey(buf, publicKey) {
-          return Buffer.from(`legacy:${publicKey}:${buf.toString('utf8')}`);
-        },
-        generateKeys() {
-          throw new Error('server encryption must not use the browser envelope');
+        ...browserCrypto(),
+        encryptWithPublicKey() {
+          throw new Error('server encryption must use the EC1 envelope');
         }
       }
     };
     const accounts = new Accounts(app, {});
     const encrypted = accounts.encryptCredentials(credentials, 'server-user');
-    expect(encrypted.startsWith('EC1:')).toBe(false);
-    expect(Buffer.from(encrypted, 'base64').toString('utf8')).toContain('"user_id":"user-1"');
+    expect(encrypted.startsWith('EC1:pub-1111:')).toBe(true);
+    expect(accounts.decryptCredentials(encrypted, '22'.repeat(32))).toEqual(credentials);
+  });
+
+  test('the server still decrypts a legacy credential envelope', () => {
+    const legacy = Buffer.from('legacy:{"user_id":"user-1","session_seed":"seed"}').toString('base64');
+    const app = {
+      BROWSER: 0,
+      crypto: {
+        ...browserCrypto(),
+        decryptWithPrivateKey(buf) {
+          const text = buf.toString('utf8');
+          return Buffer.from(text.slice(text.indexOf('{')));
+        }
+      }
+    };
+    const accounts = new Accounts(app, {});
+    expect(accounts.decryptCredentials(legacy, '22'.repeat(32))).toEqual({
+      user_id: 'user-1',
+      session_seed: 'seed'
+    });
+  });
+
+  test('the browser restores a server-issued EC1 backup', async () => {
+    const { accounts } = browserAccounts();
+    const serverAccounts = new Accounts(
+      {
+        BROWSER: 0,
+        crypto: browserCrypto()
+      },
+      {}
+    );
+    const encrypted = serverAccounts.encryptCredentials(credentials, 'recipient-public');
+    const restored = await accounts.restoreBrowserCredentials(encrypted, '22'.repeat(32));
+    expect(restored).toEqual(credentials);
   });
 });

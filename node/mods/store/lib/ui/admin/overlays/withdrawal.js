@@ -17,6 +17,7 @@ class WithdrawalOverlay {
     this.statusText = 'Preparing your TRX withdrawal request.';
     this.submitting = false;
     this.email = '';
+    this.onClose = null;
   }
 
   walletEmail() {
@@ -72,18 +73,20 @@ class WithdrawalOverlay {
         supportUrl: SUPPORT_URL,
         email: this.email,
         ...extra
-      })
+      }),
+      this.onClose
     );
     this.attachEvents();
   }
 
-  async open(ticker = '') {
+  async open(ticker = '', onClose = null) {
     this.ticker = String(ticker || '').trim().toUpperCase();
     this.error = '';
     this.eligible = '0';
     this.statusText = `Preparing your ${this.ticker} withdrawal request.`;
     this.submitting = false;
     this.email = this.walletEmail();
+    this.onClose = typeof onClose === 'function' ? onClose : null;
     this.show('loading');
     await this.refresh();
   }

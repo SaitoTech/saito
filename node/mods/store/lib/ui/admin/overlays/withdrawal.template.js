@@ -78,9 +78,7 @@ module.exports = ({
     body = trx
       ? `
       ${failure}
-      <p class="activation-prompt">In order to withdraw TRX, you must first enable TRX support in your SAITO Wallet to have a local deposit address to which your funds can be sent.</p>
-      <p class="activation-prompt">Once the transfer is complete, you can move them to any other address.</p>
-      <p class="activation-prompt">Click on the button below to enable TRX support.</p>
+      <p class="activation-prompt">You must enable TRX in your SAITO Wallet to create a valid address for withdrawals. After creation, all TRX withdrawals will be sent to this address. You may then move them to any other address.</p>
       <div class="saito-button-row">
         <button type="button" class="saito-button-primary" data-action="activate-account">Enable TRX</button>
       </div>`

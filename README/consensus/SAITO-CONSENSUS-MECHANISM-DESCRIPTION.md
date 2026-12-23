@@ -366,7 +366,9 @@ A ticket is 97 bytes: `target` 32, `random` 32, `public_key` 33.
 
 The mining search may set `random` to any 32-byte value and `public_key` to any 33-byte value. The mining thread in this repository fixes `public_key` to the wallet key and varies `random`. Validation does not require `public_key` to equal `creator`.
 
-Acceptance does not use the `target` stored in the transaction. Validation builds a new ticket with `target = parent.hash`, the transaction's `random`, and the transaction's `public_key`, and accepts when
+Acceptance does not use the `target` stored in the transaction. Validation builds a new ticket with `target = parent.hash`, the transaction's `random`, and the transaction's `public_key`. The puzzle rule is selected from the supplied block ID with the same `CONSENSUS_TRANSITION_V1V2_BLOCK_ID` (`99999999`) as `generate_consensus_values`. Block validation supplies the containing block's `id`. The difficulty checked is `parent.difficulty`, used directly.
+
+If the supplied `block_id < 99999999`, the ticket is accepted when
 
 ```
 leading_zeros(U256_be(hash(target || random || public_key))) >= (difficulty as u32)
@@ -374,13 +376,15 @@ leading_zeros(U256_be(hash(target || random || public_key))) >= (difficulty as u
 
 `U256_be` is the 32-byte digest as a big-endian integer. `leading_zeros` is in `0..=256`. `difficulty as u32` keeps the low 32 bits.
 
-If the BLAKE3 output is uniform on 256 bits, the probability that one `(random, public_key)` pair is accepted at difficulty `d` is:
+If the BLAKE3 output is uniform on 256 bits, the probability that one `(random, public_key)` pair is accepted at V1 difficulty `d` is:
 
 - `1` when `(d mod 2^32) = 0`;
 - `2^(-(d mod 2^32))` when `1 <= (d mod 2^32) <= 256`;
 - `0` when `(d mod 2^32) > 256`.
 
-`difficulty = 0` accepts every hash. `difficulty = 256` accepts only the all-zero digest. The stored `target` bytes can be anything; changing them does not change the checked hash.
+`difficulty = 0` accepts every hash. `difficulty = 256` accepts only the all-zero digest.
+
+If the supplied `block_id >= 99999999`, `difficulty` counts hundredths of a bit. Let `q = difficulty / 100` and `r = difficulty % 100`. The ticket is accepted when the digest, as a big-endian integer, is `<= max_hash(difficulty)`, where `max_hash(0) = 2^256 - 1` and otherwise `max_hash` is one less than the exclusive limit `2^(256 - q) * 2^(-r/100)`, computed from the integer table `SCALE[r] = round(2^64 * 2^(-r/100))` in `golden_ticket.rs`. One hundred V2 steps double or halve the expected number of hashes. `difficulty = 0` still accepts every hash. There is no difficulty rescaling at activation. The stored `target` bytes can be anything; changing them does not change the checked hash.
 
 A block may contain any number of `GoldenTicket` transactions. Nothing rejects `gt_num > 1`. `gt_num` is a `u8` and wraps in a release build past 255. The payout and the puzzle check use the last golden-ticket index in the vector (`gt_index`). Difficulty uses only whether `gt_num > 0`. Every golden ticket, and every `Normal` and `Bound` transaction, adds `get_serialized_size()` to `total_bytes_new` and `total_fees` to `total_fees_new`. `get_serialized_size` is `93 + 59 * (inputs + outputs) + 130 * hops + data.len()`.
 
@@ -788,7 +792,7 @@ The bypass flag is `is_browser || is_spv` at both call sites. When it is set, st
 
 Initial value on a parentless created block: `0` (§5).
 
-Update rule: §8.1. Floor: the decrement runs only when `difficulty > 0`. No ceiling is applied in the update. The puzzle comparison uses `difficulty as u32` (§7.1).
+Update rule: §8.1. Floor: the decrement runs only when `difficulty > 0`. No ceiling is applied in the update. Before block `99999999` the puzzle comparison uses `difficulty as u32` leading-zero bits. From block `99999999` it uses the hundredths-of-a-bit target in §7.1. Stored difficulty is not rescaled at activation.
 
 The ticket in block `N` is checked against block `N-1`'s `difficulty`, not block `N`'s.
 
@@ -883,7 +887,7 @@ Commit reviewed: `79ecd3d4ecac532ab341e07623adf8c57c9349c9`.
 | Configuration defaults | `rust/saito-core/src/core/util/configuration.rs:111-248` |
 | BLAKE3, `sign`, `verify` | `rust/saito-core/src/core/util/crypto.rs:106-154` |
 | Burn fee and required work | `rust/saito-core/src/core/consensus/burnfee.rs:7-113` |
-| Golden-ticket bytes and leading-zero test | `rust/saito-core/src/core/consensus/golden_ticket.rs:11-73` |
+| Golden-ticket bytes and hashing-difficulty test | `rust/saito-core/src/core/consensus/golden_ticket.rs` |
 | Hop construction and bytes | `rust/saito-core/src/core/consensus/hop.rs:10-93` |
 | Slip types, UTXO key, `Slip::validate` | `rust/saito-core/src/core/consensus/slip.rs:13-259` |
 | Transaction types, fees, work, routing lottery, validation, path check | `rust/saito-core/src/core/consensus/transaction.rs:27-1729` |

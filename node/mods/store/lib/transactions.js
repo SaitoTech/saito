@@ -1355,7 +1355,7 @@ module.exports = {
     if (!this.app.BROWSER && mycallback != null) {
       const sender = verifyTransactionSender(this.app, tx);
       if (!sender) {
-        mycallback({ err: 'Unauthorized', withdrawals: [] });
+        mycallback({ err: 'Unauthorized', withdrawals: [], payments: [], received: {} });
         return 1;
       }
       mycallback(await this.withdrawals.loadMerchantHistory(sender));
