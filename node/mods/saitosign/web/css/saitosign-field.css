@@ -338,7 +338,16 @@
   opacity: 0.7;
 }
 
+.saitosign-field .new-signer {
+  position: relative;
+}
+
 .saitosign-field .contacts {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 100%;
+  left: 0;
   max-height: 18rem;
   overflow-y: auto;
   border: 1px solid var(--saito-border);
@@ -356,6 +365,19 @@
   flex-wrap: wrap;
   gap: 0 var(--saito-space-sm);
   padding: var(--saito-space-sm);
+  cursor: pointer;
+}
+
+.saitosign-field .contact .forget {
+  width: auto;
+  min-width: 0;
+  margin: 0 0 0 auto;
+  padding: 0 0.8rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.8rem;
+  line-height: 1;
   cursor: pointer;
 }
 

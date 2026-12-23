@@ -1005,8 +1005,53 @@ function collectedSignatures(record) {
   return list;
 }
 
-function serverFinalizationMessage(app, record) {
-  return `Request received for finalization of documents ${canonicalJSON(contractDocuments(app, record))} with signatures ${canonicalJSON(collectedSignatures(record))}`;
+// Version 2 also covers the completion time. In version 1 the time stood
+// beside the signature, so it could be changed without breaking it.
+function serverFinalizationMessage(app, record, finalizedAt = '') {
+  return `Request received for finalization of documents ${canonicalJSON(contractDocuments(app, record))} with signatures ${canonicalJSON(collectedSignatures(record))}${finalizedAt ? ` at ${finalizedAt}` : ''}`;
+}
+
+// QA 23 Dec (Arnold): record when each signer finished everything they had to
+// sign. One time per person; single signatures and initials are not timed.
+function signerCompletionMessage(record, index, completedAt) {
+  const user = record?.users?.[index];
+  const signatures = (Array.isArray(user?.signatures) ? user.signatures : [])
+    .map((entry) => ({ id: Number(entry?.id), signature: String(entry?.signature || '') }))
+    .sort((left, right) => left.id - right.id);
+  return `SaitoSign signer ${index} completed document ${String(record?.hash || '')} with publickey ${String(user?.publickey || '').trim()} and signatures ${canonicalJSON(signatures)} at ${completedAt}`;
+}
+
+function signerFinished(app, record, index) {
+  const user = record?.users?.[index];
+  const mine = requiredActions(record?.actions).filter((action) => Number(action.user) === index);
+  return Boolean(user) && mine.length > 0
+    && mine.every((action) => verifyActionSignature(app, action, user, record) === true);
+}
+
+function signerCompletedAt(app, record, index, serverKey) {
+  const key = String(serverKey || '').trim();
+  const entry = (Array.isArray(record?.signerCompletions) ? record.signerCompletions : [])
+    .find((item) => Number(item?.user) === index);
+  if (!key || !entry?.signature || String(entry.publickey || '').trim() !== key || !entry.completed_at) {
+    return '';
+  }
+  const message = signerCompletionMessage(record, index, entry.completed_at);
+  return app.crypto.verifyMessage(message, entry.signature, key) === true ? String(entry.completed_at) : '';
+}
+
+// Called by the server right after it accepted this signer's signatures.
+async function stampSignerCompletion(app, record, index, serverPublicKey, now = Date.now()) {
+  const serverKey = String(serverPublicKey || '').trim();
+  if (!serverKey || record?.serverFinalization || !signerFinished(app, record, index)
+    || signerCompletedAt(app, record, index, serverKey)) {
+    return false;
+  }
+  const completed_at = new Date(now).toISOString();
+  const signature = app.crypto.signMessage(signerCompletionMessage(record, index, completed_at), await app.wallet.getPrivateKey());
+  record.signerCompletions = (Array.isArray(record.signerCompletions) ? record.signerCompletions : [])
+    .filter((item) => Number(item?.user) !== index)
+    .concat({ user: index, completed_at, publickey: serverKey, signature });
+  return true;
 }
 
 function emailServerKeys(record) {
@@ -1033,7 +1078,8 @@ function verifyServerAttestation(app, record, expectedServerKey) {
   const key = String(proof.publickey || '').trim();
   const signature = String(proof.signature || '');
   const message = String(proof.message || '');
-  if (Number(proof.version) !== 1 || !key || !signature || !message || !String(proof.finalized_at || '').trim()) {
+  const version = Number(proof.version);
+  if ((version !== 1 && version !== 2) || !key || !signature || !message || !String(proof.finalized_at || '').trim()) {
     return false;
   }
   const expected = String(expectedServerKey || '').trim();
@@ -1047,7 +1093,7 @@ function verifyServerAttestation(app, record, expectedServerKey) {
   if (!expected && !known.length) {
     return false;
   }
-  if (message !== serverFinalizationMessage(app, record)) {
+  if (message !== serverFinalizationMessage(app, record, version === 2 ? proof.finalized_at : '')) {
     return false;
   }
   return app.crypto.verifyMessage(message, signature, key) === true;
@@ -1123,14 +1169,15 @@ async function createServerFinalization(app, record, serverPublicKey, now = Date
     return { created: false, incomplete: true };
   }
   const privateKey = await app.wallet.getPrivateKey();
-  const message = serverFinalizationMessage(app, record);
+  const finalized_at = new Date(now).toISOString();
+  const message = serverFinalizationMessage(app, record, finalized_at);
   const signature = app.crypto.signMessage(message, privateKey);
   record.serverFinalization = {
-    version: 1,
+    version: 2,
     publickey: serverKey,
     message,
     signature,
-    finalized_at: new Date(now).toISOString()
+    finalized_at
   };
   if (verifyServerAttestation(app, record, serverKey) !== true) {
     delete record.serverFinalization;
@@ -1196,6 +1243,8 @@ module.exports = {
   collectedSignatures,
   serverFinalizationMessage,
   serverFinalizationReady,
+  signerCompletedAt,
+  stampSignerCompletion,
   createServerFinalization,
   verifyServerAttestation
 };

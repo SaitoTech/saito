@@ -13,13 +13,19 @@ async function buildServerDocumentArchive(app, record, tx = null, options = {}) 
     return zipDocumentTransaction(app, record, transaction);
   }
 
-  let signedPdf;
+  // The package holds the signed document and its certificate as two files.
+  // 'both' adds them as one PDF, for people who asked for that.
+  const files = [['signed.pdf', 'document'], ['certificate.pdf', 'certificate']];
+  if (options.part === 'both') files.push(['signed-with-certificate.pdf', 'both']);
+  const entries = [];
   try {
-    signedPdf = await new PDF(app).generateCompletedPDF(record, options);
+    for (const [name, part] of files) {
+      entries.push({ name, data: await new PDF(app).generateCompletedPDF(record, { ...options, part }) });
+    }
   } catch (err) {
     throw new Error(`The completed PDF could not be generated: ${err.message}`);
   }
-  return zipDocumentTransaction(app, record, transaction, [{ name: 'signed.pdf', data: signedPdf }]);
+  return zipDocumentTransaction(app, record, transaction, entries);
 }
 
 async function handleCompletedExportRequest(mod, data, tx) {
@@ -39,7 +45,7 @@ async function handleCompletedExportRequest(mod, data, tx) {
     return { success: false, error: 'The document does not have valid signatures from every required signer.' };
   }
   try {
-    const archive = await buildServerDocumentArchive(mod.app, record, null, { timeZone: data?.time_zone });
+    const archive = await buildServerDocumentArchive(mod.app, record, null, { timeZone: data?.time_zone, part: data?.part });
     return {
       success: true,
       filename: archive.filename,

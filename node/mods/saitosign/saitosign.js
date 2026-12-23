@@ -21,7 +21,8 @@ const { readZip, looksLikeZip, isZipFile } = require('./lib/zip');
 const { buildDocumentArchive, textFromZip } = require('./lib/archive');
 const Main = require('./lib/ui/main');
 const HomePage = require('./index');
-const { verifyEmail, signEmailVerification, myKeychainEmail, rememberVerifiedEmails, rememberEmail, documentUnchanged, createCreatorProof, verifyCreatorProof, finalizeDocument, verifyFinalization, signingConfigurationError, requireEmailVerification, walletKeys, rememberAcceptedSignatures, allActionsSigned, verifyServerAttestation } = require('./lib/auth');
+const { CHOOSE_MESSAGE } = require('./lib/upload');
+const { verifyEmail, signEmailVerification, myKeychainEmail, rememberVerifiedEmails, documentUnchanged, createCreatorProof, verifyCreatorProof, finalizeDocument, verifyFinalization, signingConfigurationError, requireEmailVerification, walletKeys, rememberAcceptedSignatures, allActionsSigned, verifyServerAttestation } = require('./lib/auth');
 const { loadDraft, saveDraft, clearDraft, claimDraft } = require('./lib/draft');
 const { issueCode, redeemCode } = require('./lib/email-code');
 const {
@@ -40,7 +41,8 @@ const { handleShareRequest } = require('./lib/share-server');
 const { sendShare, payloadForUpload, requestCompletedArchive, documentFromStored } = require('./lib/share-client');
 const { importFailure } = require('./lib/share-protocol');
 const { readShareParameters, readRecipientSecret, locationWithoutRecipientSecret } = require('./lib/share-access');
-const { acceptableEmailProof, applyEmailProof, restartSignerWallet, restoreWalletProgress } = require('./lib/recipient-proof');
+const { reuseEmailProof } = require('./lib/verification-records');
+const { signerIndexForEmail, restartSignerWallet, restoreWalletProgress } = require('./lib/recipient-proof');
 
 function currentShareParameters(app) {
   const located = readShareParameters(
@@ -73,23 +75,31 @@ function localTimeZone() {
   }
 }
 
-async function signedPdfFromArchive(bytes) {
+// What the final screen offers: the file in the package, and the name it is
+// saved under.
+const COMPLETED_FILES = {
+  pdf: { entry: 'signed.pdf', label: 'signed' },
+  certificate: { entry: 'certificate.pdf', label: 'certificate' },
+  both: { entry: 'signed-with-certificate.pdf', label: 'signed with certificate' }
+};
+
+async function pdfFromArchive(bytes, name) {
   try {
     const entries = await readZip(bytes);
-    const entry = entries.find((item) => String(item.name || '').split('/').pop() === 'signed.pdf');
+    const entry = entries.find((item) => String(item.name || '').split('/').pop() === name);
     return entry ? entry.data : null;
   } catch (err) {
     return null;
   }
 }
 
-function signedPdfName(name) {
+function completedPdfName(name, label) {
   const base = String(name || 'document')
     .split('/').pop()
     .replace(/\.(zip|pdf|saitosign)$/i, '')
     .replace(/[^\w .-]+/g, '')
     .trim() || 'document';
-  return `${base} - signed.pdf`;
+  return `${base} - ${label}.pdf`;
 }
 
 function saitosignDevMode(app) {
@@ -407,6 +417,30 @@ class SaitoSign extends ModTemplate {
     });
   }
 
+  async refreshSentDocument() {
+    const share = this.share;
+    if (this.retired || !share?.id || !share.token || share.encrypted) {
+      return false;
+    }
+    try {
+      const result = await sendShare(this.app, { action: 'fetch', document_id: share.id, token: share.token }, 30000);
+      if (!result?.success || result.is_encrypted || !result.document_hash || result.document_hash === share.serverHash) {
+        return false;
+      }
+      const hydrated = await hydrate(await documentFromStored(this.app, result.document, ''));
+      if (this.share !== share) {
+        return false;
+      }
+      this.share = { ...share, serverHash: result.document_hash };
+      rememberAcceptedSignatures(this.share, hydrated);
+      this.useDocument(hydrated);
+      return true;
+    } catch (err) {
+      // The status is still shown, from the copy already on the page.
+      return false;
+    }
+  }
+
   async refreshStaleShare(maxAge = 10 * 60 * 1000) {
     const share = this.share;
     if (this.retired || !share?.id || !share.token || share.encrypted || this.receivedBy !== 'link') {
@@ -475,66 +509,68 @@ class SaitoSign extends ModTemplate {
     if (!result?.success) {
       return;
     }
-    const proof = {
-      email: result.email,
-      publickey: result.signer_publickey,
-      serverKey: result.publickey,
-      message: result.message,
-      signature: result.signature
-    };
-    if (!acceptableEmailProof(this.app, proof)) {
+    const document = this.document;
+    const index = signerIndexForEmail(document, result.email);
+    if (index < 0) {
       return;
     }
-    const outcome = applyEmailProof(this.document, proof, this.app);
-    if (outcome.status === 'mismatch') {
-      this.pendingInvitationProof = proof;
-      this.main?.workspace?.offerWalletRestart(outcome);
+    this.invitedSigner = index;
+    const user = document.users[index];
+    const bound = String(user.publickey || '').trim();
+    if (bound && !walletKeys(this.app).includes(bound)) {
+      if (!document.serverFinalization) {
+        this.pendingWalletRestart = index;
+        this.main?.workspace?.offerWalletRestart({
+          name: String(user.name || '').trim(),
+          email: result.email,
+          signed: (user.signatures || []).length > 0
+        });
+      }
       return;
     }
-    if (outcome.status !== 'applied') {
-      return;
+    if (!(await this.useKnownEmail(index))) {
+      this.refreshWorkspace();
     }
-    await this.keepInvitationProof(proof);
   }
 
-  async keepInvitationProof(proof) {
-    rememberEmail(this.app, proof.publickey, proof.email);
+  // True when this email was confirmed on this device in the last 30 days, so
+  // no new code is needed.
+  async useKnownEmail(index) {
+    const user = this.document?.users?.[index];
+    if (!user || this.document.serverFinalization
+      || !reuseEmailProof(this.app, user, walletKeys(this.app)[0])) {
+      return false;
+    }
+    this.document.edited = true;
     rememberVerifiedEmails(this.app, this.document);
     await this.persistDraft({
-      code: proof.signature,
       document: copy(this.document),
       shareId: this.share?.id || ''
     });
     this.invitationSecret = '';
     this.clearInvitationLocation();
     this.refreshWorkspace();
+    return true;
   }
 
   async acceptWalletRestart() {
-    const proof = this.pendingInvitationProof;
-    if (!proof || !this.document) {
-      return;
-    }
-    const outcome = applyEmailProof(this.document, proof, this.app);
-    if (outcome.status !== 'mismatch') {
-      return;
-    }
-    if (!restartSignerWallet(this.document, outcome.index)) {
-      return;
-    }
-    const applied = applyEmailProof(this.document, proof, this.app);
-    if (applied.status !== 'applied') {
+    const index = this.pendingWalletRestart;
+    this.pendingWalletRestart = null;
+    if (!Number.isInteger(index) || !restartSignerWallet(this.document, index)) {
       return;
     }
     if (this.share) {
       this.share.restartSigner = true;
     }
-    this.pendingInvitationProof = null;
-    await this.keepInvitationProof(proof);
+    if (await this.useKnownEmail(index)) {
+      return;
+    }
+    this.refreshWorkspace();
+    this.main?.workspace?.openIdentityVerification(index);
   }
 
   declineWalletRestart() {
-    this.pendingInvitationProof = null;
+    this.pendingWalletRestart = null;
     this.invitationSecret = '';
     this.clearInvitationLocation();
   }
@@ -623,6 +659,10 @@ class SaitoSign extends ModTemplate {
     share.conflict = false;
     share.restartSigner = false;
     rememberAcceptedSignatures(share, this.document);
+    // Checked against the server's signature before they are printed.
+    if (Array.isArray(result.signer_completions)) {
+      this.document.signerCompletions = result.signer_completions;
+    }
     this.adoptServerFinalization(result.server_finalization);
     return {
       ok: true,
@@ -813,7 +853,7 @@ class SaitoSign extends ModTemplate {
       return this.importPdfs([file]);
     }
 
-    this.main.fail('Choose a PDF or a SaitoSign transaction.');
+    this.main.fail(CHOOSE_MESSAGE);
   }
 
   async importZip(file) {
@@ -866,13 +906,13 @@ class SaitoSign extends ModTemplate {
     }
     const list = Array.isArray(files) ? files.filter(Boolean) : [];
     if (!list.length) {
-      this.main.fail('Choose a PDF or a SaitoSign transaction.');
+      this.main.fail(CHOOSE_MESSAGE);
       return;
     }
 
     for (const file of list) {
       if (!isPdf(file) && !(await pdfBytes(file))) {
-        this.main.fail('Choose a PDF or a SaitoSign transaction.');
+        this.main.fail(CHOOSE_MESSAGE);
         return;
       }
     }
@@ -948,15 +988,16 @@ class SaitoSign extends ModTemplate {
       const completed = !options.draft && document.finalized === true && required.length > 0
         && allActionsSigned(this.app, actions, document.users, document) === true;
       const archive = completed
-        ? await requestCompletedArchive(this.app, document, { timeZone: localTimeZone() })
+        ? await requestCompletedArchive(this.app, document, { timeZone: localTimeZone(), part: options.format === 'both' ? 'both' : '' })
         : await buildDocumentArchive(this.app, document);
       // QA: most people want the signed PDF, not a ZIP. "Download signed
       // copy" now saves signed.pdf from the package; the full evidence
       // package (ZIP) is still offered separately.
-      if (completed && options.format === 'pdf') {
-        const pdf = await signedPdfFromArchive(archive.bytes);
+      const wanted = completed ? COMPLETED_FILES[options.format] : null;
+      if (wanted) {
+        const pdf = await pdfFromArchive(archive.bytes, wanted.entry);
         if (pdf) {
-          const filename = signedPdfName(archive.filename || document?.document?.name);
+          const filename = completedPdfName(archive.filename || document?.document?.name, wanted.label);
           downloadBytes(pdf, filename, 'application/pdf');
           return { ok: true, filename };
         }
@@ -977,6 +1018,7 @@ class SaitoSign extends ModTemplate {
     if (options.receivedBy === 'link' || options.receivedBy === 'file') {
       this.receivedBy = options.receivedBy;
       if (options.receivedBy === 'file') {
+        this.invitedSigner = null;
         this.share = null;
         this.shareGate = null;
       }
@@ -984,6 +1026,7 @@ class SaitoSign extends ModTemplate {
       // QA 22 Dec: a new upload is not the document this tab sent or opened
       // before. Left in place, clicking the page did nothing.
       this.receivedBy = '';
+      this.invitedSigner = null;
       this.share = null;
       this.shareGate = null;
     }

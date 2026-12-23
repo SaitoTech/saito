@@ -1,6 +1,7 @@
 const assetRoot = '/saitosign/pdfjs/';
 const documents = new Map();
 const jobs = new WeakMap();
+const shapes = new Map();
 
 function bytesFromBase64(value) {
   const clean = String(value || '').replace(/\s/g, '');
@@ -54,6 +55,7 @@ function releaseDocuments() {
     session.task?.destroy();
   });
   documents.clear();
+  shapes.clear();
 }
 
 function releasePage(pageEl) {
@@ -74,6 +76,10 @@ function releasePage(pageEl) {
     canvas.height = 0;
   }
   delete canvas.dataset.drawn;
+}
+
+function pageShape(entry, localPage) {
+  return shapes.get(`${documentKey(entry)}|${localPage}`) || 0;
 }
 
 async function paintPage(pageEl, entry, localPage) {
@@ -108,6 +114,14 @@ async function paintPage(pageEl, entry, localPage) {
     return;
   }
   const unscaled = page.getViewport({ scale: 1 });
+  // The page's real shape: scans are often stored sideways, and pages in one
+  // file can differ. Guessing it from the file text stretched them.
+  const ratio_key = `${documentKey(entry)}|${localPage}`;
+  const shape = unscaled.width / unscaled.height;
+  if (shapes.get(ratio_key) !== shape) {
+    shapes.set(ratio_key, shape);
+    pageEl.style.height = `${Math.floor(cssWidth / shape)}px`;
+  }
   const viewport = page.getViewport({ scale: (cssWidth / unscaled.width) * ratio });
   canvas.width = Math.floor(viewport.width);
   canvas.height = Math.floor(viewport.height);
@@ -133,6 +147,7 @@ async function paintPage(pageEl, entry, localPage) {
 
 module.exports = {
   paintPage,
+  pageShape,
   releasePage,
   releaseDocuments
 };

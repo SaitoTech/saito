@@ -1,7 +1,7 @@
 const { configuredPublicOrigin } = require('./recovery');
 const { buttonEmail } = require('./share-email');
 const { SHARE_RETENTION_MS, retentionPhrase, recipientList, invalidRecipients, normalizeEmail, shareLink, recipientLink, sameToken } = require('./share-protocol');
-const { allActionsSigned, signEmailVerification, createServerFinalization } = require('./auth');
+const { allActionsSigned, createServerFinalization, stampSignerCompletion } = require('./auth');
 const {
   commitCanonicalMerge,
   uploaderKey,
@@ -223,6 +223,7 @@ async function mergeShare(mod, id, share, data, tx, password) {
     return shareError(err?.message || 'The signed document could not be read.');
   }
   let merged;
+  const now = Date.now();
   try {
     const { zipPackage } = require('./archive');
     const { encryptPackage } = require('./envelope');
@@ -233,7 +234,9 @@ async function mergeShare(mod, id, share, data, tx, password) {
       serverKey,
       submitted,
       restart: data.restart_signer === true,
-      finalize: (record) => createServerFinalization(mod.app, record, serverKey),
+      // One clock reading, so the last signer's time equals the completion time.
+      stamp: (record, slot) => stampSignerCompletion(mod.app, record, slot, serverKey, now),
+      finalize: (record) => createServerFinalization(mod.app, record, serverKey, now),
       readCanonical: async () => {
         const stored = await mod.database.getDocument(id);
         if (!stored) {
@@ -318,6 +321,7 @@ async function mergeShare(mod, id, share, data, tx, password) {
     // QA: hand the completion stamp back so the signer's own copy (and the
     // PDF they download straight away) shows when the signing finished.
     server_finalization: complete && merged.record?.serverFinalization ? merged.record.serverFinalization : null,
+    signer_completions: merged.record?.signerCompletions || [],
     completion_email_sent: completionEmail?.sent || 0,
     notification_attempted: notification?.attempted === true,
     notification_failed: notification?.failed === true,
@@ -514,9 +518,10 @@ async function inviteShare(mod, data) {
     button: signing ? 'Review and sign' : 'Open the document',
     link: address,
     after: [
+      signing ? 'The first time you sign on a phone or computer, SaitoSign emails you a 6-digit code to confirm it is you.' : '',
       `SaitoSign keeps this server copy for about ${retentionPhrase()}. It is not permanent storage.`,
       share.originator_email ? `If you were not expecting this, you can ignore the message or contact ${share.originator_email}.` : 'If you were not expecting this, you can ignore the message.'
-    ]
+    ].filter(Boolean)
   });
   const requested = Array.isArray(data.recipients) ? recipientList(data.recipients) : null;
   const targets = requested
@@ -574,27 +579,14 @@ async function redeemEmail(mod, data, tx) {
   if (!recipient || !recipient.email) {
     return shareError('This invitation could not be verified.');
   }
-  let serverKey = String(mod.publicKey || '').trim();
-  if (!serverKey && typeof mod.app?.wallet?.getPublicKey === 'function') {
-    serverKey = String(await mod.app.wallet.getPublicKey()).trim();
-  }
-  if (!serverKey) {
-    return shareError('SaitoSign could not confirm the identity server for this invitation.');
-  }
-  try {
-    const proof = await signEmailVerification(mod.app, recipient.email, signer.publicKey);
-    return {
-      success: true,
-      email: recipient.email,
-      signer_index: Number.isInteger(recipient.signerIndex) ? recipient.signerIndex : null,
-      signer_publickey: signer.publicKey,
-      publickey: serverKey,
-      message: proof.message,
-      signature: proof.signature
-    };
-  } catch (err) {
-    return shareError('SaitoSign could not sign the email verification.');
-  }
+  // The link says who was invited, and no more. It used to confirm the email
+  // as well, so anyone it was forwarded to could sign as that person (22 Dec).
+  // The email is confirmed by code, once on each device.
+  return {
+    success: true,
+    email: recipient.email,
+    signer_index: Number.isInteger(recipient.signerIndex) ? recipient.signerIndex : null
+  };
 }
 
 async function handleShareRequest(mod, data, tx) {

@@ -132,11 +132,32 @@ function decideChoices() {
   `;
 }
 
+function downloadChoices() {
+  const button = (kind, action, label) => `<button type="button" class="saito-button-${kind}" data-publish-action="${action}">${label}</button>`;
+  return `<div class="share-downloads">
+      ${button('primary', 'download-completed', 'Download signed document')}
+      ${button('secondary', 'download-certificate', 'Download certificate')}
+      ${button('secondary', 'download-both', 'Both as one PDF')}
+      <p class="share-download-note">The certificate records who signed and when. "Both as one PDF" suits a final, executed contract.</p>
+      <button type="button" class="saito-text-link share-evidence" data-publish-action="download-evidence">Download the evidence package (ZIP)</button>
+    </div>`;
+}
+
 function signedActions() {
   return `
     <p class="share-instruction">Everyone has signed this document.</p>
-    <button type="button" class="saito-button-primary" data-publish-action="download-completed">Download signed copy</button>
-          <button type="button" class="saito-text-link share-evidence" data-publish-action="download-evidence">Download the evidence package (ZIP)</button>
+    ${downloadChoices()}
+  `;
+}
+
+// The sender of a document that is already out for signature.
+function waitingActions(state) {
+  const names = (state.signers || []).filter((signer) => !signer.signed).map((signer) => signer.name || signer.email).filter(Boolean);
+  const waiting = names.length ? `Waiting for ${names.join(', ')} to sign.` : 'Waiting for signatures.';
+  return `
+    <p class="share-instruction">${escapeHTML(waiting)} You do not need to do anything else.</p>
+    <button type="button" class="saito-button-primary" data-publish-action="close">Done</button>
+    <p class="share-download-note">Need to sign it too? Choose Done, then click your own box on the page.</p>
   `;
 }
 
@@ -353,8 +374,7 @@ function signatureUploadedSlide(state) {
           <i class="fa-solid fa-circle-check share-mark" aria-hidden="true"></i>
           <p class="share-status">${everyoneSigned ? 'Everyone has signed' : 'Your signature has been added'}</p>
           ${everyoneSigned
-            ? `<button type="button" class="saito-button-primary" data-publish-action="download-completed">Download signed copy</button>
-          <button type="button" class="saito-text-link share-evidence" data-publish-action="download-evidence">Download the evidence package (ZIP)</button>
+            ? `${downloadChoices()}
           ${state.emailNotice ? '' : '<p class="share-instruction">A download link has also been emailed to every signer.</p>'}`
             : `<p class="share-instruction">We'll email you a link to the signed copy as soon as everyone else has signed.</p>
           <p class="share-instruction">It is now safe to close this browser tab.</p>`}
@@ -399,7 +419,9 @@ function shareSlide(state) {
   const status = state.actionStatus;
   const fullySigned = Boolean(status) && status.required > 0 && status.remaining === 0;
   let actions = signedActions();
-  if (!fullySigned && !state.distributeOnly) {
+  if (!fullySigned && state.sent) {
+    actions = waitingActions(state);
+  } else if (!fullySigned && !state.distributeOnly) {
     actions = readyActions();
   } else if (!fullySigned) {
     actions = distributeActions();

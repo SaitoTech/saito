@@ -20,7 +20,7 @@ const TIPS = {
   upload: {
     title: 'Getting started',
     steps: [
-      'Drag a PDF onto the box, or click it to choose a file.',
+      'Drag a PDF, photo or scan onto the box, or click it to choose a file. Save Word documents as a PDF first.',
       'Next you will click on the page wherever someone needs to sign.',
       'Finally you send it. Everyone gets an email with a link to sign.'
     ]
@@ -60,9 +60,9 @@ const TIPS = {
   done: {
     title: 'All done',
     steps: [
-      'Download your signed copy now and keep it safe.',
+      'Download the signed document now and keep it safe.',
       'Everyone also gets the signed copy by email once all parties have signed.',
-      'The signed PDF ends with a page that records who signed and when.'
+      'The certificate records who signed and when. Keep it with the document, or choose "Both as one PDF" for a final contract.'
     ]
   }
 };

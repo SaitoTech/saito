@@ -23,7 +23,8 @@ test('the finished share screen is a confirmation without a step title', () => {
   const failed = sent('stored');
   assert.equal(success.title, '');
   assert.equal(failed.title, '');
-  assert.match(success.body, /Your document is ready to share/);
+  assert.match(success.body, /Your document has been sent/);
+  assert.match(failed.body, /Your document is ready to share/);
   assert.match(success.body, /Invitation emails have been sent to your recipients/);
   assert.doesNotMatch(success.body, /could not send the invitation emails/);
   assert.match(failed.body, /SaitoSign could not send the invitation emails\./);
@@ -217,7 +218,7 @@ test('a completed document status downloads the archive instead of asking to sha
   assert.match(completed.body, /<th>Status<\/th>/);
   assert.match(completed.body, /ada@example.com/);
   assert.match(completed.body, /data-signer-audit="0"/);
-  assert.match(completed.body, /Everyone has signed this document\.<\/p>\s*<button type="button" class="saito-button-primary" data-publish-action="download-completed">Download signed copy<\/button>/);
+  assert.match(completed.body, /Everyone has signed this document\.<\/p>\s*<div class="share-downloads">\s*<button type="button" class="saito-button-primary" data-publish-action="download-completed">Download signed document<\/button>/);
   assert.doesNotMatch(completed.body, /All required signatures have been completed|Download completed document/);
   assert.doesNotMatch(completed.body, /I need to share this document|status-choice/);
 
@@ -236,4 +237,16 @@ test('a completed document status downloads the archive instead of asking to sha
   });
   assert.match(distributing.body, /data-publish-action="share">I need to share this document/);
   assert.doesNotMatch(distributing.body, /download-completed/);
+});
+
+test('after sending, the invited addresses are listed so a typo can be seen', () => {
+  const view = { outcome: 'success', link: 'https://saito.example/share/abc', recipients: [
+    { name: 'Hockey RSVPs', email: 'hockeyrvsps@example.com', signed: false },
+    { name: 'Ada', email: 'ada@example.com', signed: true }
+  ] };
+  const { body } = shareFlowSlide({ step: 'share-sent', shareView: view });
+  assert.match(body, /hockeyrvsps@example\.com/);
+  assert.doesNotMatch(body, /ada@example\.com/);
+  const failed = shareFlowSlide({ step: 'share-sent', shareView: { ...view, outcome: 'stored' } });
+  assert.doesNotMatch(failed.body, /hockeyrvsps@example\.com/);
 });

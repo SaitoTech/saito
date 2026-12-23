@@ -1,5 +1,5 @@
 const SaitoOverlay = require('../../../../../lib/saito/ui/saito-overlay/saito-overlay');
-const { looksDerived } = require('../../known-signers');
+const { looksDerived, forgetContact } = require('../../known-signers');
 const { attachContactList } = require('../contact-list');
 const FieldTemplate = require('./field.template');
 const DeletePrompt = require('./delete');
@@ -208,6 +208,7 @@ class FieldOverlay {
       list: form.querySelector('#saitosign-contacts'),
       inputs: [name_input, email_input].filter(Boolean),
       people: form.knownSigners,
+      onForget: (person) => forgetContact(this.app, person.email),
       onChoose: (person) => {
         email_input.value = person.email;
         const named = !looksDerived(person.name, person.email);

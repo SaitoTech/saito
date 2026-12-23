@@ -17,6 +17,10 @@ function knownSignerList(people) {
         <p class="contacts-hint">Start typing to pick from people you have sent documents to. This list is kept only on this device.</p>`;
 }
 
+// QA 23 Dec: browsers and password managers offered the user's own accounts on
+// top of the contact list. They ignore autocomplete="off" on an email box, so
+// these are plain text boxes marked as holding a one-time value, and the
+// contact list opens above them, since those pop-ups open below.
 function fieldTemplate(view) {
   const chooseNew = Boolean(view.choose_new);
   const signerReady = view.signer_ready !== false;
@@ -64,8 +68,8 @@ function fieldTemplate(view) {
         </select>
       </label>
       <div class="new-signer"${chooseNew ? '' : ' hidden'}>
-        <input data-signer-name type="text" placeholder="Full name" value="${escapeHTML(view.new_name || '')}" aria-label="Signer name" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="saitosign-contacts" />
-        <input data-signer-email type="email" placeholder="Email address" value="${escapeHTML(view.new_email || '')}" aria-label="Signer email" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="saitosign-contacts" />
+        <input data-signer-name name="signer-who" type="text" placeholder="Full name" value="${escapeHTML(view.new_name || '')}" aria-label="Signer name" autocomplete="one-time-code" autocapitalize="words" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="saitosign-contacts" />
+        <input data-signer-email name="signer-where" type="text" inputmode="email" placeholder="Email address" value="${escapeHTML(view.new_email || '')}" aria-label="Signer email" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="saitosign-contacts" />
         ${knownSignerList(view.known_signers)}
       </div>
       <div class="what"${signerReady ? '' : ' hidden'}>

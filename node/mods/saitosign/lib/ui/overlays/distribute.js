@@ -426,7 +426,9 @@ class ShareFlow {
     // are the buttons. "Yes, sign it now" used to be followed by "Who are you?".
     const signers = signersWithBoxes(this.mod.document);
     const mine = senderSignerIndex(this.app, this.mod.document, view.senderEmail);
-    view.signNow = mine >= 0 ? 'me' : (signers.length ? 'maybe' : '');
+    // A sender who gave their email and is not on the list is not signing.
+    view.signNow = mine >= 0 ? 'me' : (signers.length && !isEmailAddress(view.senderEmail) ? 'maybe' : '');
+    this.mod.invitedSigner = mine >= 0 ? mine : null;
     view.signChoices = mine >= 0 ? signers.filter((signer) => signer.index === mine) : signers;
     this.show('share-sent', 'forward');
   }

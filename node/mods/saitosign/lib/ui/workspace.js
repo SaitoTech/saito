@@ -1,5 +1,5 @@
 const WorkspaceTemplate = require('./workspace.template');
-const { paintPage, releasePage, releaseDocuments } = require('./pdf-document');
+const { paintPage, pageShape, releasePage, releaseDocuments } = require('./pdf-document');
 const FieldOverlay = require('./overlays/field');
 const IdentityPrompt = require('./overlays/identity');
 const WhoTemplate = require('./overlays/who.template');
@@ -28,7 +28,9 @@ const {
   isPdf,
   openPdfs
 } = require('../document');
-const { addInitial, addSignature, userActionsSigned, userSignaturesUploaded, verifiedMethods, verifyActionSignature, commitmentIntact, documentFullyVerified, verificationSatisfied, createCreatorProof } = require('../auth');
+const { allActionsSigned, addInitial, addSignature, userActionsSigned, userSignaturesUploaded, verifiedMethods, verifyActionSignature, commitmentIntact, documentFullyVerified, verificationSatisfied, createCreatorProof } = require('../auth');
+const { ACCEPT, CHOOSE_MESSAGE, prepareUpload } = require('../upload');
+const { viewingAsSender } = require('../share-access');
 const { knownSigners, matchSigner, rememberSigner } = require('../known-signers');
 
 function walletKeys(app) {
@@ -49,7 +51,7 @@ function walletKeys(app) {
 function decisionEntryFor(app, doc, mod) {
   const imported = mod?.receivedBy === 'file';
   const shared = !imported && (mod?.receivedBy === 'link' || Boolean(mod?.share?.id));
-  const index = recognizedSignerIndex(app, doc);
+  const index = recognizedSignerIndex(app, doc, mod);
   const pending = index == null ? [] : unsignedPlacements(app, doc, index);
   // QA C5: only report success when this person actually has fields and
   // every one of them is signed. A matched record with no fields (e.g. a
@@ -94,13 +96,14 @@ function canSignAction(app, action, user, record) {
   return verificationSatisfied(app, record, user);
 }
 
+const { signerColor, initials, pagePoints, minimumBox, signatureText, widthForName } = require('../box-text');
+
 const MIN_DRAG = 12;
-const CLICK_WIDTH = 0.221;
-const CLICK_HEIGHT = 0.033;
-const MIN_BOX_WIDTH = 0.025;
-const MIN_BOX_HEIGHT = 0.025;
+// QA 23 Dec: a new box is about 16 points high on a Letter page (it was 26),
+// and can be shrunk to 8 points, so it fits between two lines of a contract.
+const CLICK_WIDTH = 0.17;
+const CLICK_HEIGHT = 0.0202;
 const ZOOM_MIN = 1;
-const SIGNER_COLORS = ['#e85d04', '#1d7874', '#315a9b', '#9b2226', '#6a4c93', '#0a7ea4', '#bc6c25', '#2d6a4f'];
 const ZOOM_MAX = 3;
 const ZOOM_STEP = 1.35;
 const SIGN_CONFIRM_MS = 500;
@@ -375,6 +378,10 @@ class Workspace {
       if (event.target.closest('[data-export]')) {
         if (doc.finalized) {
           this.cancelSignSequence();
+          if (viewingAsSender(this.app, doc, this.mod)) {
+            this.showSentStatus();
+            return;
+          }
           if (userSignaturesUploaded(this.app, doc, this.mod.share?.acceptedSignatures)) {
             this.publish.openStatus('', 'status');
             return;
@@ -580,7 +587,7 @@ class Workspace {
     if (direct) {
       const box = !rect || rect.pixels < MIN_DRAG
         ? defaultFieldBox(drag, drag.x0, drag.y0, this.field_type)
-        : fitBox(rect);
+        : fitBox(rect, minimumBox(this.mod.document, page));
       this.placeSignature(page, box, root);
       return;
     }
@@ -813,7 +820,7 @@ class Workspace {
   applyResize(event) {
     const resize = this.resize;
     const point = pointerFraction(resize.box, event.clientX, event.clientY);
-    const next = resizeBox(resize, resize.edge, point.x, point.y);
+    const next = resizeBox(resize, resize.edge, point.x, point.y, minimumBox(this.mod.document, resize.action.page));
     resize.next = next;
     const el = resize.stage.querySelector(`[data-field-id="${CSS.escape(String(resize.action.id))}"]`);
     if (!el) {
@@ -823,6 +830,11 @@ class Workspace {
     el.style.top = `${(next.y * 100).toFixed(2)}%`;
     el.style.width = `${(next.width * 100).toFixed(2)}%`;
     el.style.height = `${(next.height * 100).toFixed(2)}%`;
+    const text = el.querySelector('.text');
+    if (text) {
+      const name = this.mod.document.users[resize.action.user]?.name || '';
+      text.textContent = boxLabel(resize.action.type, name, this.mod.document, { ...resize.action, ...next });
+    }
   }
 
   finishResize(event) {
@@ -885,7 +897,7 @@ class Workspace {
     }
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'application/pdf,.pdf';
+    input.accept = ACCEPT;
     input.style.display = 'none';
     input.onchange = () => {
       const file = input.files && input.files[0];
@@ -896,14 +908,21 @@ class Workspace {
     input.click();
   }
 
-  async appendPdf(file) {
+  async appendPdf(upload) {
     const doc = this.mod.document;
     const root = document.querySelector('.saito-container > .workspace');
     if (!doc || doc.finalized) {
       return;
     }
-    if (!isPdf(file)) {
-      this.notice = 'Choose a PDF or a SaitoSign transaction.';
+    let file = null;
+    let problem = '';
+    try {
+      file = await prepareUpload(upload);
+    } catch (err) {
+      problem = err?.code === 'upload' ? err.message : 'That file could not be read.';
+    }
+    if (!file || !isPdf(file)) {
+      this.notice = problem || CHOOSE_MESSAGE;
       if (root) {
         this.update(root);
       }
@@ -1065,7 +1084,10 @@ class Workspace {
   // confirmed were listed.
   signAsSender(chosenIndex) {
     const doc = this.mod.document;
-    const index = Number.isInteger(chosenIndex) ? chosenIndex : recognizedSignerIndex(this.app, doc);
+    if (Number.isInteger(chosenIndex)) {
+      this.mod.invitedSigner = chosenIndex;
+    }
+    const index = Number.isInteger(chosenIndex) ? chosenIndex : recognizedSignerIndex(this.app, doc, this.mod);
     const user = index == null ? null : doc?.users?.[index];
     if (user && signerRelation(this.app, user, doc).verified) {
       const next = unsignedPlacements(this.app, doc, index)[0];
@@ -1074,16 +1096,30 @@ class Workspace {
         return;
       }
     }
-    if (user && eligibleIdentitySigners(this.app, doc).some((candidate) => candidate.index === index)) {
+    if (user && eligibleIdentitySigners(this.app, doc, this.mod).some((candidate) => candidate.index === index)) {
       this.openIdentityVerification(index);
       return;
     }
     this.requestIdentityVerification();
   }
 
+  // Fetches the stored copy first, so the sender sees who has signed by now.
+  async showSentStatus() {
+    if (this.checkingStatus) {
+      return;
+    }
+    this.checkingStatus = true;
+    try {
+      await this.mod.refreshSentDocument();
+    } finally {
+      this.checkingStatus = false;
+    }
+    this.publish.openStatus('', 'status');
+  }
+
   requestIdentityVerification() {
     const doc = this.mod.document;
-    const candidates = eligibleIdentitySigners(this.app, doc);
+    const candidates = eligibleIdentitySigners(this.app, doc, this.mod);
     if (!candidates.length) {
       return;
     }
@@ -1229,7 +1265,7 @@ class Workspace {
     if (!doc?.finalized) {
       return;
     }
-    const index = recognizedSignerIndex(this.app, doc);
+    const index = recognizedSignerIndex(this.app, doc, this.mod);
     if (index == null) {
       return;
     }
@@ -1274,8 +1310,13 @@ class Workspace {
   }
 
   guideText(doc) {
+    if (viewingAsSender(this.app, doc, this.mod)) {
+      return allActionsSigned(this.app, doc.actions, doc.users, doc)
+        ? 'Everyone has signed this document.'
+        : 'This document has been sent. You do not need to do anything else.';
+    }
     const started = (doc?.actions || []).length > 0;
-    const index = recognizedSignerIndex(this.app, doc);
+    const index = recognizedSignerIndex(this.app, doc, this.mod);
     const user = index == null ? null : doc?.users?.[index];
     const verified = Boolean(user && verificationSatisfied(this.app, doc, user));
     const signing = Boolean(
@@ -1639,10 +1680,6 @@ class Workspace {
     if (label) {
       label.textContent = rowLabel;
     }
-    const swatch = button?.querySelector('.swatch');
-    if (swatch) {
-      swatch.style.background = 'var(--saitosign-signed-ink)';
-    }
     const field = root.querySelector(`.pdf-page .field[data-field-id="${CSS.escape(String(action.id))}"]`);
     if (!field) {
       return;
@@ -1888,6 +1925,11 @@ class Workspace {
       }
     } else {
       const box = geometryForNewField(type, draft);
+      // A box made with one click is as wide as this person's name needs.
+      if (type === 'signature' && isDefaultSignatureSize(box)) {
+        box.width = widthForName(doc, draft.page, box.height, user.name);
+        box.x = Math.min(box.x, 1 - box.width);
+      }
       const placed = placeConfiguredAction(doc, {
         type,
         user: userIndex,
@@ -1925,12 +1967,11 @@ class Workspace {
       return;
     }
     const color = signerColor(index);
-    el.style.background = color;
-    el.style.borderColor = color;
+    el.style.setProperty('--signer', color);
     const name = chosen === 'new' ? '' : doc.users[index]?.name || '';
     const text = el.querySelector('.text');
     if (text) {
-      text.textContent = boxLabel(type, name);
+      text.textContent = boxLabel(type, name, doc, draft);
     }
   }
 
@@ -2064,8 +2105,9 @@ class Workspace {
     this.ensureSignGuide();
     const awaitingIdentity = needsIdentityGate(this.app, doc, this.mod);
     const shared = this.mod.receivedBy === 'link' || Boolean(this.mod.share?.id);
-    const assignedSigner = shared ? recognizedSignerIndex(this.app, doc) : null;
-    const includeAction = (action) => !shared || (assignedSigner != null && action.user === assignedSigner);
+    const assignedSigner = shared ? recognizedSignerIndex(this.app, doc, this.mod) : null;
+    const sent = viewingAsSender(this.app, doc, this.mod);
+    const includeAction = (action) => !shared || sent || (assignedSigner != null && action.user === assignedSigner);
     const focus = this.focus_field;
     const confirming = this.confirming_field;
     const selected = (id) => focus != null && Number(id) === Number(focus);
@@ -2077,7 +2119,7 @@ class Workspace {
     // QA: when the link was sent to exactly one person who still has to
     // sign, say so on the first screen and start from there. This replaces
     // "Verify your identity" followed by a separate "Is this you?" step.
-    const invitees = awaitingIdentity ? eligibleIdentitySigners(this.app, doc) : [];
+    const invitees = awaitingIdentity ? eligibleIdentitySigners(this.app, doc, this.mod) : [];
     const invitee = invitees.length === 1 ? invitees[0] : null;
     const inviteeName = String(invitee?.user?.name || invitee?.user?.email || '').trim();
     const boxCount = invitee
@@ -2090,9 +2132,10 @@ class Workspace {
       invitee_email: invitee ? maskAddress(invitee.user?.email) : '',
       can_edit: canConfigure(this.app, doc, this.mod),
       finalized: doc.finalized === true,
+      sent,
       verified: documentFullyVerified(this.app, doc),
       signatures_uploaded: userSignaturesUploaded(this.app, doc, this.mod.share?.acceptedSignatures),
-      signing_ready: signingReady(this.app, doc),
+      signing_ready: signingReady(this.app, doc, this.mod),
       uploading: this.uploading === true,
       page: this.page,
       page_count: doc.document.page_count,
@@ -2160,7 +2203,8 @@ class Workspace {
               id: action.id,
               type: action.type,
               name,
-              label: signed ? signedBoxLabel(action.type, name, kind) : boxLabel(action.type, name),
+              label: signed ? signedBoxLabel(action.type, name, kind, doc, action) : boxLabel(action.type, name, doc, action),
+              title: name,
               signed,
               color: signerColor(doc.users[action.user] ? action.user : doc.users.length),
               x: action.x,
@@ -2305,7 +2349,7 @@ class Workspace {
       }
       const swatch = button.querySelector('.swatch');
       if (swatch) {
-        swatch.style.background = field.signed ? 'var(--saitosign-signed-ink)' : field.color;
+        swatch.style.background = field.color;
       }
     });
     const file = rail.querySelector('.file');
@@ -2553,7 +2597,7 @@ class Workspace {
       const source = pageSource(doc, Number(page.dataset.page));
       const width = Number(source?.entry?.page_width) || page_width;
       const height = Number(source?.entry?.page_height) || page_height;
-      const pageRatio = width / height;
+      const pageRatio = pageShape(source?.entry, source?.localPage) || width / height;
       page.style.height = `${Math.floor((widthFit / pageRatio) * this.zoom)}px`;
     });
     this.seatReader(root);
@@ -2663,9 +2707,9 @@ function maskAddress(value) {
   return `${local.slice(0, 1)}${'*'.repeat(Math.max(2, Math.min(6, local.length - 1)))}${email.slice(at)}`;
 }
 
-function eligibleIdentitySigners(app, doc) {
+function eligibleIdentitySigners(app, doc, mod) {
   const keys = walletKeys(app);
-  return (doc?.users || []).map((user, index) => ({ user, index })).filter(({ user, index }) => {
+  const eligible = (doc?.users || []).map((user, index) => ({ user, index })).filter(({ user, index }) => {
     const hasField = (doc.actions || []).some((action) => {
       return action.user === index && (action.type === 'signature' || action.type === 'initial');
     });
@@ -2678,6 +2722,9 @@ function eligibleIdentitySigners(app, doc) {
     }
     return !verificationSatisfied(app, doc, user);
   });
+  // A personal invitation link says which signer it was sent to.
+  const invited = eligible.filter(({ index }) => index === mod?.invitedSigner);
+  return invited.length ? invited : eligible;
 }
 
 function needsIdentityGate(app, doc, mod) {
@@ -2685,30 +2732,40 @@ function needsIdentityGate(app, doc, mod) {
   if (!shared && (!doc?.finalized || isDocumentCreator(app, doc))) {
     return false;
   }
-  if (!doc) {
+  if (!doc || viewingAsSender(app, doc, mod)) {
     return false;
   }
-  const index = recognizedSignerIndex(app, doc);
+  const index = recognizedSignerIndex(app, doc, mod);
   if (index != null && verificationSatisfied(app, doc, doc.users[index])) {
     return false;
   }
-  return eligibleIdentitySigners(app, doc).length > 0;
+  return eligibleIdentitySigners(app, doc, mod).length > 0;
 }
 
-function recognizedSignerIndex(app, doc) {
+function recognizedSignerIndex(app, doc, mod) {
   const keys = walletKeys(app);
   if (!keys.length) {
     return null;
   }
-  const index = (doc?.users || []).findIndex((user) => keys.includes(String(user?.publickey || '').trim()));
+  const mine = (user) => keys.includes(String(user?.publickey || '').trim());
+  // Two signers can share one device (a couple, or an agent's office). The
+  // invitation that was opened decides which of them is signing now.
+  const invited = doc?.users?.[mod?.invitedSigner];
+  if (invited && mine(invited)) {
+    return mod.invitedSigner;
+  }
+  if (invited && !String(invited.publickey || '').trim()) {
+    return null;
+  }
+  const index = (doc?.users || []).findIndex(mine);
   return index >= 0 ? index : null;
 }
 
-function signingReady(app, doc) {
+function signingReady(app, doc, mod) {
   if (!doc?.finalized) {
     return true;
   }
-  const index = recognizedSignerIndex(app, doc);
+  const index = recognizedSignerIndex(app, doc, mod);
   if (index == null) {
     return true;
   }
@@ -2944,14 +3001,6 @@ function clampZoom(value, floor = ZOOM_MIN) {
   return Math.min(ZOOM_MAX, Math.max(floor, zoom));
 }
 
-function signerColor(index) {
-  const n = Number(index);
-  if (!Number.isInteger(n) || n < 0) {
-    return '#6b625b';
-  }
-  return SIGNER_COLORS[n % SIGNER_COLORS.length];
-}
-
 // QA: a Date box needs no action from the signer. Per the decision with
 // David, the process is time-stamped once, when signing is complete, and
 // every Date box shows that time. So a Date box counts as done once its
@@ -2972,17 +3021,29 @@ function fieldDone(app, action, doc) {
 // QA: once signed, a box on the page shows the signer's name (as it will
 // appear in the finished PDF) instead of "signed - Arn...", so it is obvious
 // who signed where. Date boxes say they are dated on completion.
-function signedBoxLabel(type, name, kind) {
+function signedBoxLabel(type, name, kind, doc, action) {
   if (type === 'date') {
     return 'dated on completion';
   }
-  return name || kind;
+  if (type === 'initial') {
+    return name ? initials(name) : kind;
+  }
+  return signatureText(doc, action, name) || kind;
 }
 
 // QA: lead with the person's name. "signature - Arnold B..." was cut off
 // before the part that matters, and lower-case type words read as jargon.
-function boxLabel(type, name) {
+// QA 23 Dec: a smaller box shows just the name, then only the initials, at
+// the same size as the finished PDF will.
+function boxLabel(type, name, doc, action) {
   const who = String(name || '').trim();
+  if (who && type !== 'date' && action) {
+    const shown = signatureText(doc, action, who);
+    const width = Number(action.width) * pagePoints(doc, action.page).width;
+    if (shown !== who || width < (who.length + 11) * 5.5) {
+      return shown;
+    }
+  }
   if (type === 'date') {
     return who ? `Date: ${who}` : 'Date';
   }
@@ -3070,7 +3131,7 @@ function pointerFraction(box, clientX, clientY) {
   };
 }
 
-function resizeBox(start, edge, px, py) {
+function resizeBox(start, edge, px, py, least) {
   let left = start.x;
   let top = start.y;
   let right = start.x + start.width;
@@ -3094,14 +3155,14 @@ function resizeBox(start, edge, px, py) {
     y: Math.min(top, bottom),
     width: Math.abs(right - left),
     height: Math.abs(bottom - top)
-  });
+  }, least);
 }
 
-function fitBox(box) {
+function fitBox(box, least = minimumBox(null, 1)) {
   let x = box.x;
   let y = box.y;
-  let width = Math.max(box.width, MIN_BOX_WIDTH);
-  let height = Math.max(box.height, MIN_BOX_HEIGHT);
+  let width = Math.max(box.width, least.width);
+  let height = Math.max(box.height, least.height);
   if (width > 1) {
     width = 1;
   }

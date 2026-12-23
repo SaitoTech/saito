@@ -37,6 +37,24 @@ function recipientsHTML(view) {
   `;
 }
 
+// QA 22 Dec: people who set a document up for someone else were asked whether
+// they are a signer, with no way to say no. Every version now has a way out.
+function afterSending(view) {
+  const choices = view.signChoices || [];
+  const sign = (signer, label) => `<button type="button" class="saito-button-primary" data-publish-action="sign-after-send" data-signer-index="${Number(signer.index)}">${escapeHTML(label)}</button>`;
+  const leave = (kind, label) => `<button type="button" class="saito-button-${kind}" data-publish-action="return-home">${label}</button>`;
+  if (view.signNow === 'maybe') {
+    return `<p class="share-instruction">Do you also need to sign?</p>
+            ${leave('primary', "No, I'm done")}
+            ${choices.map((signer) => sign(signer, `Yes, sign as ${signer.name}`).replace('button-primary', 'button-secondary')).join('')}`;
+  }
+  if (view.signNow) {
+    return `${sign(choices[0] || {}, 'Sign it now')}
+            ${leave('secondary', "I'll sign later")}`;
+  }
+  return leave('primary', 'Done');
+}
+
 function shareFlowSlide(state) {
   const view = state.shareView || {};
   const error = view.error ? `<p class="note fail">${escapeHTML(view.error)}</p>` : '';
@@ -142,6 +160,8 @@ function shareFlowSlide(state) {
   }
   if (step === 'share-sent') {
     const sent = view.outcome === 'success';
+    // QA 23 Dec: a mistyped address went unnoticed, so list where it went.
+    const invited = sent ? (view.recipients || []).filter((recipient) => !recipient.signed) : [];
     const link = view.link
       ? `
         <div class="share-link-field">
@@ -158,19 +178,17 @@ function shareFlowSlide(state) {
         <div class="share-step share-result">
           <div class="share-confirm">
             <i class="fa-solid fa-circle-check share-mark" aria-hidden="true"></i>
-            <p class="share-status">Your document is ready to share</p>
+            <p class="share-status">${sent ? 'Your document has been sent' : 'Your document is ready to share'}</p>
             <p class="share-instruction">${escapeHTML(sent
-              ? 'Invitation emails have been sent to your recipients.'
+              ? (invited.length ? 'Invitation emails have been sent to:' : 'Invitation emails have been sent to your recipients.')
               : 'SaitoSign could not send the invitation emails.')}</p>
+            ${invited.length ? `${recipientsHTML({ recipients: invited })}
+            <p class="share-instruction">Is an address wrong? That person will not get the email. Start again with the right address.</p>` : ''}
             ${link}
             <p class="share-instruction">${sent
               ? `You may also send others the above link (valid for ${retentionPhrase()}).`
               : `Share this link instead (valid for ${retentionPhrase()})`}</p>
-            ${view.signNow === 'maybe'
-              ? '<p class="share-instruction">Are you one of the signers?</p>' + (view.signChoices || []).map((signer) => `<button type="button" class="saito-button-primary" data-publish-action="sign-after-send" data-signer-index="${Number(signer.index)}">Sign as ${escapeHTML(signer.name)}</button>`).join('')
-              : view.signNow
-                ? `<button type="button" class="saito-button-primary" data-publish-action="sign-after-send" data-signer-index="${Number(view.signChoices?.[0]?.index)}">Sign it now</button>`
-                : ''}
+            ${afterSending(view)}
           </div>
         </div>
       `
