@@ -113,6 +113,9 @@ class SaitoPurchaseOverlay {
         this.recipient = recipient || this.mod.publicKey;
         this.tx = tx;
 
+        // TEMPORARY DIAGNOSTIC: print Mixin price details when Buy Saito loads.
+        this.mod.printBuySaitoPriceDiagnostics?.('Buy Saito interface load');
+
         const peerKey = this.mod.buysaito_peer?.publicKey;
         const catalogueReady =
           typeof this.mod.currencyCatalogueIsFresh === 'function'

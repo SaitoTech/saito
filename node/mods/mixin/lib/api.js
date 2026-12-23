@@ -14,6 +14,8 @@ const {
 } = require('@mixin.dev/mixin-node-sdk');
 
 const MIXIN_APP_KEY_FIELDS = ['app_id', 'session_id', 'server_public_key', 'session_private_key'];
+// TEMPORARY DIAGNOSTIC: Mixin BuySaito price diagnostics.
+const PriceDiagnostics = require('./price-diagnostics');
 
 function mixinAppKeystore(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -266,12 +268,19 @@ class Api {
     // Missing application session is an expected unconfigured state, not an
     // API failure. Callers treat false as "no asset info".
     if (!session) {
+      // TEMPORARY DIAGNOSTIC: Mixin BuySaito price diagnostics.
+      PriceDiagnostics.recordMissingSession(this, assetId);
       return false;
     }
     try {
       console.log('MIXIN API REQUEST', 'network.fetchAsset', `GET /network/assets/${assetId}`);
-      return await session.network.fetchAsset(assetId);
+      const info = await session.network.fetchAsset(assetId);
+      // TEMPORARY DIAGNOSTIC: log raw pricing fields before callers store them.
+      PriceDiagnostics.recordFetchSuccess(this, assetId, info);
+      return info;
     } catch (err) {
+      // TEMPORARY DIAGNOSTIC: Mixin BuySaito price diagnostics.
+      PriceDiagnostics.recordFetchFailure(this, assetId, err);
       console.error('ERROR: Mixin error check network fee: ' + formatMixinError(err));
       return false;
     }

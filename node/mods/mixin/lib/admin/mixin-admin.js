@@ -54,6 +54,12 @@ class MixinAdmin {
     this.treasury_delegate_draft = '';
     this.savingConfig = false;
     this.configNotice = '';
+    this.token_price_floors = {};
+    this.supported_token_tickers = [];
+    this.token_floor_draft_ticker = '';
+    this.token_floor_draft_price = '';
+    this.savingTokenFloors = false;
+    this.tokenNotice = '';
     this.tab = 'transfers';
     this.reservation_timer = null;
   }
@@ -90,6 +96,12 @@ class MixinAdmin {
     this.treasury_delegate_draft = '';
     this.savingConfig = false;
     this.configNotice = '';
+    this.token_price_floors = {};
+    this.supported_token_tickers = [];
+    this.token_floor_draft_ticker = '';
+    this.token_floor_draft_price = '';
+    this.savingTokenFloors = false;
+    this.tokenNotice = '';
     this.tab = 'transfers';
 
     if (!this.admin()?.server_info) {
@@ -135,6 +147,12 @@ class MixinAdmin {
         treasury_delegate_draft: this.treasury_delegate_draft,
         savingConfig: this.savingConfig,
         configNotice: this.configNotice,
+        token_price_floors: this.token_price_floors,
+        supported_token_tickers: this.supported_token_tickers,
+        token_floor_draft_ticker: this.token_floor_draft_ticker,
+        token_floor_draft_price: this.token_floor_draft_price,
+        savingTokenFloors: this.savingTokenFloors,
+        tokenNotice: this.tokenNotice,
         tab: this.tab
       }),
       this.container
@@ -328,6 +346,52 @@ class MixinAdmin {
         this.saveConfig();
       };
     }
+
+    const tokenTicker = document.getElementById('admin-payments-token-ticker');
+    if (tokenTicker) {
+      tokenTicker.onchange = () => {
+        this.token_floor_draft_ticker = tokenTicker.value || '';
+      };
+    }
+    const tokenPrice = document.getElementById('admin-payments-token-price');
+    if (tokenPrice) {
+      tokenPrice.oninput = () => {
+        this.token_floor_draft_price = tokenPrice.value;
+      };
+    }
+    const addTokenFloor = document.getElementById('admin-payments-token-add');
+    if (addTokenFloor) {
+      addTokenFloor.onclick = (e) => {
+        e.preventDefault();
+        this.addTokenFloor();
+      };
+    }
+    document.querySelectorAll('[data-token-floor-price]').forEach((input) => {
+      input.oninput = () => {
+        const ticker = input.getAttribute('data-token-floor-price');
+        if (!ticker) {
+          return;
+        }
+        this.token_price_floors = {
+          ...this.token_price_floors,
+          [ticker]: input.value
+        };
+        this.tokenNotice = '';
+      };
+    });
+    document.querySelectorAll('[data-token-floor-remove]').forEach((button) => {
+      button.onclick = (e) => {
+        e.preventDefault();
+        this.removeTokenFloor(button.getAttribute('data-token-floor-remove'));
+      };
+    });
+    const saveTokenFloors = document.getElementById('admin-payments-token-save');
+    if (saveTokenFloors) {
+      saveTokenFloors.onclick = (e) => {
+        e.preventDefault();
+        this.saveTokenFloors();
+      };
+    }
   }
 
   async sendAdminRequest(request, data, callback) {
@@ -403,6 +467,129 @@ class MixinAdmin {
     if (Array.isArray(result?.treasury_delegate_publickeys)) {
       this.treasury_delegate_publickeys = [...result.treasury_delegate_publickeys];
     }
+    if (result?.token_price_floors && typeof result.token_price_floors === 'object') {
+      this.token_price_floors = { ...result.token_price_floors };
+    }
+    if (Array.isArray(result?.supported_token_tickers)) {
+      this.supported_token_tickers = [...result.supported_token_tickers];
+    }
+  }
+
+  parseTokenFloorPrice(value) {
+    const price = Number(value);
+    if (value === '' || value == null || !Number.isFinite(price) || price <= 0) {
+      return null;
+    }
+    return price;
+  }
+
+  addTokenFloor() {
+    const ticker = String(this.token_floor_draft_ticker || '').trim();
+    const price = this.parseTokenFloorPrice(this.token_floor_draft_price);
+    if (!ticker) {
+      this.error = 'Select a supported token before adding a floor price.';
+      this.refresh();
+      return;
+    }
+    if (!this.supported_token_tickers.includes(ticker)) {
+      this.error = 'That token is not supported by this Mixin server.';
+      this.refresh();
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(this.token_price_floors || {}, ticker)) {
+      this.error = 'That token already has a configured floor price.';
+      this.refresh();
+      return;
+    }
+    if (price == null) {
+      this.error = 'Enter a finite USD floor price greater than zero.';
+      this.refresh();
+      return;
+    }
+    this.token_price_floors = { ...(this.token_price_floors || {}), [ticker]: price };
+    this.token_floor_draft_ticker = '';
+    this.token_floor_draft_price = '';
+    this.error = '';
+    this.tokenNotice = '';
+    this.refresh();
+  }
+
+  removeTokenFloor(ticker) {
+    const key = String(ticker || '').trim();
+    if (!key) {
+      return;
+    }
+    const next = { ...(this.token_price_floors || {}) };
+    delete next[key];
+    this.token_price_floors = next;
+    this.error = '';
+    this.tokenNotice = '';
+    this.refresh();
+  }
+
+  collectTokenFloorsFromForm() {
+    const next = {};
+    document.querySelectorAll('[data-token-floor-price]').forEach((input) => {
+      const ticker = String(input.getAttribute('data-token-floor-price') || '').trim();
+      if (!ticker) {
+        return;
+      }
+      next[ticker] = input.value;
+    });
+    return next;
+  }
+
+  async saveTokenFloors() {
+    if (this.savingTokenFloors) {
+      return;
+    }
+
+    const draft = this.collectTokenFloorsFromForm();
+    const token_price_floors = {};
+    for (const [ticker, rawPrice] of Object.entries(draft)) {
+      const price = this.parseTokenFloorPrice(rawPrice);
+      if (price == null) {
+        this.error = `Enter a finite USD floor price greater than zero for ${ticker}.`;
+        this.tokenNotice = '';
+        this.refresh();
+        return;
+      }
+      token_price_floors[ticker] = price;
+    }
+
+    this.savingTokenFloors = true;
+    this.error = '';
+    this.tokenNotice = '';
+    this.refresh();
+
+    await this.sendAdminRequest(
+      'update-admin-config',
+      {
+        module_id: 'mixin',
+        data: {
+          action: 'save-token-floors',
+          token_price_floors,
+          search: this.search,
+          purpose: this.purpose,
+          page: this.page
+        }
+      },
+      (res) => {
+        this.savingTokenFloors = false;
+        if (res?.err) {
+          this.error = res.err;
+          this.tokenNotice = '';
+          this.refresh();
+          return;
+        }
+        this.applyResult(res.result);
+        this.tokenNotice = 'Token floor prices saved.';
+        this.refresh();
+        if (typeof siteMessage === 'function') {
+          siteMessage('Token floor prices saved.', 3000);
+        }
+      }
+    );
   }
 
   addKey(kind) {

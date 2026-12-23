@@ -158,6 +158,7 @@ class GameBot extends ModTemplate {
     const timeout = Number(codex.timeout);
     return {
       provider: String(options.provider || 'codex').toLowerCase(),
+      enabled: options.enabled === true,
       review: options.review !== false,
       expose: options.expose !== false,
       providers: {
@@ -189,6 +190,7 @@ class GameBot extends ModTemplate {
     const options = this.gamebotOptions();
     return {
       provider: options.provider,
+      enabled: options.enabled,
       review: options.review,
       expose: options.expose,
       providers: this.availableProviders(),
@@ -215,6 +217,7 @@ class GameBot extends ModTemplate {
     }
     const options = this.gamebotOptions();
     options.provider = provider;
+    options.enabled = data.enabled === true || data.enabled === 'true';
     options.review = data.review === false || data.review === 'false' ? false : true;
     options.expose = !(data.expose === false || data.expose === 'false');
     options.providers.codex = { executable, model, timeout };
@@ -228,9 +231,9 @@ class GameBot extends ModTemplate {
     if (this.app.BROWSER) {
       return [];
     }
-    // The browser shows Ask only after this advertisement arrives. Expose is
-    // the switch; a missing provider is reported when a request is made.
-    if (this.gamebotOptions().expose !== true) {
+    // The browser shows Ask only after this advertisement arrives. Codex stays
+    // off until an administrator enables it, and Expose is the remote switch.
+    if (this.gamebotOptions().enabled !== true || this.gamebotOptions().expose !== true) {
       return [];
     }
     if (!this.app.network?.createPeerService) {
@@ -344,7 +347,7 @@ class GameBot extends ModTemplate {
       return 0;
     }
     const context = message.data?.context;
-    if (!this.provider || typeof this.provider.submit !== 'function') {
+    if (this.gamebotOptions().enabled !== true || !this.provider || typeof this.provider.submit !== 'function') {
       if (mycallback) {
         mycallback({ err: 'The server has no inference provider selected' });
       }

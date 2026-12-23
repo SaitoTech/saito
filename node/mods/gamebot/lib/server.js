@@ -20,10 +20,13 @@ function availableProviders() {
 }
 
 function loadProvider(mod) {
+  if (mod.provider && typeof mod.provider.cancel === 'function') {
+    mod.provider.cancel();
+  }
   mod.provider = null;
   const options = mod.gamebotOptions();
   const name = options.provider;
-  if (!name || name === 'manual' || !/^[a-z0-9]+$/.test(name)) {
+  if (options.enabled !== true || !name || name === 'manual' || !/^[a-z0-9]+$/.test(name)) {
     return;
   }
   try {

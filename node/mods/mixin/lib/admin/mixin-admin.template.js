@@ -368,11 +368,92 @@ function pagination(page, total) {
     </div>`;
 }
 
+function tokensTab({
+  token_price_floors = {},
+  supported_token_tickers = [],
+  token_floor_draft_ticker = '',
+  token_floor_draft_price = '',
+  savingTokenFloors = false,
+  notice = ''
+}) {
+  const floors =
+    token_price_floors && typeof token_price_floors === 'object' && !Array.isArray(token_price_floors)
+      ? token_price_floors
+      : {};
+  const configured = Object.keys(floors);
+  const available = (Array.isArray(supported_token_tickers) ? supported_token_tickers : []).filter(
+    (ticker) => ticker && !configured.includes(ticker)
+  );
+  const disabled = savingTokenFloors ? 'disabled' : '';
+  const rows = configured.length
+    ? `<div class="admin-payments-table-wrap"><table class="admin-payments-table">
+          <thead>
+            <tr>
+              <th>Token</th>
+              <th>Floor price (USD)</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${configured
+              .map(
+                (ticker) => `<tr>
+              <td>${escapeHtml(ticker)}</td>
+              <td>
+                <input class="admin-input" data-token-floor-price="${escapeHtml(
+                  ticker
+                )}" type="number" min="0" step="any" value="${escapeHtml(
+                  floors[ticker]
+                )}" aria-label="${escapeHtml(ticker)} floor price in USD" ${disabled} />
+              </td>
+              <td>
+                <button type="button" class="admin-button-quiet" data-token-floor-remove="${escapeHtml(
+                  ticker
+                )}" ${disabled}>Remove</button>
+              </td>
+            </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table></div>`
+    : `<p class="admin-payments-empty">No token floor prices configured.</p>`;
+
+  const options = [
+    `<option value="">Select a supported token</option>`,
+    ...available.map(
+      (ticker) =>
+        `<option value="${escapeHtml(ticker)}" ${
+          ticker === token_floor_draft_ticker ? 'selected' : ''
+        }>${escapeHtml(ticker)}</option>`
+    )
+  ].join('');
+
+  return `<section class="admin-payments-section">
+      <h2>Token Price Floors</h2>
+      <p class="admin-payments-note">A floor is an administrator USD minimum. The effective price is the higher of Mixin's reported price and this floor, including when Mixin reports a lower positive price. Leave a token unlisted to keep Mixin-only pricing.</p>
+      ${rows}
+      <div class="admin-payments-token-add">
+        <select class="admin-input" id="admin-payments-token-ticker" aria-label="Supported token" ${disabled}>
+          ${options}
+        </select>
+        <input class="admin-input" id="admin-payments-token-price" type="number" min="0" step="any" value="${escapeHtml(
+          token_floor_draft_price || ''
+        )}" placeholder="USD floor price" aria-label="USD floor price" ${disabled} />
+        <button type="button" class="admin-button" id="admin-payments-token-add" ${disabled}>Add</button>
+      </div>
+      <button type="button" class="admin-button" id="admin-payments-token-save" ${disabled}>
+        ${savingTokenFloors ? 'Saving…' : 'Save'}
+      </button>
+      ${notice ? `<div class="admin-payments-notice">${escapeHtml(notice)}</div>` : ''}
+    </section>`;
+}
+
 function paymentsTabs(active) {
   const tabs = [
     { id: 'transfers', label: 'Transfers' },
     { id: 'addresses', label: 'Addresses' },
-    { id: 'config', label: 'Config' }
+    { id: 'config', label: 'Config' },
+    { id: 'tokens', label: 'Tokens' }
   ];
   return `<nav class="admin-payments-tabs" aria-label="Payments sections">
       ${tabs
@@ -452,10 +533,16 @@ module.exports = ({
   treasury_delegate_draft = '',
   savingConfig = false,
   configNotice = '',
+  token_price_floors = {},
+  supported_token_tickers = [],
+  token_floor_draft_ticker = '',
+  token_floor_draft_price = '',
+  savingTokenFloors = false,
+  tokenNotice = '',
   tab = 'transfers'
 } = {}) => {
   const rows = Array.isArray(transfers) ? transfers : [];
-  const activeTab = ['transfers', 'addresses', 'config'].includes(tab) ? tab : 'transfers';
+  const activeTab = ['transfers', 'addresses', 'config', 'tokens'].includes(tab) ? tab : 'transfers';
   const needsApiKey = !loading && apiKeyConfigured === false;
   const needsAccount = !loading && !needsApiKey && account === null;
   const ready = !needsApiKey && !needsAccount && !loading;
@@ -481,6 +568,15 @@ module.exports = ({
       savingConfig,
       configNotice
     });
+  } else if (activeTab === 'tokens') {
+    body = tokensTab({
+      token_price_floors,
+      supported_token_tickers,
+      token_floor_draft_ticker,
+      token_floor_draft_price,
+      savingTokenFloors,
+      notice: tokenNotice
+    });
   } else {
     body = transfersTab({ rows, search, purpose, advancing, page, total });
   }
@@ -500,7 +596,16 @@ module.exports = ({
   }
 
   const refreshDisabled =
-    loading || advancing || creating || restoring || savingApiKey || savingConfig || savingUserAgent ? 'disabled' : '';
+    loading ||
+    advancing ||
+    creating ||
+    restoring ||
+    savingApiKey ||
+    savingConfig ||
+    savingUserAgent ||
+    savingTokenFloors
+      ? 'disabled'
+      : '';
   return `
     <div class="admin-payments-page">
       <div class="admin-payments-header">

@@ -3,6 +3,8 @@ const WAValidator = require('@taasfi/multicoin-address-validator');
 const Decimal = require('decimal.js');
 
 const MIXIN_REQUEST_FREQUENCE_MILLISECONDS = 20 * 60 * 1000;
+// TEMPORARY DIAGNOSTIC: Mixin BuySaito price diagnostics.
+const PriceDiagnostics = require('./price-diagnostics');
 
 class MixinModule extends CryptoModule {
   constructor(app, mixinMod, ticker, assetId, chainId) {
@@ -409,6 +411,15 @@ class MixinModule extends CryptoModule {
   async returnMixinNetworkInfo() {
     const cached = this.cachedMixinNetworkInfo();
     if (cached) {
+      // TEMPORARY DIAGNOSTIC: Mixin BuySaito price diagnostics.
+      PriceDiagnostics.recordRefreshResult(this, {
+        fetch_ok: null,
+        cache_hit: true,
+        stored_price_usd_before: this.price_usd,
+        stored_price_usd_after: this.price_usd,
+        cached_value_retained: true,
+        stored_value_overwritten: false
+      });
       return cached;
     }
     if (this.network_info_request) {
@@ -446,21 +457,60 @@ class MixinModule extends CryptoModule {
     };
   }
 
+  effectivePriceUsd() {
+    const mixinPrice = Number(this.price_usd);
+    const validMixinPrice = Number.isFinite(mixinPrice) && mixinPrice > 0 ? mixinPrice : null;
+    const floors = this.mixin?.token_price_floors;
+    const floorPrice = Number(
+      floors && typeof floors === 'object' && !Array.isArray(floors) ? floors[this.ticker] : undefined
+    );
+    const validFloorPrice = Number.isFinite(floorPrice) && floorPrice > 0 ? floorPrice : null;
+
+    // A configured floor is a minimum valuation. Use Mixin only when it is higher.
+    if (validMixinPrice != null && validFloorPrice != null) {
+      return Math.max(validMixinPrice, validFloorPrice);
+    }
+    if (validFloorPrice != null) {
+      return validFloorPrice;
+    }
+    if (validMixinPrice != null) {
+      return validMixinPrice;
+    }
+    return NaN;
+  }
+
   async refreshMixinNetworkInfo() {
     const cached = this.cachedMixinNetworkInfo();
     if (cached) {
       return cached;
     }
 
+    const storedPriceBefore = this.price_usd;
     const info = await this.mixin.api.fetchAsset(this.asset_id);
     if (!info) {
       this.last_update = Date.now() - MIXIN_REQUEST_FREQUENCE_MILLISECONDS / 2;
+      // TEMPORARY DIAGNOSTIC: Mixin BuySaito price diagnostics.
+      PriceDiagnostics.recordRefreshResult(this, {
+        fetch_ok: false,
+        stored_price_usd_before: storedPriceBefore,
+        stored_price_usd_after: this.price_usd,
+        cached_value_retained: storedPriceBefore !== undefined,
+        stored_value_overwritten: false
+      });
       return false;
     }
     this.confirmations = info.confirmations || 0;
     this.price_usd = Number(info.price_usd);
     this.last_update = Date.now();
     this.icon_url = info.icon_url;
+    // TEMPORARY DIAGNOSTIC: Mixin BuySaito price diagnostics.
+    PriceDiagnostics.recordRefreshResult(this, {
+      fetch_ok: true,
+      stored_price_usd_before: storedPriceBefore,
+      stored_price_usd_after: this.price_usd,
+      cached_value_retained: false,
+      stored_value_overwritten: true
+    });
     return info;
   }
 

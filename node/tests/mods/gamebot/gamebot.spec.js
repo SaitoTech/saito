@@ -3179,3 +3179,115 @@ describe('available actions', () => {
     expect(asked).toEqual(['ai']);
   });
 });
+
+describe('GameBot Codex enable switch', () => {
+  const GameBot = require('../../../mods/gamebot/gamebot');
+  const GameBotAdminTemplate = require('../../../mods/gamebot/lib/admin/gamebot-admin.template');
+  const server = require('../../../mods/gamebot/lib/server');
+
+  function gamebotApp(saved) {
+    const app = {
+      BROWSER: 0,
+      options: saved ? { gamebot: saved } : {},
+      storage: {
+        saveOptions() {
+          this.saved = true;
+        }
+      },
+      network: {
+        createPeerService(peer, service, description) {
+          return { peer, service, description };
+        }
+      }
+    };
+    const mod = new GameBot(app);
+    mod.server = server;
+    return { app, mod };
+  }
+
+  test('Codex remains the default provider and stays off until enabled', () => {
+    const { mod } = gamebotApp();
+    const options = mod.gamebotOptions();
+
+    expect(options.provider).toBe('codex');
+    expect(options.enabled).toBe(false);
+    expect(mod.adminGetConfig()).toEqual(
+      expect.objectContaining({
+        provider: 'codex',
+        enabled: false
+      })
+    );
+  });
+
+  test('the admin panel leaves Enable Codex unchecked by default', () => {
+    const html = GameBotAdminTemplate({
+      config: {
+        provider: 'codex',
+        enabled: false,
+        review: true,
+        expose: true,
+        providers: ['manual', 'codex'],
+        codex: { executable: 'codex', model: '', timeout: 120000 }
+      }
+    });
+    const page = new JSDOM(html);
+    const enabled = page.window.document.getElementById('gamebot-enabled');
+
+    expect(enabled).toBeTruthy();
+    expect(enabled.checked).toBe(false);
+    expect(page.window.document.querySelector('label[for="gamebot-enabled"]').textContent).toBe(
+      'Enable Codex'
+    );
+  });
+
+  test('Codex is not loaded until the admin panel enables it', () => {
+    const { mod } = gamebotApp({ provider: 'codex' });
+
+    mod.loadProvider();
+    expect(mod.provider).toBeNull();
+    expect(mod.returnServices()).toEqual([]);
+
+    mod.app.options.gamebot.enabled = true;
+    mod.loadProvider();
+    expect(mod.provider).toBeTruthy();
+    expect(typeof mod.provider.submit).toBe('function');
+    expect(mod.returnServices()).toEqual([
+      { peer: null, service: 'gamebot', description: 'GameBot Inference' }
+    ]);
+  });
+
+  test('saving Enable Codex from the admin panel loads the provider', async () => {
+    const { app, mod } = gamebotApp();
+
+    const saved = await mod.adminUpdateConfig({
+      action: 'save-provider',
+      provider: 'codex',
+      enabled: true,
+      executable: 'codex',
+      model: '',
+      timeout: 120000,
+      review: true,
+      expose: true
+    });
+
+    expect(saved.enabled).toBe(true);
+    expect(app.options.gamebot.enabled).toBe(true);
+    expect(app.storage.saved).toBe(true);
+    expect(mod.provider).toBeTruthy();
+
+    const disabled = await mod.adminUpdateConfig({
+      action: 'save-provider',
+      provider: 'codex',
+      enabled: false,
+      executable: 'codex',
+      model: '',
+      timeout: 120000,
+      review: true,
+      expose: true
+    });
+
+    expect(disabled.enabled).toBe(false);
+    expect(mod.provider).toBeNull();
+    expect(mod.returnServices()).toEqual([]);
+  });
+});

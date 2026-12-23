@@ -46,7 +46,7 @@ class GameBotAdmin {
 
   attachEvents() {
     const fields = document.querySelectorAll(
-      '#gamebot-provider, #gamebot-executable, #gamebot-model, #gamebot-timeout, #gamebot-review, #gamebot-expose'
+      '#gamebot-provider, #gamebot-enabled, #gamebot-executable, #gamebot-model, #gamebot-timeout, #gamebot-review, #gamebot-expose'
     );
     fields.forEach((field) => {
       field.addEventListener('change', () => {
@@ -77,6 +77,7 @@ class GameBotAdmin {
     }
     return {
       provider: provider.value || 'codex',
+      enabled: document.getElementById('gamebot-enabled')?.checked === true,
       executable: document.getElementById('gamebot-executable')?.value || 'codex',
       model: document.getElementById('gamebot-model')?.value || '',
       timeout: Number(document.getElementById('gamebot-timeout')?.value),
@@ -90,6 +91,7 @@ class GameBotAdmin {
     const codex = config.codex || {};
     return {
       provider: config.provider || 'codex',
+      enabled: config.enabled === true,
       executable: codex.executable || 'codex',
       model: codex.model || '',
       timeout: Number(codex.timeout ?? 120000),
@@ -102,6 +104,7 @@ class GameBotAdmin {
     const saved = this.savedForm();
     return (
       form.provider === saved.provider &&
+      form.enabled === saved.enabled &&
       form.executable === saved.executable &&
       form.model === saved.model &&
       form.timeout === saved.timeout &&
@@ -117,11 +120,15 @@ class GameBotAdmin {
     }
     this.applying = true;
     provider.value = form.provider;
+    const enabled = document.getElementById('gamebot-enabled');
     const executable = document.getElementById('gamebot-executable');
     const model = document.getElementById('gamebot-model');
     const timeout = document.getElementById('gamebot-timeout');
     const review = document.getElementById('gamebot-review');
     const expose = document.getElementById('gamebot-expose');
+    if (enabled) {
+      enabled.checked = form.enabled;
+    }
     if (executable) {
       executable.value = form.executable;
     }
@@ -196,6 +203,7 @@ class GameBotAdmin {
         data: {
           action: 'save-provider',
           provider: form.provider,
+          enabled: form.enabled,
           executable: form.executable,
           model: form.model,
           timeout: form.timeout,
@@ -242,6 +250,7 @@ class GameBotAdmin {
   formsEqual(left, right) {
     return (
       left.provider === right.provider &&
+      left.enabled === right.enabled &&
       left.executable === right.executable &&
       left.model === right.model &&
       left.timeout === right.timeout &&

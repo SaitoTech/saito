@@ -13,6 +13,8 @@ const MigrationService = require('./lib/migration');
 const BuySaitoService = require('./lib/buysaito');
 const migrationClient = require('./lib/ui/migration/client');
 const MixinAdmin = require('./lib/admin/mixin-admin');
+// TEMPORARY DIAGNOSTIC: Mixin BuySaito price diagnostics.
+const PriceDiagnostics = require('./lib/price-diagnostics');
 
 const MIXIN_CREDENTIAL_FIELDS = [
   'user_id',
@@ -81,6 +83,7 @@ class Mixin extends ModTemplate {
     this.payout_mode = 'local';
     this.treasury_provider_publickeys = [];
     this.treasury_delegate_publickeys = [];
+    this.token_price_floors = {};
     this.cached_treasury_provider_publickey = '';
     this.load();
   }
@@ -119,6 +122,7 @@ class Mixin extends ModTemplate {
       Array.isArray(value) ? value.map((key) => String(key || '').trim()).filter(Boolean) : [];
     this.treasury_provider_publickeys = keys(options.treasury_provider_publickeys);
     this.treasury_delegate_publickeys = keys(options.treasury_delegate_publickeys);
+    this.token_price_floors = this.readStoredTokenPriceFloors(options.token_price_floors);
 
     const migrated = this.migrateLegacyModes(options);
     this.fulfillment_mode = migrated.fulfillment_mode;
@@ -157,9 +161,86 @@ class Mixin extends ModTemplate {
     next.payout_mode = this.payout_mode === 'remote' ? 'remote' : 'local';
     next.treasury_provider_publickeys = [...(this.treasury_provider_publickeys || [])];
     next.treasury_delegate_publickeys = [...(this.treasury_delegate_publickeys || [])];
+    next.token_price_floors = { ...(this.token_price_floors || {}) };
 
     this.app.options.mixin = next;
     this.app.storage?.saveOptions?.();
+  }
+
+  supportedTokenTickers() {
+    return (this.crypto_mods || [])
+      .map((item) => String(item?.ticker || '').trim())
+      .filter(Boolean);
+  }
+
+  readStoredTokenPriceFloors(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return {};
+    }
+    const next = {};
+    for (const [rawTicker, rawPrice] of Object.entries(value)) {
+      const ticker = String(rawTicker || '').trim();
+      if (typeof rawPrice !== 'number' && typeof rawPrice !== 'string') {
+        continue;
+      }
+      const price = Number(rawPrice);
+      if (!ticker || !Number.isFinite(price) || price <= 0) {
+        continue;
+      }
+      next[ticker] = price;
+    }
+    return next;
+  }
+
+  normalizeTokenPriceFloors(value) {
+    if (value == null) {
+      return {};
+    }
+    if (typeof value !== 'object' || Array.isArray(value)) {
+      throw new Error('Token price floors must be an object keyed by ticker.');
+    }
+    const supported = new Set(this.supportedTokenTickers());
+    const next = {};
+    for (const [rawTicker, rawPrice] of Object.entries(value)) {
+      const ticker = String(rawTicker || '').trim();
+      if (!ticker) {
+        throw new Error('Token price floor ticker is required.');
+      }
+      if (!supported.has(ticker)) {
+        throw new Error(`Unsupported token ticker: ${ticker}`);
+      }
+      if (Object.prototype.hasOwnProperty.call(next, ticker)) {
+        throw new Error(`Duplicate token price floor for ${ticker}.`);
+      }
+      if (typeof rawPrice !== 'number' && typeof rawPrice !== 'string') {
+        throw new Error(`Token price floor for ${ticker} must be a finite positive USD number.`);
+      }
+      if (typeof rawPrice === 'string' && rawPrice.trim() === '') {
+        throw new Error(`Token price floor for ${ticker} must be a finite positive USD number.`);
+      }
+      const price = Number(rawPrice);
+      if (!Number.isFinite(price) || price <= 0) {
+        throw new Error(`Token price floor for ${ticker} must be a finite positive USD number.`);
+      }
+      next[ticker] = price;
+    }
+    return next;
+  }
+
+  effectiveAssetPriceUsd(crypto) {
+    if (!crypto) {
+      return NaN;
+    }
+    if (typeof crypto.effectivePriceUsd === 'function') {
+      return Number(crypto.effectivePriceUsd());
+    }
+    return Number(
+      this.MixinModule.prototype.effectivePriceUsd.call({
+        mixin: this,
+        ticker: crypto.ticker,
+        price_usd: crypto.price_usd
+      })
+    );
   }
 
   /**
@@ -911,10 +992,13 @@ class Mixin extends ModTemplate {
         let erc = null;
         try {
           for (const crypto of this.crypto_mods) {
+            // TEMPORARY DIAGNOSTIC: record whether this catalogue cycle reused cache.
+            crypto.price_diagnostic_catalogue_refreshed = false;
             if (!crypto.last_update || Date.now() - crypto.last_update > MIXIN_REQUEST_FREQUENCE_MILLISECONDS) {
+              crypto.price_diagnostic_catalogue_refreshed = true;
               await crypto.returnMixinNetworkInfo();
             }
-            const price = Number(crypto.price_usd);
+            const price = this.effectiveAssetPriceUsd(crypto);
             const priced = Number.isFinite(price) && price > 0;
             if (crypto.ticker === 'ERC-SAITO') {
               if (priced) {
@@ -932,15 +1016,43 @@ class Mixin extends ModTemplate {
           }
         } catch (err) {
           console.log('Mixin buysaito available currencies failed', err);
+          const unavailable = { message: PROVIDER_UNAVAILABLE, err: PROVIDER_UNAVAILABLE };
+          // TEMPORARY DIAGNOSTIC: include fetch details even when catalogue construction fails.
+          PriceDiagnostics.safeDiagnostic(() => {
+            unavailable.price_diagnostics = PriceDiagnostics.buildCatalogueDiagnostics(this, {
+              currencies: [],
+              erc: null,
+              freshness_ms: MIXIN_REQUEST_FREQUENCE_MILLISECONDS,
+              source: 'buysaito available currencies failed'
+            });
+            PriceDiagnostics.printDiagnosticReport(
+              'server catalogue construction failed',
+              unavailable.price_diagnostics
+            );
+          });
           if (mycallback) {
-            mycallback({ message: PROVIDER_UNAVAILABLE, err: PROVIDER_UNAVAILABLE });
+            mycallback(unavailable);
           }
           return 1;
         }
+        const ercPrice = this.effectiveAssetPriceUsd(erc);
         const response = {
           ac: currencies,
-          erc: Number.isFinite(Number(erc?.price_usd)) && Number(erc.price_usd) > 0 ? Number(erc.price_usd) : null
+          erc: Number.isFinite(ercPrice) && ercPrice > 0 ? ercPrice : null
         };
+        // TEMPORARY DIAGNOSTIC: attach raw/processed price details for the browser console.
+        PriceDiagnostics.safeDiagnostic(() => {
+          response.price_diagnostics = PriceDiagnostics.buildCatalogueDiagnostics(this, {
+            currencies,
+            erc: response.erc,
+            freshness_ms: MIXIN_REQUEST_FREQUENCE_MILLISECONDS,
+            source: 'buysaito available currencies'
+          });
+          PriceDiagnostics.printDiagnosticReport(
+            'server catalogue construction',
+            response.price_diagnostics
+          );
+        });
         console.log(
           `MIXIN PEER RESPONSE READY | buysaito available currencies | to=${from || ''} | tickers=${currencies.length}`
         );
@@ -1345,6 +1457,8 @@ class Mixin extends ModTemplate {
         const treasury_provider_publickeys = [...(this.treasury_provider_publickeys || [])];
         const treasury_delegate_publickeys = [...(this.treasury_delegate_publickeys || [])];
         const api_key_configured = this.mixinApiKeyConfigured();
+        const token_price_floors = { ...(this.token_price_floors || {}) };
+        const supported_token_tickers = this.supportedTokenTickers();
         if (!api_key_configured) {
           return {
             transfers: [],
@@ -1358,7 +1472,9 @@ class Mixin extends ModTemplate {
             fulfillment_mode,
             payout_mode,
             treasury_provider_publickeys,
-            treasury_delegate_publickeys
+            treasury_delegate_publickeys,
+            token_price_floors,
+            supported_token_tickers
           };
         }
 
@@ -1377,7 +1493,9 @@ class Mixin extends ModTemplate {
           fulfillment_mode,
           payout_mode,
           treasury_provider_publickeys,
-          treasury_delegate_publickeys
+          treasury_delegate_publickeys,
+          token_price_floors,
+          supported_token_tickers
         };
       };
 
@@ -1396,6 +1514,12 @@ class Mixin extends ModTemplate {
           }
           if (config.action === 'save-api-key') {
             this.saveMixinApiKey(config.api_key);
+            return getConfig(config);
+          }
+          if (config.action === 'save-token-floors') {
+            const next = this.normalizeTokenPriceFloors(config.token_price_floors);
+            this.token_price_floors = next;
+            this.save();
             return getConfig(config);
           }
           if (config.action === 'save-config') {
@@ -1811,6 +1935,20 @@ class Mixin extends ModTemplate {
     return this.receiveAvailableCurrencies(response, { provider });
   }
 
+  // TEMPORARY DIAGNOSTIC: Mixin BuySaito price diagnostics.
+  printBuySaitoPriceDiagnostics(reason = 'Buy Saito interface load', data = null) {
+    if (!this.app?.BROWSER) {
+      return;
+    }
+    PriceDiagnostics.printDiagnosticReport(reason, this.price_diagnostics || data?.price_diagnostics, {
+      available_payment_tickers: (this.available_currencies || []).map((currency) => currency.ticker),
+      browser_erc_saito_price: this.erc_saito?.price_usd ?? null,
+      catalogue_received: !!this.available_currencies_at,
+      reply_error: data?.err || data?.message || null,
+      diagnostic_payload_present: !!(this.price_diagnostics || data?.price_diagnostics)
+    });
+  }
+
   receiveAvailableCurrencies(response, source = {}) {
     const current = this.currencyProvider();
     const provider = String(source.provider || current || '').trim();
@@ -1818,6 +1956,12 @@ class Mixin extends ModTemplate {
       return false;
     }
     const data = response?.request ? response.data : response;
+    // TEMPORARY DIAGNOSTIC: keep the server payload for the browser report.
+    if (this.app?.BROWSER) {
+      PriceDiagnostics.safeDiagnostic(() => {
+        this.price_diagnostics = data?.price_diagnostics || this.price_diagnostics || null;
+      });
+    }
     const excluded = new Set(['ERC-SAITO', 'BEP-SAITO']);
     const currencies = Array.isArray(data?.ac)
       ? data.ac.filter((currency) => {
@@ -1843,6 +1987,10 @@ class Mixin extends ModTemplate {
         });
       }
       this.app.connection.emit('saito-purchase-cryptos');
+      // TEMPORARY DIAGNOSTIC: print after the browser catalogue state is updated.
+      if (this.app?.BROWSER) {
+        this.printBuySaitoPriceDiagnostics('catalogue response', data);
+      }
       return false;
     }
     const ercPrice = Number(data.erc);
@@ -1856,6 +2004,10 @@ class Mixin extends ModTemplate {
       this.purchase_overlay?.renderAmountPage();
     }
     this.app.connection.emit('saito-purchase-cryptos');
+    // TEMPORARY DIAGNOSTIC: print after the browser catalogue state is updated.
+    if (this.app?.BROWSER) {
+      this.printBuySaitoPriceDiagnostics('catalogue response', data);
+    }
     return true;
   }
 
