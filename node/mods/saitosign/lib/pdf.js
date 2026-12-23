@@ -299,12 +299,9 @@ class PDF {
         if (!value) return;
         // Initials are capitals only, so they can fill more of a small box.
         const short = action.type === 'signature' && value !== name.trim();
-        if (action.type !== 'date') {
-          page.drawRectangle({ x, y: pageHeight - top - height, width, height, borderWidth: 0.5, borderColor: penColor(action.user), borderOpacity: 0.8 });
-        }
-        drawTextFit(page, value, {
+        const size = drawTextFit(page, value, {
           x: x + 2,
-          y: pageHeight - top - height + (short ? height * 0.17 : Math.max(1, height * 0.12)),
+          y: pageHeight - top - height + (short ? height * 0.17 : Math.max(1, height * (action.type === 'signature' ? 0.2 : 0.12))),
           width: Math.max(1, width - 4),
           height: Math.max(1, height - 2),
           font: action.type === 'signature' ? signatureFont : regular,
@@ -312,6 +309,20 @@ class PDF {
           minSize: 5,
           color: rgb(0.08, 0.12, 0.2)
         });
+        // The outline fits what was written, not the box it was placed in.
+        if (action.type === 'signature') {
+          const baseline = pageHeight - top - height + (short ? height * 0.17 : Math.max(1, height * 0.2));
+          const below = size * (short ? 0.18 : 0.27);
+          page.drawRectangle({
+            x,
+            y: baseline - below,
+            width: signatureFont.widthOfTextAtSize(value, size) + 4,
+            height: below + size * 0.82,
+            borderWidth: 0.5,
+            borderColor: penColor(action.user),
+            borderOpacity: 0.8
+          });
+        }
       });
     }
   }
@@ -457,7 +468,9 @@ function drawTextFit(page, text, box) {
   const line = String(text || '');
   let size = Math.min(box.maxSize, box.height);
   while (size > box.minSize && (box.font.widthOfTextAtSize(line, size) > box.width || size > box.height)) size -= 0.5;
-  drawText(page, line, { x: box.x, y: box.y, size: Math.max(box.minSize, size), font: box.font, color: box.color });
+  size = Math.max(box.minSize, size);
+  drawText(page, line, { x: box.x, y: box.y, size, font: box.font, color: box.color });
+  return size;
 }
 
 function penColor(index) {

@@ -812,8 +812,20 @@
   line-height: 1.35;
 }
 
+/* A signed box is drawn only as large as the signature, as in the PDF. */
+.workspace .field.signed[data-box-type="signature"],
+.workspace .field.signed[data-box-type="signature"]:hover {
+  justify-content: flex-start;
+  border-color: transparent;
+  background: transparent;
+}
+
 .workspace .field.signed[data-box-type="signature"] .text {
+  border: 1px solid var(--signer);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--signer) 10%, transparent);
   font-size: 72cqh;
+  line-height: 1.2;
 }
 
 /* The corner squares sit outside the box, so they do not cover a small one. */

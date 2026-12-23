@@ -53,4 +53,10 @@ function signatureText(record, action, name) {
   return size >= READABLE_POINTS ? full : initials(full);
 }
 
-module.exports = { MIN_BOX_POINTS, signerColor, initials, pagePoints, minimumBox, signatureText };
+// How wide a box has to be, as a share of the page, for this name to fill it.
+function widthForName(record, page, height, name) {
+  const size = pagePoints(record, page);
+  return Math.min(0.5, (widthInEms(String(name || '').trim()) * height * size.height * 0.72 + 10) / size.width);
+}
+
+module.exports = { widthForName, MIN_BOX_POINTS, signerColor, initials, pagePoints, minimumBox, signatureText };

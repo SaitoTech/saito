@@ -96,7 +96,7 @@ function canSignAction(app, action, user, record) {
   return verificationSatisfied(app, record, user);
 }
 
-const { signerColor, initials, pagePoints, minimumBox, signatureText } = require('../box-text');
+const { signerColor, initials, pagePoints, minimumBox, signatureText, widthForName } = require('../box-text');
 
 const MIN_DRAG = 12;
 // QA 23 Dec: a new box is about 16 points high on a Letter page (it was 26),
@@ -1925,6 +1925,11 @@ class Workspace {
       }
     } else {
       const box = geometryForNewField(type, draft);
+      // A box made with one click is as wide as this person's name needs.
+      if (type === 'signature' && isDefaultSignatureSize(box)) {
+        box.width = widthForName(doc, draft.page, box.height, user.name);
+        box.x = Math.min(box.x, 1 - box.width);
+      }
       const placed = placeConfiguredAction(doc, {
         type,
         user: userIndex,

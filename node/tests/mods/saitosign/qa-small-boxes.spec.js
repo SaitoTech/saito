@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { JSDOM } = require('jsdom');
 const lib = '../../../mods/saitosign/lib/';
-const { signatureText, minimumBox, signerColor } = require(lib + 'box-text');
+const { signatureText, minimumBox, signerColor, widthForName } = require(lib + 'box-text');
 const { knownSigners, rememberSigner, forgetContact } = require(lib + 'known-signers');
 const { attachContactList } = require(lib + 'ui/contact-list');
 const fieldTemplate = require(lib + 'ui/overlays/field.template');
@@ -62,4 +62,13 @@ test('the x removes a contact without choosing it, and the boxes do not ask brow
   } finally {
     global.document = before;
   }
+});
+
+test('a new box is only as wide as the name needs, and still shows all of it', () => {
+  const widths = ['Al Li', 'Arnold Shuchat', 'Christopher Montgomery-Smith'].map((name) => {
+    const width = widthForName(letter, 1, 16 / 792, name);
+    assert.equal(signatureText(letter, { page: 1, width, height: 16 / 792 }, name), name);
+    return width * 612;
+  });
+  assert.ok(widths[0] < widths[1] && widths[1] < 90 && widths[1] < widths[2]);
 });
