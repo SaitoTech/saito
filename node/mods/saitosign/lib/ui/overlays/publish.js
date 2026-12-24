@@ -1013,6 +1013,10 @@ class PublishOverlay {
       }
 
       if (action.dataset.publishAction === 'return-home') {
+        // QA 23 Dec: the start page looked empty, as if nothing had happened.
+        if (this.mod.main?.splash) {
+          this.mod.main.splash.finished = finishedNote(this.state, this.mod.document?.document?.name);
+        }
         this.returnToHome();
         return;
       }
@@ -2042,3 +2046,23 @@ function wait(ms) {
 }
 
 module.exports = PublishOverlay;
+
+// What the start page says about the document that was just finished.
+function finishedNote(state, documentName) {
+  const name = String(documentName || '').trim() || 'Your document';
+  if (state?.step === 'signature-uploaded') {
+    return {
+      name,
+      stage: state.documentComplete === true ? 'complete' : 'signed',
+      email: String(state.you?.email || '').trim(),
+      emailed: !state.emailNotice,
+      link: String(state.shareLink || '').trim()
+    };
+  }
+  if (state?.step === 'share-sent' && state.shareView?.outcome === 'success') {
+    return { name, stage: 'sent', email: String(state.shareView.senderEmail || '').trim(), emailed: true, link: '' };
+  }
+  return null;
+}
+
+module.exports.finishedNote = finishedNote;

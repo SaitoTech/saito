@@ -380,9 +380,9 @@ async function sendCompletionEmail(mod, share, record, signerEmail) {
     const body = buttonEmail({
       before: [
         docName ? `"${docName}" has been signed by everyone.` : 'Your document has been signed by everyone.',
-        'You can now download your signed copy.'
+        'You can now download the signed document and the certificate, which is the proof of who signed and when.'
       ],
-      button: 'Download your signed copy',
+      button: 'Get the signed document and certificate',
       link,
       after: [`Please keep your own copy. This one stays available for ${retentionPhrase()} and is then permanently deleted from our server.`]
     });

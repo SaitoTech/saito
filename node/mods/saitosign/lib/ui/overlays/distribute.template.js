@@ -52,7 +52,11 @@ function afterSending(view) {
     return `${sign(choices[0] || {}, 'Sign it now')}
             ${leave('secondary', "I'll sign later")}`;
   }
-  return leave('primary', 'Done');
+  const address = String(view.senderEmail || '').trim();
+  const next = view.outcome === 'success' && address
+    ? `<p class="share-instruction">You're done for now. When everyone has signed, we'll email <strong>${escapeHTML(address)}</strong> a link to the signed document and the certificate.</p>`
+    : '';
+  return `${next}${leave('primary', 'Done')}`;
 }
 
 function shareFlowSlide(state) {

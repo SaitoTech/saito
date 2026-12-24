@@ -236,7 +236,7 @@ test('an accepted server upload shows the success screen and ignores a second cl
   assert.match(success.body, /fa-circle-check share-mark/);
   assert.match(success.body, /Your signature has been added|Everyone has signed/);
   assert.doesNotMatch(success.body, /You have successfully signed the document\./);
-  assert.match(success.body, /We'll email you a link to the signed copy as soon as everyone else has signed\.|Download signed copy/);
+  assert.match(success.body, /When everyone else has signed, we'll email .* a link to the signed document and the certificate/);
   assert.match(success.body, /It is now safe to close this browser tab\./);
   assert.match(success.body, /data-publish-action="return-home">Return to home page/);
   assert.doesNotMatch(success.body, /view-document-status/);
@@ -273,7 +273,7 @@ test('a successful upload with a failed notification stays on the success screen
   assert.match(success.body, /Everyone has signed/);
   assert.match(success.body, /data-publish-action="download-completed"/);
   assert.match(success.body, /could not be emailed\. Please download it now/);
-  assert.doesNotMatch(success.body, /A download link has also been emailed/);
+  assert.doesNotMatch(success.body, /Check your email/);
   assert.doesNotMatch(success.body, /Upload not confirmed/);
   assert.doesNotMatch(success.body, /all parties have provided their signatures/);
 });
