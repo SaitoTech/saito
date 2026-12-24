@@ -530,6 +530,11 @@ impl Blockchain {
 
                 self.add_block_success(block_hash, storage, mempool, configs)
                     .await;
+                if !self.is_loading {
+                    storage
+                        .prune_block_files(self.get_latest_block_id(), self.genesis_period)
+                        .await;
+                }
                 AddBlockResult::BlockAddedSuccessfully(
                     block_hash,
                     true,
@@ -2175,7 +2180,7 @@ impl Blockchain {
         block_id: u64,
         block_hash: SaitoHash,
         longest_chain: bool,
-        storage: &Storage,
+        _storage: &Storage,
         configs: &(dyn Configuration + Send + Sync),
         mempool: &mut Mempool,
         network: Option<&Network>,
@@ -2233,7 +2238,7 @@ impl Blockchain {
             }
 
             // update genesis period, purge old data
-            wallet_updated |= self.update_genesis_period(storage, configs).await;
+            wallet_updated |= self.update_genesis_period(configs).await;
 
             // generate fork_id
             if let Some(fork_id) = self.generate_fork_id(block_id) {
@@ -2262,7 +2267,6 @@ impl Blockchain {
 
     async fn update_genesis_period(
         &mut self,
-        storage: &Storage,
         configs: &(dyn Configuration + Send + Sync),
     ) -> WalletUpdateStatus {
         // we need to make sure this is not a random block that is disconnected
@@ -2306,7 +2310,7 @@ impl Blockchain {
             // lowest_block_id that we have found. we use the purge_id to
             // handle purges.
             if purge_bid > 0 {
-                return self.delete_blocks(purge_bid, storage).await;
+                return self.delete_blocks(purge_bid).await;
             }
         }
 
@@ -2315,13 +2319,9 @@ impl Blockchain {
         // self.downgrade_blockchain_data().await;
     }
 
-    /// deletes all blocks at a single block_id
-    async fn delete_blocks(
-        &mut self,
-        delete_block_id: u64,
-        storage: &Storage,
-    ) -> WalletUpdateStatus {
-        debug!("removing blocks from disk at id {}", delete_block_id);
+    /// Remove expired consensus state. Disk retention runs separately after validation.
+    async fn delete_blocks(&mut self, delete_block_id: u64) -> WalletUpdateStatus {
+        debug!("removing block state at id {}", delete_block_id);
 
         let mut block_hashes_copy: Vec<(BlockId, SaitoHash)> = vec![];
 
@@ -2356,7 +2356,7 @@ impl Blockchain {
 
         let mut wallet_update_status = WALLET_NOT_UPDATED;
         for (id, hash) in block_hashes_copy {
-            let status = self.delete_block(id, hash, storage).await;
+            let status = self.delete_block(id, hash).await;
             wallet_update_status |= status;
         }
         wallet_update_status
@@ -2367,7 +2367,6 @@ impl Blockchain {
         &mut self,
         delete_block_id: u64,
         delete_block_hash: SaitoHash,
-        storage: &Storage,
     ) -> WalletUpdateStatus {
         trace!(
             "deleting block : {}-{}",
@@ -2377,8 +2376,6 @@ impl Blockchain {
         let wallet_update_status;
         // ask block to delete itself / utxo-wise
         if let Some(block) = self.blocks.get(&delete_block_hash) {
-            let block_filename = storage.generate_block_filepath(block);
-
             // remove slips from wallet
             {
                 let mut wallet = self.wallet_lock.write().await;
@@ -2387,11 +2384,6 @@ impl Blockchain {
             }
             // removes utxoset data
             block.delete(&mut self.utxoset).await;
-
-            // deletes block from disk
-            storage
-                .delete_block_from_disk(block_filename.as_str())
-                .await;
         } else {
             warn!(
                 "delete_block: block {}-{} not found in blocks map; skipping utxo/wallet cleanup",
@@ -5641,7 +5633,7 @@ mod tests {
         let mut bc = blockchain_lock.write().await;
 
         let absent_hash: SaitoHash = [42u8; 32];
-        let result = bc.delete_block(99, absent_hash, &t.storage).await;
+        let result = bc.delete_block(99, absent_hash).await;
 
         assert_eq!(result, WALLET_NOT_UPDATED);
     }
