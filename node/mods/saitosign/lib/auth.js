@@ -1,3 +1,7 @@
+const { buttonEmail } = require('./share-email');
+
+const MAIL_WAIT_MS = 6000;
+
 async function signEmailVerification(app, email, publickey) {
   const message = emailVerificationMessage(email, publickey);
   const signature = app.crypto.signMessage(message, await app.wallet.getPrivateKey());
@@ -12,34 +16,47 @@ async function verifyEmail(app, email, publickey, shortCode = '') {
   // code. QA 20 Dec: the 128-character code for older clients is only added
   // when there is no link; with a link it looked like spam and the link
   // already carries it.
-  const text = [
-    'Hello,',
-    '',
-    'You were asked to confirm this email address before signing a document with SaitoSign.',
-    '',
-    ...(link
-      ? ['Click this link to confirm it is you:', '', link, '']
-      : []),
-    ...(shortCode
-      ? [link ? 'Or type this 6-digit code into SaitoSign:' : 'Type this 6-digit code into SaitoSign:', '', `    ${shortCode}`, '', 'The code works for 30 minutes.', '']
-      : ['Or copy this code into SaitoSign:', '', signature, '']),
-    'If you did not ask for this, you can ignore this email. Nobody can sign as you without it.',
-    '',
-    'Thanks,',
-    'SaitoSign',
-    ...(shortCode && !link
-      ? ['', '', 'For older versions of SaitoSign, the full code is:', signature]
-      : [])
-  ].join('\n');
+  const ask = 'You were asked to confirm this email address before signing a document with SaitoSign.';
+  const ignore = 'If you did not ask for this, you can ignore this email. Nobody can sign as you without it.';
+  // QA 23 Dec: same short message with a button as the other emails. A bare
+  // tracking link in plain text looks like spam to mail filters.
+  const body = link && shortCode
+    ? buttonEmail({
+      before: [ask, `Your 6-digit code: ${shortCode}`, 'Type it into SaitoSign. It works for 30 minutes. Or press the button:'],
+      button: 'Confirm it is me',
+      link,
+      after: [ignore]
+    })
+    : {
+      text: [
+        'Hello,', '', ask, '',
+        ...(link ? ['Click this link to confirm it is you:', '', link, ''] : []),
+        ...(shortCode
+          ? ['Type this 6-digit code into SaitoSign:', '', `    ${shortCode}`, '', 'The code works for 30 minutes.', '']
+          : ['Or copy this code into SaitoSign:', '', signature, '']),
+        ignore, '', 'Thanks,', 'SaitoSign',
+        ...(shortCode ? ['', '', 'For older versions of SaitoSign, the full code is:', signature] : [])
+      ].join('\n'),
+      ishtml: false
+    };
 
   const mail = app.modules.returnModule('MailRelay');
-  Promise.resolve(mail.sendMail({
+  const sending = Promise.resolve().then(() => mail.sendMail({
     to: email,
     from: 'SaitoSign <no-reply@saito.tech>',
     subject: shortCode ? `Your SaitoSign code: ${shortCode}` : 'Verify your email for SaitoSign',
-    text,
-    ishtml: false
-  })).catch((err) => console.error(err));
+    ...body
+  }));
+  sending.catch((err) => console.error('SaitoSign code email was not sent:', err?.message || err));
+  // QA 23 Dec: a failed send used to be reported as sent, so the signer waited
+  // for a code that was never coming. Wait for the mail service to accept or
+  // refuse it, but not so long that the page gives up first.
+  let timer = null;
+  try {
+    await Promise.race([sending, new Promise((resolve) => { timer = setTimeout(resolve, MAIL_WAIT_MS); })]);
+  } finally {
+    clearTimeout(timer);
+  }
 
   return { message, signature };
 }

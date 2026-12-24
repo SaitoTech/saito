@@ -7,7 +7,7 @@ const passportTemplate = require('./passport.template');
 const pendingTitle = "Confirm it's you";
 const pendingSubtitle = 'Before you sign, we need to check your details. Anything you provide here is attached to the signed document and shared with the other signers.';
 const completeTitle = 'All done. Taking you to the document to sign.';
-const completeSubtitle = 'Any photos you provided will be attached to the signed document and shared with the other signers once everyone has signed.';
+const completeSubtitle = 'Any photos you provided are stored with the document. Everyone who can open the document can see them.';
 
 function emailAddress(state) {
   return state.you && state.you.email ? state.you.email : '';
@@ -49,7 +49,7 @@ function emailPanel(state) {
     <p class="verify-explain">${sent
       ? `We sent a 6-digit code to <strong>${escapeHTML(emailAddress(state))}</strong>. Type it below, or click the link in the email.`
       : "We'll email you a 6-digit code to prove this address is yours."}</p>
-    <p class="verify-explain">Can't find it? Check your spam or junk folder, or send it again. It usually arrives within a minute.</p>
+    <p class="verify-explain">Can't find it? Check your spam or junk folder, or send it again. It usually arrives within a minute, but some email services take longer. Any code we sent you in the last 30 minutes still works.</p>
     ${dev}
     <div class="verify-form">
       <div class="verify-field">
@@ -88,6 +88,7 @@ function photoPanel(state) {
   return `
     <p class="heading">Take a photo.</p>
     <p>${escapeHTML(method.description)}</p>
+    <p>The person who sent this document asked for it. It is stored with the document, and everyone who can open the document can see it.</p>
     <div class="send-row">
       <button type="button" class="verify-action" data-publish-action="take-photo">Take Photo</button>
     </div>

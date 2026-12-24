@@ -1129,7 +1129,7 @@ class SaitoSign extends ModTemplate {
         publickey: serverkey
       };
     } catch (err) {
-      return { success: false };
+      return { success: false, mail_failed: true };
     }
   }
 

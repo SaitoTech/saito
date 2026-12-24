@@ -1491,7 +1491,9 @@ class PublishOverlay {
               this.showMailUnreachable();
               return;
             }
-            this.state = { ...this.state, verifyError: 'This server cannot send a verification email.' };
+            this.state = { ...this.state, verifyError: res.mail_failed
+              ? `The code could not be emailed to ${email}. Please try again in a minute. If it keeps failing, tell the person who sent you the document.`
+              : 'This server cannot send a verification email.' };
             this.paintSlide();
           });
         }
