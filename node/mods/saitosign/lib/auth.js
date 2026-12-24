@@ -1,4 +1,4 @@
-const { buttonEmail } = require('./share-email');
+const { buttonEmail, sender } = require('./share-email');
 
 const MAIL_WAIT_MS = 6000;
 
@@ -43,7 +43,7 @@ async function verifyEmail(app, email, publickey, shortCode = '') {
   const mail = app.modules.returnModule('MailRelay');
   const sending = Promise.resolve().then(() => mail.sendMail({
     to: email,
-    from: 'SaitoSign <no-reply@saito.tech>',
+    ...sender(),
     subject: shortCode ? `Your SaitoSign code: ${shortCode}` : 'Verify your email for SaitoSign',
     ...body
   }));

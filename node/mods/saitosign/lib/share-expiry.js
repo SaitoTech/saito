@@ -1,6 +1,6 @@
 // Server only: ends, warns about and extends documents waiting for signatures.
 const { configuredPublicOrigin } = require('./recovery');
-const { buttonEmail, escapeHTML } = require('./share-email');
+const { buttonEmail, escapeHTML, sender } = require('./share-email');
 const { SHARE_RETENTION_MS, recipientLink, sameToken } = require('./share-protocol');
 const { signingDeadline, warningTime, deadlineText, SIGNING_DAYS } = require('./deadline');
 
@@ -41,9 +41,9 @@ async function outstandingSigners(mod, share) {
   }
 }
 
-async function send(mod, to, subject, body) {
+async function send(mod, to, subject, body, who) {
   const mail = mod.app.modules.returnModule('MailRelay');
-  await mail.sendMail({ to, from: 'SaitoSign <no-reply@saito.tech>', subject, ...body });
+  await mail.sendMail({ to, ...sender(who), subject, ...body });
 }
 
 async function warnSender(mod, share, expiresAt) {
@@ -151,7 +151,7 @@ async function extendDocument(mod, id, key, now = Date.now()) {
         before: [`${share.originator_name} is waiting for your signature on "${share.document_name}". You now have until the end of ${until}.`],
         button: 'Review and sign',
         link
-      }));
+      }), { name: share.originator_name, email: share.originator_email });
       reminded.push(signer.name);
     } catch (err) {
       console.error('SaitoSign reminder was not sent:', err?.message || err);

@@ -1,5 +1,5 @@
 const { configuredPublicOrigin } = require('./recovery');
-const { buttonEmail } = require('./share-email');
+const { buttonEmail, sender } = require('./share-email');
 const { SHARE_RETENTION_MS, retentionPhrase, recipientList, invalidRecipients, normalizeEmail, shareLink, recipientLink, sameToken } = require('./share-protocol');
 const { allActionsSigned, createServerFinalization, stampSignerCompletion } = require('./auth');
 const { safeZone, signingDeadline, deadlineText } = require('./deadline');
@@ -408,7 +408,7 @@ async function sendCompletionEmail(mod, share, record, signerEmail) {
       try {
         await mail.sendMail({
           to: targets[i],
-          from: 'SaitoSign <no-reply@saito.tech>',
+          ...sender({ name: share.originator_name, email: share.originator_email }),
           subject,
           ...body
         });
@@ -450,7 +450,7 @@ async function notifySignatureMerge(mod, share, details) {
       try {
         await mail.sendMail({
           to: targets[i],
-          from: 'SaitoSign <no-reply@saito.tech>',
+          ...sender({ name: share.originator_name, email: share.originator_email }),
           subject,
           ...body
         });
@@ -559,7 +559,7 @@ async function inviteShare(mod, data) {
     try {
       await mail.sendMail({
         to: recipient.email,
-        from: 'SaitoSign <no-reply@saito.tech>',
+        ...sender({ name: share.originator_name, email: share.originator_email }),
         subject,
         ...bodyFor(personal)
       });
