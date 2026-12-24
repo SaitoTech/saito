@@ -1,4 +1,4 @@
-const messageFields = new Set(['to', 'cc', 'bcc', 'from', 'subject', 'text', 'html', 'ishtml', 'attachments']);
+const messageFields = new Set(['to', 'cc', 'bcc', 'from', 'subject', 'text', 'html', 'ishtml', 'attachments', 'replyTo', 'trackLinks']);
 const attachmentFields = new Set(['filename', 'content']);
 
 function checkFields(value, allowed) {
@@ -41,12 +41,30 @@ module.exports = function buildMessage(email, { fromPeer = false } = {}) {
     throw new Error('The MailRelay message has no recipient');
   }
 
+  // Only for mail this server writes itself, not for mail relayed for peers.
+  if (!fromPeer && email.replyTo) {
+    message.replyTo = headerString(email.replyTo);
+  }
+  // SendGrid rewrites links to ct.sendgrid.net to count clicks. This header
+  // turns that off for one message, so people see the real address.
+  if (!fromPeer && email.trackLinks === false) {
+    message.headers = {
+      // "prepared" keeps Nodemailer from encoding it, which SendGrid could not read.
+      'X-SMTPAPI': { prepared: true, value: JSON.stringify({ filters: { clicktrack: { settings: { enable: 0 } } } }) }
+    };
+  }
+
   const { text = '', html = '', ishtml = false } = email;
   if (typeof text !== 'string' || typeof html !== 'string' || typeof ishtml !== 'boolean') {
     throw new Error('MailRelay requires a string message body');
   }
   if (ishtml) {
     message.html = html || text;
+    // Both versions when the caller wrote both: HTML-only mail scores worse
+    // with spam filters.
+    if (html && text && html !== text) {
+      message.text = text;
+    }
   } else {
     message.text = text || html;
   }

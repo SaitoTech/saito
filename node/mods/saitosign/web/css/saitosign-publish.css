@@ -732,8 +732,7 @@
   max-width: 88rem;
 }
 
-.saitosign-publish .step[data-step="share-sent"] .share-status,
-.saitosign-publish .step[data-step="share-sent"] .share-confirm .share-instruction {
+.saitosign-publish .step[data-step="share-sent"] .share-status {
   white-space: nowrap;
 }
 

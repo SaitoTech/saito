@@ -195,7 +195,8 @@ function readyChecks(state) {
     <fieldset class="ready-checks">
       <legend>Each signer confirms their email address. Also ask them for:</legend>
       ${box('photo', 'a photo of themselves')}
-      ${box('passport', "a photo of their driver's licence")}
+      ${box('passport', "a photo of their passport or driver's licence")}
+      <p class="share-instruction">If you ask for a photo, the invitation says so. Everyone with the document link can see it, and it is deleted with the document.</p>
     </fieldset>
   `;
 }
@@ -207,7 +208,7 @@ function readySlide(state) {
       <div class="share-step">
         ${peopleHTML(state)}
         ${readyChecks(state)}
-        <p class="share-instruction">When you click Send, each signer will get an email with a link to sign. If you are one of the signers, you can sign straight away afterwards.</p>
+        <p class="share-instruction">When you click Send, each signer will get an email with a link to sign. They have 5 business days, and we'll email you before time runs out. If you are one of the signers, you can sign straight away afterwards.</p>
       </div>
     `
   };
@@ -366,19 +367,26 @@ function signatureUploadedSlide(state) {
   const email = emailText
     ? `<p class="share-fallback">${escapeHTML(emailText)}</p>`
     : '';
+  // QA 23 Dec (Arnold): signing ended with a "now what?". Say first that it is
+  // finished and where the signed copy and the proof are.
+  const address = String(state.you?.email || '').trim();
+  const yourEmail = address ? `<strong>${escapeHTML(address)}</strong>` : 'you';
+  const next = everyoneSigned
+    ? `${state.emailNotice ? '' : `<p class="share-instruction">Check your email. We sent ${yourEmail} a link to the signed document and the certificate, which is the proof of who signed and when.</p>`}
+          <p class="share-instruction">${state.emailNotice ? 'You can download them here:' : 'You can also download them here now:'}</p>
+          ${downloadChoices()}
+          <p class="share-instruction">Please keep your own copy, because the online copy is deleted after a while. There is nothing else to do, and you can close this browser tab.</p>`
+    : `<p class="share-instruction">You're done for now. When everyone else has signed, we'll email ${yourEmail} a link to the signed document and the certificate, which is the proof of who signed and when.</p>
+          <p class="share-instruction">It is now safe to close this browser tab.</p>`;
   return {
     title: '',
     body: `
       <div class="share-step share-result">
         <div class="share-confirm">
           <i class="fa-solid fa-circle-check share-mark" aria-hidden="true"></i>
-          <p class="share-status">${everyoneSigned ? 'Everyone has signed' : 'Your signature has been added'}</p>
-          ${everyoneSigned
-            ? `${downloadChoices()}
-          ${state.emailNotice ? '' : '<p class="share-instruction">A download link has also been emailed to every signer.</p>'}`
-            : `<p class="share-instruction">We'll email you a link to the signed copy as soon as everyone else has signed.</p>
-          <p class="share-instruction">It is now safe to close this browser tab.</p>`}
+          <p class="share-status">${everyoneSigned ? 'All done. Everyone has signed.' : 'Your signature has been added'}</p>
           ${email}
+          ${next}
           ${linkField}
           <button type="button" class="share-backup-button" data-publish-action="return-home">Return to home page</button>
         </div>

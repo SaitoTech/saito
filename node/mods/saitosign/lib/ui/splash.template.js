@@ -34,11 +34,47 @@ function uploadedSummary(count) {
   return `${count} documents uploaded. Add another document or click Continue.`;
 }
 
-function emptyHeader() {
+// QA 23 Dec (Arnold): after signing, people landed on an empty page and
+// wondered "now what?". It now says what happened and where the copy is.
+function finishedHTML(finished) {
+  if (!finished) {
+    return '';
+  }
+  const to = finished.email ? `<strong>${escapeHTML(finished.email)}</strong>` : 'you';
+  const name = escapeHTML(finished.name);
+  let title = `${name} has been sent for signing.`;
+  let text = finished.email
+    ? `When everyone has signed, we'll email ${to} a link to the signed document and the certificate.`
+    : 'Each signer has been emailed a link.';
+  if (finished.stage === 'signed') {
+    title = `You have signed ${name}.`;
+    text = `When everyone else has signed, we'll email ${to} a link to the signed document and the certificate, which is the proof of who signed and when.`;
+  }
+  if (finished.stage === 'complete') {
+    title = `${name} has been signed by everyone.`;
+    text = finished.emailed
+      ? `Check your email. We sent ${to} a link to the signed document and the certificate, which is the proof of who signed and when.`
+      : 'The email could not be sent. Open the document below to download your signed copy and the certificate.';
+  }
+  const open = finished.stage === 'complete' && /^https?:\/\//.test(finished.link || '')
+    ? `<p><a href="${escapeHTML(finished.link)}">Open the signed document</a></p>`
+    : '';
+  return `
+    <section class="finished" role="status">
+      <p class="title"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${title}</p>
+      <p>${text}</p>
+      ${open}
+      <p class="done">There is nothing else to do. You can close this tab, or start another document below.</p>
+    </section>
+  `;
+}
+
+function emptyHeader(finished) {
   return `
     <header class="intro">
       <h1>Saito<span class="sign">Sign</span></h1>
       <p class="summary">Share and sign documents with digital signatures.</p>
+      ${finishedHTML(finished)}
     </header>
   `;
 }
@@ -107,7 +143,7 @@ module.exports = function splashTemplate(view = {}) {
   const confirmed = files.length > 0;
   const celebrate = confirmed && Boolean(view.celebrate);
   const freshIndex = Number.isInteger(view.freshIndex) ? view.freshIndex : -1;
-  const header = confirmed ? confirmedHeader(files.length, celebrate) : emptyHeader();
+  const header = confirmed ? confirmedHeader(files.length, celebrate) : emptyHeader(view.finished);
   const right = confirmed ? stagedHTML(files, freshIndex) : stepsHTML();
 
   return `

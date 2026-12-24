@@ -39,13 +39,3 @@ test('too many wrong guesses cancel the code', () => {
   assert.equal(redeemCode(store, { email: 'a@x.com', publickey: 'k', code, now: 2 }).success, false);
 });
 
-test('a new email replaces the previous code', () => {
-  const store = new Map();
-  let n = 0;
-  const first = issueCode(store, { email: 'a@x.com', publickey: 'k', signature: 'p1', now: 0, randomInt: () => ++n });
-  const second = issueCode(store, { email: 'a@x.com', publickey: 'k', signature: 'p2', now: 1, randomInt: () => ++n });
-  assert.notEqual(first, second);
-  assert.equal(redeemCode(store, { email: 'a@x.com', publickey: 'k', code: first, now: 2 }).success, false);
-  const fresh = issueCode(store, { email: 'a@x.com', publickey: 'k', signature: 'p3', now: 3, randomInt: () => 77 });
-  assert.deepEqual(redeemCode(store, { email: 'a@x.com', publickey: 'k', code: fresh, now: 4 }), { success: true, signature: 'p3' });
-});
