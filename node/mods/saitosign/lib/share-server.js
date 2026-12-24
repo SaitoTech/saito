@@ -2,6 +2,7 @@ const { configuredPublicOrigin } = require('./recovery');
 const { buttonEmail } = require('./share-email');
 const { SHARE_RETENTION_MS, retentionPhrase, recipientList, invalidRecipients, normalizeEmail, shareLink, recipientLink, sameToken } = require('./share-protocol');
 const { allActionsSigned, createServerFinalization, stampSignerCompletion } = require('./auth');
+const { safeZone, signingDeadline, deadlineText } = require('./deadline');
 const {
   commitCanonicalMerge,
   uploaderKey,
@@ -99,11 +100,19 @@ async function createShare(mod, data) {
       return shareError('Email verification is required and cannot be removed.');
     }
   }
+  const settings = {
+    time_zone: safeZone(data.time_zone),
+    asks: { photo: data.asks?.photo === true, passport: data.asks?.passport === true }
+  };
+  const now = Date.now();
+  if (purpose === 'sign') {
+    settings.deadline = signingDeadline(now, settings.time_zone);
+  }
   let stored;
   try {
     stored = await mod.database.saveDocument(payload, {
       isEncrypted: encrypted,
-      expiresAt: null,
+      expiresAt: settings.deadline || now + SHARE_RETENTION_MS,
       tier: data.tier === 'premium' ? 'premium' : 'free'
     });
   } catch (err) {
@@ -121,7 +130,8 @@ async function createShare(mod, data) {
     document_name: String(data.document_name || 'document').trim() || 'document',
     recipients,
     created_at: Date.now(),
-    client_key: clientKey
+    client_key: clientKey,
+    settings
   };
   try {
     await mod.database.saveShare(share);
@@ -145,7 +155,7 @@ async function fetchShare(mod, data) {
   const id = String(data.document_id || '').trim();
   const share = await mod.database.readShare(id).catch(() => null);
   if (!share || !sameToken(share.token, data.token)) {
-    return shareError('This sharing link is not valid. Ask the sender for a new link.');
+    return shareError('This document is not available. It may have passed its signing deadline and been deleted. Ask the sender to send it again.');
   }
   let stored;
   try {
@@ -154,7 +164,7 @@ async function fetchShare(mod, data) {
     return shareError(err?.code === 'expired' ? 'This shared document has expired.' : 'The shared document could not be read.');
   }
   if (!stored || stored.expired) {
-    return shareError(`This shared document has expired. Server-assisted copies are kept for about ${retentionPhrase()}.`);
+    return shareError(`This document has expired. Ask the sender to send it again.`);
   }
   return {
     success: true,
@@ -186,7 +196,7 @@ async function updateShare(mod, data, tx, password) {
   const id = String(data.document_id || '').trim();
   const share = await mod.database.readShare(id).catch(() => null);
   if (!share || !sameToken(share.token, data.token)) {
-    return shareError('This sharing link is not valid. Ask the sender for a new link.');
+    return shareError('This document is not available. It may have passed its signing deadline and been deleted. Ask the sender to send it again.');
   }
   return enqueueMerge(id, () => mergeShare(mod, id, share, data, tx, password));
 }
@@ -271,7 +281,7 @@ async function mergeShare(mod, id, share, data, tx, password) {
         return encryptPackage(JSON.stringify(packed), password);
       },
       writeCanonical: (packed, expectedHash, meta) => {
-        const expiry = meta?.finalizedNow ? 'final' : 'clear';
+        const expiry = meta?.finalizedNow ? 'final' : 'retain';
         const writeOptions = {
           expectedHash,
           expiry,
@@ -476,6 +486,15 @@ async function ensureRecipientSecrets(mod, share) {
   return { ...share, recipients };
 }
 
+// Said in the invitation, before the person decides to sign (Arnold, 24 Dec).
+function identityNotice(asks, name) {
+  const items = [];
+  if (asks?.photo) items.push('take a photo of yourself');
+  if (asks?.passport) items.push("add a photo of your passport or driver's licence");
+  if (!items.length) return '';
+  return `${name} has asked you to ${items.join(' and to ')} when you sign, as a record of who signed. Everyone with the link to this document can see it. It is deleted from SaitoSign ${retentionPhrase()} after everyone has signed, or at the signing deadline if someone has not. Anyone who downloads the full record (ZIP) keeps a copy.`;
+}
+
 async function inviteShare(mod, data) {
   const id = String(data.document_id || '').trim();
   const storedShare = await mod.database.readShare(id).catch(() => null);
@@ -506,6 +525,9 @@ async function inviteShare(mod, data) {
     mail.ensureMailRelayService();
   }
   const signing = share.purpose === 'sign';
+  const deadline = signing ? Number(share.settings?.deadline) || 0 : 0;
+  const until = deadline ? `Please sign by the end of ${deadlineText(deadline, share.settings.time_zone)}. After that the document is deleted from SaitoSign.` : '';
+  const notice = signing ? identityNotice(share.settings?.asks, share.originator_name) : '';
   const subject = signing
     ? `Please sign ${share.document_name}`
     : `${share.originator_name} shared ${share.document_name} with you`;
@@ -513,13 +535,15 @@ async function inviteShare(mod, data) {
     before: [
       signing
         ? `${share.originator_name} asked you to sign "${share.document_name}" in SaitoSign.`
-        : `${share.originator_name} gave you access to "${share.document_name}" in SaitoSign.`
-    ],
+        : `${share.originator_name} gave you access to "${share.document_name}" in SaitoSign.`,
+      until,
+      notice
+    ].filter(Boolean),
     button: signing ? 'Review and sign' : 'Open the document',
     link: address,
     after: [
       signing ? 'The first time you sign on a phone or computer, SaitoSign emails you a 6-digit code to confirm it is you.' : '',
-      `SaitoSign keeps this server copy for about ${retentionPhrase()}. It is not permanent storage.`,
+      `${signing ? 'Once everyone has signed, SaitoSign' : 'SaitoSign'} keeps the document for ${retentionPhrase()}, then deletes it.`,
       share.originator_email ? `If you were not expecting this, you can ignore the message or contact ${share.originator_email}.` : 'If you were not expecting this, you can ignore the message.'
     ].filter(Boolean)
   });

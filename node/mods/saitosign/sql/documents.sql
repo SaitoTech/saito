@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS satosign_shares (
   document_name TEXT NOT NULL,
   recipients TEXT NOT NULL,
   created_at INTEGER NOT NULL,
-  client_key TEXT
+  client_key TEXT,
+  settings TEXT
 );
 
 CREATE INDEX IF NOT EXISTS satosign_shares_token_idx

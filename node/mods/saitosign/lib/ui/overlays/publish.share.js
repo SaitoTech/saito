@@ -195,7 +195,8 @@ function readyChecks(state) {
     <fieldset class="ready-checks">
       <legend>Each signer confirms their email address. Also ask them for:</legend>
       ${box('photo', 'a photo of themselves')}
-      ${box('passport', "a photo of their driver's licence")}
+      ${box('passport', "a photo of their passport or driver's licence")}
+      <p class="share-instruction">If you ask for a photo, the invitation says so. Everyone with the document link can see it, and it is deleted with the document.</p>
     </fieldset>
   `;
 }
@@ -207,7 +208,7 @@ function readySlide(state) {
       <div class="share-step">
         ${peopleHTML(state)}
         ${readyChecks(state)}
-        <p class="share-instruction">When you click Send, each signer will get an email with a link to sign. If you are one of the signers, you can sign straight away afterwards.</p>
+        <p class="share-instruction">When you click Send, each signer will get an email with a link to sign. They have 5 business days, and we'll email you before time runs out. If you are one of the signers, you can sign straight away afterwards.</p>
       </div>
     `
   };

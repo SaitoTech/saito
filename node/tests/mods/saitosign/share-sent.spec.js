@@ -30,8 +30,8 @@ test('the finished share screen is a confirmation without a step title', () => {
   assert.match(failed.body, /SaitoSign could not send the invitation emails\./);
   assert.doesNotMatch(failed.body, /You can still share the document using the link below/);
   assert.doesNotMatch(failed.body, /Invitation emails have been sent/);
-  assert.match(success.body, /You may also send others the above link \(valid for 30 days\)\./);
-  assert.match(failed.body, /Share this link instead \(valid for 30 days\)/);
+  assert.match(success.body, /You may also send others the above link \(valid for 5 business days\)\./);
+  assert.match(failed.body, /Share this link instead \(valid for 5 business days\)/);
   assert.doesNotMatch(failed.body, /You may also send others the above link/);
   assert.doesNotMatch(success.body, /available for 2 days, then deleted/);
   assert.doesNotMatch(success.body, /download a backup/);
@@ -49,8 +49,8 @@ test('the readiness screen invites recipients directly', () => {
   });
   assert.equal(slide.title, 'Ready to share document?');
   assert.match(slide.subtitle, /invitation with a link to access this document and verify their email address/);
-  assert.match(slide.subtitle, /valid for 30 days/);
-  assert.match(slide.subtitle, /delete the document and its associated information/);
+  assert.match(slide.subtitle, /5 business days/);
+  assert.match(slide.subtitle, /Unsigned documents are then deleted/);
   assert.match(slide.body, /ada@example.com/);
   assert.doesNotMatch(slide.body, /Encrypt document with password|data-share-protect|data-share-password/);
   assert.doesNotMatch(slide.body, /download a backup/);

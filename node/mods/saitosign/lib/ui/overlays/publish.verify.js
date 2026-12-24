@@ -98,7 +98,7 @@ function photoPanel(state) {
 function passportPanel(state) {
   const method = state.verificationMethods.find((item) => item.id === 'passport');
   return `
-    <p class="heading">Upload your passport identity page.</p>
+    <p class="heading">Upload a photo of your passport or driver's licence.</p>
     <p>${escapeHTML(method?.description || '')}</p>
     ${passportTemplate(method?.image || '', state.passportError || '')}
   `;

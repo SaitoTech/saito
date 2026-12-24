@@ -1045,6 +1045,11 @@ function signerFinished(app, record, index) {
     && mine.every((action) => verifyActionSignature(app, action, user, record) === true);
 }
 
+// Used for reminders: has this person made every signature asked of them?
+function signerActionsComplete(app, record, index) {
+  return signerFinished(app, record, index);
+}
+
 function signerCompletedAt(app, record, index, serverKey) {
   const key = String(serverKey || '').trim();
   const entry = (Array.isArray(record?.signerCompletions) ? record.signerCompletions : [])
@@ -1260,6 +1265,7 @@ module.exports = {
   collectedSignatures,
   serverFinalizationMessage,
   serverFinalizationReady,
+  signerActionsComplete,
   signerCompletedAt,
   stampSignerCompletion,
   createServerFinalization,
