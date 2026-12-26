@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::net::SocketAddr;
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use futures::stream::{SplitSink, SplitStream};
@@ -58,8 +58,8 @@ pub struct NetworkController {
     currently_queried_urls: Arc<Mutex<HashSet<String>>>,
     // Transport single source of truth: every live socket is keyed by peer_id only.
     sockets_by_peer_id: HashMap<u64, PeerSender>,
-    // Temporary bridge for current InterfaceIO(public_key, ...). Valid after handshake.
-    peer_id_by_public_key: HashMap<SaitoPublicKey, u64>,
+    // Public-key send path. Filled on handshake; removed on disconnect.
+    peer_id_by_public_key: Arc<StdMutex<HashMap<SaitoPublicKey, u64>>>,
     pub sender_to_core: Sender<IoEvent>,
 }
 
@@ -68,7 +68,7 @@ impl NetworkController {
         Self {
             currently_queried_urls: Arc::new(Default::default()),
             sockets_by_peer_id: Default::default(),
-            peer_id_by_public_key: Default::default(),
+            peer_id_by_public_key: Arc::new(StdMutex::new(HashMap::new())),
             sender_to_core,
         }
     }
@@ -98,14 +98,26 @@ impl NetworkController {
         !send_failed
     }
 
+    pub fn public_key_mappings(&self) -> Arc<StdMutex<HashMap<SaitoPublicKey, u64>>> {
+        self.peer_id_by_public_key.clone()
+    }
+
     pub fn resolve_peer_id_by_public_key(&self, public_key: &SaitoPublicKey) -> Option<u64> {
-        self.peer_id_by_public_key.get(public_key).copied()
+        self.peer_id_by_public_key
+            .lock()
+            .expect("public key mapping mutex poisoned")
+            .get(public_key)
+            .copied()
     }
 
     pub fn resolve_peer_ids_by_public_keys(&self, public_keys: &[SaitoPublicKey]) -> Vec<u64> {
+        let mappings = self
+            .peer_id_by_public_key
+            .lock()
+            .expect("public key mapping mutex poisoned");
         public_keys
             .iter()
-            .filter_map(|k| self.peer_id_by_public_key.get(k).copied())
+            .filter_map(|k| mappings.get(k).copied())
             .collect()
     }
 
@@ -113,13 +125,24 @@ impl NetworkController {
         self.sockets_by_peer_id.insert(peer_id, sender);
     }
 
+    pub fn bind_public_key(&self, public_key: SaitoPublicKey, peer_id: u64) -> Option<u64> {
+        self.peer_id_by_public_key
+            .lock()
+            .expect("public key mapping mutex poisoned")
+            .insert(public_key, peer_id)
+    }
+
+    pub async fn close_replaced_peer_socket(&mut self, previous_peer_id: u64) {
+        if let Some(old_sender) = self.sockets_by_peer_id.remove(&previous_peer_id) {
+            // Reconnect safety: close stale sender belonging to replaced peer_id.
+            self.disconnect_socket(old_sender).await;
+        }
+    }
+
     pub async fn register_public_key_mapping(&mut self, public_key: SaitoPublicKey, peer_id: u64) {
-        if let Some(previous_peer_id) = self.peer_id_by_public_key.insert(public_key, peer_id) {
+        if let Some(previous_peer_id) = self.bind_public_key(public_key, peer_id) {
             if previous_peer_id != peer_id {
-                if let Some(old_sender) = self.sockets_by_peer_id.remove(&previous_peer_id) {
-                    // Reconnect safety: close stale sender belonging to replaced peer_id.
-                    self.disconnect_socket(old_sender).await;
-                }
+                self.close_replaced_peer_socket(previous_peer_id).await;
             }
         }
     }
@@ -419,7 +442,10 @@ impl NetworkController {
         if let Some(sender) = self.sockets_by_peer_id.remove(&peer_id) {
             self.disconnect_socket(sender).await;
         }
-        self.peer_id_by_public_key.retain(|_k, v| *v != peer_id);
+        self.peer_id_by_public_key
+            .lock()
+            .expect("public key mapping mutex poisoned")
+            .retain(|_k, v| *v != peer_id);
         if let Err(e) = self
             .sender_to_core
             .send(IoEvent {
@@ -949,6 +975,54 @@ mod tests {
         assert_eq!(
             get_lite_block_keylist(&peers, requested_key),
             vec![watched_key, requested_key]
+        );
+    }
+
+    fn test_controller() -> NetworkController {
+        let (sender, _receiver) = tokio::sync::mpsc::channel(1);
+        NetworkController::new(sender)
+    }
+
+    #[test]
+    fn bind_public_key_makes_peer_resolvable() {
+        let controller = test_controller();
+        let public_key = [7; 33];
+
+        assert_eq!(controller.resolve_peer_id_by_public_key(&public_key), None);
+        assert_eq!(controller.bind_public_key(public_key, 11), None);
+        assert_eq!(
+            controller.resolve_peer_id_by_public_key(&public_key),
+            Some(11)
+        );
+    }
+
+    #[test]
+    fn bind_public_key_replaces_previous_peer_id() {
+        let controller = test_controller();
+        let public_key = [7; 33];
+
+        controller.bind_public_key(public_key, 11);
+        assert_eq!(controller.bind_public_key(public_key, 22), Some(11));
+        assert_eq!(
+            controller.resolve_peer_id_by_public_key(&public_key),
+            Some(22)
+        );
+    }
+
+    #[tokio::test]
+    async fn disconnect_removes_mapping_for_that_peer_id_only() {
+        let mut controller = test_controller();
+        let public_key = [7; 33];
+
+        controller.bind_public_key(public_key, 11);
+        controller.disconnect(11).await;
+        assert_eq!(controller.resolve_peer_id_by_public_key(&public_key), None);
+
+        controller.bind_public_key(public_key, 22);
+        controller.disconnect(11).await;
+        assert_eq!(
+            controller.resolve_peer_id_by_public_key(&public_key),
+            Some(22)
         );
     }
 }

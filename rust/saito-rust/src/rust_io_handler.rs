@@ -1,9 +1,10 @@
 use ahash::HashMap;
+use std::collections::HashMap as StdHashMap;
 use std::fmt::{Debug, Formatter};
 use std::fs;
 use std::io::{Error, ErrorKind};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 
 use async_trait::async_trait;
 use lazy_static::lazy_static;
@@ -40,6 +41,7 @@ pub fn configure_storage() -> String {
 pub struct RustIOHandler {
     sender: Sender<IoEvent>,
     network_controller: Option<Arc<RwLock<NetworkController>>>,
+    public_key_mappings: Option<Arc<StdMutex<StdHashMap<SaitoPublicKey, u64>>>>,
     handler_id: u8,
     open_files: HashMap<String, File>,
 }
@@ -50,9 +52,17 @@ impl RustIOHandler {
         network_controller: Option<Arc<RwLock<NetworkController>>>,
         handler_id: u8,
     ) -> RustIOHandler {
+        let public_key_mappings = network_controller.as_ref().map(|controller| {
+            controller
+                .try_read()
+                .expect("network controller locked during RustIOHandler construction")
+                .public_key_mappings()
+        });
+
         RustIOHandler {
             sender,
             network_controller,
+            public_key_mappings,
             handler_id,
             open_files: Default::default(),
         }
@@ -339,7 +349,44 @@ impl InterfaceIO for RustIOHandler {
     ) {
     }
 
-    fn send_interface_event(&self, _event: InterfaceEvent) {}
+    fn send_interface_event(&self, event: InterfaceEvent) {
+        let InterfaceEvent::OnPeerHandshakeComplete(peer_id, public_key) = event else {
+            return;
+        };
+        let Some(mappings) = &self.public_key_mappings else {
+            return;
+        };
+
+        let previous_peer_id = mappings
+            .lock()
+            .expect("public key mapping mutex poisoned")
+            .insert(public_key, peer_id);
+
+        let Some(previous_peer_id) = previous_peer_id else {
+            return;
+        };
+        if previous_peer_id == peer_id {
+            return;
+        }
+
+        let Some(network_controller) = self.network_controller.clone() else {
+            return;
+        };
+        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+            warn!(
+                "replaced peer {} but no Tokio runtime is available to close the stale socket",
+                previous_peer_id
+            );
+            return;
+        };
+
+        handle.spawn(async move {
+            let mut controller = network_controller.write().await;
+            controller
+                .close_replaced_peer_socket(previous_peer_id)
+                .await;
+        });
+    }
 
     async fn save_wallet(&self, _wallet: &mut Wallet) -> Result<(), Error> {
         Ok(())
@@ -397,5 +444,35 @@ mod tests {
 
         let result = io_handler.is_existing_file(path.as_str()).await;
         assert!(!result);
+    }
+
+    #[tokio::test]
+    async fn handshake_event_makes_public_key_send_routable() {
+        use crate::network_controller::NetworkController;
+        use saito_core::core::network::interface_io::InterfaceEvent;
+        use std::sync::Arc;
+        use tokio::sync::RwLock;
+
+        let (io_sender, _io_receiver) = tokio::sync::mpsc::channel(10);
+        let (core_sender, _core_receiver) = tokio::sync::mpsc::channel(10);
+        let controller = Arc::new(RwLock::new(NetworkController::new(core_sender)));
+        let io_handler = RustIOHandler::new(io_sender, Some(controller.clone()), 1);
+        let public_key = [9; 33];
+
+        let before = io_handler.send_message(public_key, &[1, 2, 3]).await;
+        assert_eq!(before.unwrap_err().kind(), std::io::ErrorKind::NotFound);
+
+        io_handler.send_interface_event(InterfaceEvent::OnPeerHandshakeComplete(42, public_key));
+
+        assert_eq!(
+            controller
+                .read()
+                .await
+                .resolve_peer_id_by_public_key(&public_key),
+            Some(42)
+        );
+
+        let after = io_handler.send_message(public_key, &[1, 2, 3]).await;
+        assert!(after.is_ok());
     }
 }
