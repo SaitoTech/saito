@@ -44,6 +44,10 @@ class SaitoTransactionMonitor {
       app.connection.on('on-payment-sent', (payload) => {
         this.onPaymentSent(payload);
       });
+      // Wallet NFT list is refreshed on this event. It can fire before render().
+      app.connection.on('wallet-updated', () => {
+        void this.onWalletUpdated();
+      });
     }
   }
 
@@ -72,6 +76,7 @@ class SaitoTransactionMonitor {
     this.nft_id = String(options.nft_id || '').trim();
     this.callback = typeof options.callback === 'function' ? options.callback : null;
     this._completion_result = null;
+    this._settled = false;
 
     this.overlay.clickBackdropToClose = false;
     this.overlay.show(
@@ -160,12 +165,13 @@ class SaitoTransactionMonitor {
    * reconciliation check. No-ops if this watch is no longer pending.
    */
   completeWith(blk, tx) {
-    if (this._completion_result) {
+    if (this._settled || this._completion_result) {
       return;
     }
     const nftMatch = this.matchesWatchedNft(tx);
     const signatureMatch = !!(this.tx?.signature && tx?.signature === this.tx.signature);
-    if (!nftMatch && !signatureMatch) {
+    const walletMatch = tx?.from_wallet === true;
+    if (!nftMatch && !signatureMatch && !walletMatch) {
       return;
     }
 
@@ -181,6 +187,7 @@ class SaitoTransactionMonitor {
       }
     }
 
+    this._settled = true;
     this._completion_result = {
       status: 'confirmed',
       tx,
@@ -190,12 +197,12 @@ class SaitoTransactionMonitor {
       blk
     };
     this.tx = null;
-    if (nftMatch) {
+    if (nftMatch || walletMatch) {
       this.nft_id = '';
     }
 
     // NFT arrival closes the monitor. The wallet already holds the NFT.
-    if (nftMatch || this.options.auto_continue_on_confirm) {
+    if (nftMatch || walletMatch || this.options.auto_continue_on_confirm) {
       const result = this._completion_result;
       this._completion_result = null;
       this.fireCallback(result);
@@ -271,6 +278,27 @@ class SaitoTransactionMonitor {
 
     this._reconcile_in_flight = generation;
     try {
+      if (
+        this._wallet_synced_for !== generation &&
+        typeof this.app?.wallet?.updateNFTList === 'function'
+      ) {
+        this._wallet_synced_for = generation;
+        try {
+          await this.app.wallet.updateNFTList();
+        } catch (_err) {
+          // The list already on options is still authoritative enough to check.
+        }
+        if (generation !== this._watch_generation) {
+          return;
+        }
+      }
+
+      const held = this.findWatchedNftInWallet();
+      if (held) {
+        this.completeBecauseWalletHasNft(held);
+        return;
+      }
+
       const found = await this.findWatchedTransactionInRecentBlocks();
       if (generation !== this._watch_generation) {
         return;
@@ -291,6 +319,69 @@ class SaitoTransactionMonitor {
       if (this._reconcile_in_flight === generation) {
         this._reconcile_in_flight = 0;
       }
+    }
+  }
+
+  /**
+   * The wallet list is the fact that the access key has arrived. A mint can
+   * land there before this monitor is showing, and conf=0 will not fire again.
+   */
+  findWatchedNftInWallet() {
+    const nfts = this.app?.options?.wallet?.nfts;
+    if (!Array.isArray(nfts)) {
+      return null;
+    }
+    const wantedId = String(this.nft_id || '').trim();
+    const signature = String(this.tx?.signature || '').trim();
+    if (!wantedId && !signature) {
+      return null;
+    }
+    for (let i = 0; i < nfts.length; i++) {
+      const nft = nfts[i];
+      const id = String(nft?.id || '').trim();
+      const txSig = String(nft?.tx_sig || '').trim();
+      if (wantedId && id === wantedId) {
+        return nft;
+      }
+      if (signature && txSig === signature) {
+        return nft;
+      }
+    }
+    return null;
+  }
+
+  completeBecauseWalletHasNft(entry) {
+    if (!entry || this._completion_result) {
+      return;
+    }
+    const signature = this.tx?.signature || entry.tx_sig || '';
+    this.completeWith(
+      { id: null, hash: null, transactions: [] },
+      {
+        signature,
+        from_wallet: true
+      }
+    );
+  }
+
+  async onWalletUpdated() {
+    const generation = this._watch_generation;
+    if (!this.tx?.signature && !String(this.nft_id || '').trim()) {
+      return;
+    }
+    if (typeof this.app?.wallet?.updateNFTList === 'function') {
+      try {
+        await this.app.wallet.updateNFTList();
+      } catch (_err) {
+        // Inspect the list already on options.
+      }
+    }
+    if (generation !== this._watch_generation) {
+      return;
+    }
+    const held = this.findWatchedNftInWallet();
+    if (held) {
+      this.completeBecauseWalletHasNft(held);
     }
   }
 

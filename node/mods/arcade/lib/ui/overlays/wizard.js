@@ -420,6 +420,21 @@ class GameWizard {
       }));
     }
 
+    const auto =
+      typeof this.game_mod?.returnAutoSharedNfts === 'function'
+        ? this.game_mod.returnAutoSharedNfts()
+        : [];
+    if (auto.length) {
+      if (!Array.isArray(options.nfts)) {
+        options.nfts = [];
+      }
+      for (const rec of auto) {
+        if (!options.nfts.some((nft) => String(nft.id) === String(rec.id))) {
+          options.nfts.push(rec);
+        }
+      }
+    }
+
     if (this.mod.debug) {
       console.debug(
         'ARCADE game-wizard -- reading options from HTML: ',

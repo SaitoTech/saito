@@ -1,0 +1,17 @@
+body.game01-body,
+.game01-shell {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(255, 196, 84, 0.28), transparent 28%),
+    radial-gradient(circle at 88% 0%, rgba(255, 107, 138, 0.22), transparent 32%),
+    linear-gradient(180deg, #1b1440 0%, #24185a 42%, #14203f 100%);
+  color: #fff7ea;
+}
+
+body.game01-body {
+  margin: 0;
+}
+
+.game01-shell {
+  display: block;
+}

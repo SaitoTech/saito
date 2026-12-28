@@ -1,3 +1,5 @@
+const { walletKeys } = require('./auth');
+
 function readRecipientSecret(search, hash) {
   const read = (query) => {
     const params = new URLSearchParams(String(query || '').replace(/^\?/, ''));
@@ -68,6 +70,20 @@ function documentIsEditable(source) {
   return source?.finalized !== true && source?.isCreator === true && source?.hasCreatorProof === true;
 }
 
+// The person who sent this document and has nothing to sign on it, as far as
+// this device knows. They are shown its progress, not asked to sign. Someone
+// who opened a personal invitation, or already signs here, is not included.
+function viewingAsSender(app, record, mod) {
+  const creator = String(record?.creator || '').trim();
+  const keys = walletKeys(app);
+  if (!mod?.share?.id || record?.finalized !== true || !keys.includes(creator) || Number.isInteger(mod.invitedSigner)) {
+    return false;
+  }
+  return !(record.users || []).some((user, index) => keys.includes(String(user?.publickey || '').trim())
+    && (record.actions || []).some((action) => Number(action.user) === index
+      && (action.type === 'signature' || action.type === 'initial')));
+}
+
 function awaitingIdentity(source) {
   if (source?.viewerVerified === true || source?.eligibleSigner !== true) {
     return false;
@@ -86,6 +102,7 @@ function visibleSignerIndex(source) {
 }
 
 module.exports = {
+  viewingAsSender,
   readRecipientSecret,
   locationWithoutRecipientSecret,
   readShareParameters,

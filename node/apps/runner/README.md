@@ -44,27 +44,36 @@ Setup also installs it as `config/README.md` without replacing an existing copy.
 
 ## Update an existing runner
 
-For a VM already running the December 1 `2611/wbbot` release, switch once.
-The installer uses a single-branch clone, so add the new branch to its fetch
-configuration. If the checkout still tracks private config or wallet files,
-complete the legacy migration below first.
+Stay on `runner`. The first update from the older core requires a dependency
+refresh because the signature and encryption APIs changed. Stop the daemon
+before replacing dependencies so its workers use the same core version.
 
 ```bash
-cd /opt/saito &&
-  git remote set-branches --add origin runner &&
-  git fetch origin &&
-  git switch --track origin/runner &&
+cd /opt/saito/node &&
+  test "$(git branch --show-current)" = runner &&
+  git pull --ff-only &&
+  pm2 stop saito-runner &&
+  npm ci --include=dev --no-audit --no-fund &&
+  npm run test:runner &&
   pm2 restart saito-runner
 ```
 
-For subsequent updates with unchanged runtime dependencies, run:
+Use the existing PM2 command, config and wallet directory. No browser build or
+wallet reset is needed. For older single-branch `2611/wbbot` clones, complete
+the legacy migration below if the checkout still tracks private files. Then
+run `git remote set-branches --add origin runner`, `git fetch origin` and
+`git switch --track origin/runner` before the update above.
+
+For subsequent updates with unchanged runtime dependencies, run
 
 ```bash
 cd /opt/saito && git pull --ff-only && pm2 restart saito-runner
 ```
 
-Use `pm2 logs saito-runner --lines 50` to check startup. Test consent with a
-new invite. Switching branches preserves the PM2 command and wallet location.
+Use `pm2 logs saito-runner --lines 50` to check startup. A `joined` event means
+the runner submitted a join. The engine verifies each player's signature on
+the original invite timestamp before starting the game. A pending join can
+resume after restart, so check for `watching` before testing a new invite.
 
 ## Three-game Jev daemon
 
@@ -339,11 +348,8 @@ host sent after the question in that channel count. Chat history establishes
 presence only, since the server returns summaries rather than original signed
 transactions. The daemon checks both history and new messages for host activity.
 Set `community: false` for direct messages only. Invitation responses are fixed; waiting and consent parsing use no AI
-model calls. In-game conversation is described below. Direct messages use the Chat relay
-and the `EM1:` encrypted format expected by current Saito clients. This branch
-uses Node's AES-256-GCM with Saito's wallet-derived shared secret because its
-pinned keychain predates that format. Older clients that only support legacy
-encryption cannot read these questions.
+model calls. In-game conversation is described below. Direct messages use the
+same Chat relay, wallet encryption and keychain decryption as the browser.
 
 The `consent-requested` event records a local send attempt. Delivery and
 decryption happen separately. To test an updated runner, create a fresh
@@ -485,7 +491,10 @@ apps/runner/
 use `node apps/runner/scripts/configure.js` from `node/`. The templates in
 `apps/runner/config-src/` are inputs to that script; machine-specific configurations
 remain in `node/apps/runner/config/`, and wallets remain in their configured data directories.
-Runner tests and native match harnesses live in `tests/apps/runner/`.
+The tracked tests in `tests/apps/runner/` cover configuration, invite discovery,
+and the encrypted consent and acceptance flow. The extended benchmarks and
+match harnesses described below are optional local tools. They are not included
+in a fresh runner checkout.
 Each game directory exports its adapter through `index.js`; related helpers stay
 beside it. Reports are local artifacts excluded from Git, so report paths mentioned
 below are available only in checkouts where those reports have been generated or retained.
@@ -889,6 +898,15 @@ exploratory; the report includes source hashes, recovery checks and limitations.
 
 ```sh
 npm run test:runner
+```
+
+The Conquest test uses two native wallets. It opens an Arcade invite, approves
+the encrypted Chat request, joins, verifies both signatures against the original
+timestamp and checks that the game engine initializes the two seats.
+
+Additional checks for development checkouts with the optional harnesses
+
+```sh
 node tests/apps/runner/match.cjs Conquest --restart
 # Verify cancellation also completes when the runner is the guest:
 node tests/apps/runner/match.cjs Conquest --cancel-guest

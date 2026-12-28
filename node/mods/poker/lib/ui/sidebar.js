@@ -98,6 +98,7 @@ class Sidebar {
     for (let i = 0; i < this.playerboxes.length; i++) {
       this.playerboxes[i].render('.poker-sidebar');
     }
+    this.mod.refreshPlayerAvatars?.();
   }
 
   returnBox(player_number) {

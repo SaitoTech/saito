@@ -18,37 +18,27 @@ class Create {
   }
 
   /**
-   * Ordered create actions. RedSquare is always first; module extras follow.
+   * Publishing actions supplied by other modules.
+   * Posting lives in the feed composer. Article publishing is omitted here
+   * until it has its own place in the product.
    */
   getActions() {
-    const actions = [
-      {
-        id: 'post',
-        label: 'New Tweet',
-        image: '/saito/icons/saito-redsquare-icon-solid.svg',
-        onClick: () => this.openPost()
-      }
-    ];
+    const actions = [];
+    const hidden = new Set(['stack-publish']);
 
-    const seen = new Set(actions.map((a) => a.id));
-    const labelOverrides = {
-      'stack-publish': 'New Article'
-    };
+    const seen = new Set();
 
     for (const action of this._extra_actions) {
-      if (!action?.id || !action?.label || seen.has(action.id)) {
+      if (!action?.id || !action?.label || seen.has(action.id) || hidden.has(action.id)) {
         continue;
       }
       seen.add(action.id);
-      actions.push({
-        ...action,
-        label: labelOverrides[action.id] || action.label
-      });
+      actions.push(action);
     }
 
     const peers = this.app.modules?.getRespondTos?.('redsquare-create') || [];
     for (const item of peers) {
-      if (!item?.id || !item?.label || seen.has(item.id)) {
+      if (!item?.id || !item?.label || seen.has(item.id) || hidden.has(item.id)) {
         continue;
       }
       const peer =
@@ -58,7 +48,7 @@ class Create {
       seen.add(item.id);
       actions.push({
         id: item.id,
-        label: labelOverrides[item.id] || item.label,
+        label: item.label,
         icon: item.icon || peer?.icon_fa || peer?.icon || 'fa-solid fa-plus',
         image: item.image,
         onClick: () => item.callback?.(this.app, this.mod)
@@ -94,6 +84,11 @@ class Create {
     }
 
     if (!document.querySelector(this.container)) {
+      return;
+    }
+
+    if (!this.getActions().length) {
+      this.app.browser.replaceElementContentBySelector('', this.container);
       return;
     }
 

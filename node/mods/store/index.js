@@ -53,6 +53,7 @@ module.exports = (app, mod, build_number, social = mod.social) => {
   ${CtaLoader.head('store')}
 
   <link rel="stylesheet" href="/saito/saito.css" />
+  <link rel="stylesheet" href="/saito/saito-lite.css" />
   <link rel="stylesheet" href="/store/style.css">
       </head>
       <body class="saito-cta-loader-active">

@@ -14,6 +14,7 @@ const {
   IDENTITY_MISSING,
   PUBLIC_KEY_MISMATCH,
   SIGNATURE_CONFLICT,
+  ALREADY_SIGNED,
   SIGNATURE_INVALID,
   commitCanonicalMerge,
   mergeSignatureRecords,
@@ -173,7 +174,9 @@ test('a conflicting or invalid signature and a different document leave the cano
   const conflict = signedCopy(cryptoApp, original, 0, 'user-a');
   conflict.users[0].signatures[0].signature = 'sig:user-a:different';
   const conflicted = merge(cryptoApp, saved, conflict, 'user-a');
-  assert.equal(conflicted.error, SIGNATURE_CONFLICT);
+  // QA 20 Dec: this signer has already signed every box, so this is the
+  // stale-page case and the plain "already signed" message is used.
+  assert.equal(conflicted.error, ALREADY_SIGNED);
   assert.deepEqual(saved, before);
 
   const invalid = signedCopy(cryptoApp, original, 1, 'user-b');

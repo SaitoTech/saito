@@ -15,6 +15,12 @@ const SaitoHeader = require('./../../lib/saito/ui/saito-header/saito-header');
 const SwarmcastViewer = require('./lib/ui/swarmcast');
 const { Swarmcasts } = require('./lib/swarmcast');
 const YouTube = require('./lib/youtube');
+const Twitter = require('./lib/twitter');
+const {
+  distributeCapture,
+  hlsCaptureConstraints,
+  requestDisplayMedia
+} = require('./lib/broadcast-capture');
 
 // A refresh rewrites the record heartbeat. A record older than this has been
 // closed long enough that it must not start the call again.
@@ -82,7 +88,7 @@ class Videocall extends ModTemplate {
 
     this.screen_share = false;
 
-    this.styles = ['/videocall/style.css'];
+    this.styles = ['/videocall/style.css', '/videocall/css/videocall-twitter.css'];
 
     this.peerManager = null;
     this.streams = null;
@@ -90,11 +96,15 @@ class Videocall extends ModTemplate {
     this._swarmcasts = null;
     this.diagnostics = new CallDiagnostics(app, this);
     this.youtube = new YouTube(this);
+    this.twitter = new Twitter(this);
+    this.youtube_relays = new Set();
+    this.twitter_relays = new Set();
     this.dialer = new DialingInterface(app, this);
 
     this.layout = 'focus';
 
     this.have_joined_room = 0;
+    this.broadcastLaunchInProgress = false;
 
     this.social = this.buildSocial({
       twitter: '@SaitoOfficial',
@@ -149,6 +159,7 @@ class Videocall extends ModTemplate {
   async initialize(app) {
     await super.initialize(app);
     this.loadYoutubeRelayOption();
+    this.twitter?.loadTokens();
 
     if (app.BROWSER) {
       if (!this.app.options?.stun?.settings) {
@@ -168,7 +179,7 @@ class Videocall extends ModTemplate {
 
       if (!this.swarmcastRoute && app.browser.returnURLParameter('stun_video_chat')) {
         this.room_obj = JSON.parse(
-          app.crypto.base64ToString(app.browser.returnURLParameter('stun_video_chat'))
+          app.crypto.base64ToString(app.browser.returnURLParameter('stun_video_chat').replace(/ /g, '+'))
         );
 
         // JOIN THE ROOM
@@ -191,7 +202,9 @@ class Videocall extends ModTemplate {
   }
 
   destroy(app) {
-    this.stopBroadcast();
+    this.twitter?.shutdown();
+    this.cancelRestoredPresentation();
+    this.stopBroadcasts();
     this.swarmcastView?.destroy();
     this.swarmcastView = null;
     this.streams?.destroy();
@@ -208,6 +221,20 @@ class Videocall extends ModTemplate {
     this.youtube_relay_enabled = saved !== false;
   }
 
+  twitterRelayEnabled() {
+    return this.app?.options?.videocall?.twitter_relay_enabled !== false;
+  }
+
+  saveTwitterRelayEnabled(enabled) {
+    if (!this.app.options || typeof this.app.options !== 'object') this.app.options = {};
+    if (!this.app.options.videocall || typeof this.app.options.videocall !== 'object') {
+      this.app.options.videocall = {};
+    }
+    this.app.options.videocall.twitter_relay_enabled = enabled === true;
+    this.app.storage?.saveOptions?.();
+    return { twitter_relay_enabled: enabled === true };
+  }
+
   saveYoutubeRelayEnabled(enabled) {
     if (!this.app.options || typeof this.app.options !== 'object') this.app.options = {};
     if (!this.app.options.videocall || typeof this.app.options.videocall !== 'object') {
@@ -220,19 +247,85 @@ class Videocall extends ModTemplate {
   }
 
   returnServices() {
-    if (this.app.BROWSER || !this.youtubeRelayEnabled()) return [];
-    if (!this._youtubeRelayAdvertised) {
-      this._youtubeRelayAdvertised = true;
-      console.info('[Videocall:YouTube]', 'relay service advertised');
-    }
+    if (this.app.BROWSER) return [];
     const loaded = require('saito-js/lib/peer_service');
     const PeerService = loaded.default || loaded;
-    return [new PeerService(null, 'videocall-youtube-hls-relay')];
+    const services = [];
+    if (this.youtubeRelayEnabled()) {
+      if (!this._youtubeRelayAdvertised) {
+        this._youtubeRelayAdvertised = true;
+        console.info('[Videocall:YouTube]', 'relay service advertised');
+      }
+      services.push(new PeerService(null, 'videocall-youtube-hls-relay'));
+    }
+    if (this.twitterRelayEnabled()) {
+      if (!this._twitterRelayAdvertised) {
+        this._twitterRelayAdvertised = true;
+        console.info('[Videocall:Twitter]', 'relay service advertised');
+      }
+      services.push(new PeerService(null, 'videocall-twitter-hls-relay'));
+    }
+    return services;
+  }
+
+  rememberStreamingPeer(kind, publickey) {
+    if (!publickey) return;
+    if (kind === 'youtube') {
+      if (!this.youtube_relays) this.youtube_relays = new Set();
+      this.youtube_relays.add(publickey);
+      return;
+    }
+    if (!this.twitter_relays) this.twitter_relays = new Set();
+    this.twitter_relays.add(publickey);
+  }
+
+  promoteStreamingPeer(kind) {
+    const peers = kind === 'youtube' ? this.youtube_relays : this.twitter_relays;
+    const next = peers?.values?.().next?.().value;
+    if (!next) return;
+    if (kind === 'youtube') {
+      if (!this.youtube?.relayPublicKey) this.youtube?.noteRelay(next);
+      return;
+    }
+    if (!this.twitter?.relay_publickey) this.twitter?.noteRelay(next);
+  }
+
+  streamingAvailability() {
+    return {
+      youtube: (this.youtube_relays?.size || 0) > 0,
+      twitter: (this.twitter_relays?.size || 0) > 0
+    };
+  }
+
+  streamingLinkLabel() {
+    const available = this.streamingAvailability();
+    if (available.youtube && available.twitter) return 'Or stream via YouTube / Twitter';
+    if (available.youtube) return 'Or stream via YouTube';
+    if (available.twitter) return 'Or stream via Twitter';
+    return '';
+  }
+
+  refreshStreamingChoice() {
+    this.swarmcast_setup?.refreshStreamLink?.();
+    this.streaming_destination?.refresh?.();
   }
 
   async onPeerServiceUp(app, peer, service) {
+    const twitter_service = service?.service === 'videocall-twitter-hls' || service?.service === 'videocall-twitter-hls-relay';
     if (service?.service === 'videocall-youtube-hls-relay') {
-      if (app.BROWSER == 1) this.youtube?.noteRelay(peer?.publicKey);
+      if (app.BROWSER == 1) {
+        this.rememberStreamingPeer('youtube', peer?.publicKey);
+        this.youtube?.noteRelay(peer?.publicKey);
+        this.refreshStreamingChoice();
+      }
+      return;
+    }
+    if (twitter_service) {
+      if (app.BROWSER == 1) {
+        this.rememberStreamingPeer('twitter', peer?.publicKey);
+        this.twitter?.noteRelay(peer?.publicKey);
+        this.refreshStreamingChoice();
+      }
       return;
     }
     if (app.BROWSER !== 1) {
@@ -246,7 +339,13 @@ class Videocall extends ModTemplate {
   }
 
   onConnectionUnstable(app, publicKey) {
+    this.youtube_relays?.delete(publicKey);
+    this.twitter_relays?.delete(publicKey);
     this.youtube?.forgetRelay(publicKey);
+    this.twitter?.forgetRelay(publicKey);
+    this.promoteStreamingPeer('youtube');
+    this.promoteStreamingPeer('twitter');
+    this.refreshStreamingChoice();
   }
 
   async render() {
@@ -309,6 +408,21 @@ class Videocall extends ModTemplate {
     this.streams.active = true;
 
     console.debug('TALK [initializeCallInterface]: UI settings ', settings);
+    this.activePresentation = this.callPresentation(settings);
+    this.saveCallToKeychain();
+    this.persistBroadcastState();
+
+    // A restored call mounts after saito-render-complete. The game page
+    // replaces document.body during render, and an earlier tile is discarded.
+    if (this.deferCallInterface) {
+      this.pendingInterface = settings;
+      return;
+    }
+    this.mountCallInterface(settings);
+  }
+
+  mountCallInterface(settings) {
+    if (this.CallInterface) return;
 
     // browser_active is 1 only when this page was loaded as /videocall.
     // The landing screen can pass presentation and that choice wins.
@@ -323,8 +437,12 @@ class Videocall extends ModTemplate {
       ? new VideoCallPopup(this.app, this, settings?.container)
       : new VideoCallFull(this.app, this, true);
 
-    this.saveCallToKeychain();
-    this.persistCallState();
+    if (presentation === 'standalone' && !document.querySelector('#stun-chatbox')) {
+      this.CallInterface.render(this.streams?.videoEnabled !== false, this.streams?.audioEnabled !== false);
+    }
+    for (const entry of this.streams?.list?.({ session: 'call' }) || []) {
+      this.CallInterface.showEntry?.(entry);
+    }
   }
 
   // Embedded is the floating interface. Standalone is the full-screen interface.
@@ -342,6 +460,15 @@ class Videocall extends ModTemplate {
     return this.browser_active ? 'standalone' : 'embedded';
   }
 
+  // Restore the interface that was actually on screen. A landing-screen
+  // preference from /videocall must not replace an in-game call.
+  sessionPresentation(session) {
+    if (session?.presentation === 'embedded' || session?.presentation === 'standalone') {
+      return session.presentation;
+    }
+    return this.browser_active ? 'standalone' : 'embedded';
+  }
+
   savePresentation(presentation) {
     if (presentation !== 'embedded' && presentation !== 'standalone') return;
     const app = this.app;
@@ -355,12 +482,14 @@ class Videocall extends ModTemplate {
 
   resetCall() {
     console.log('Reset Stun');
+    this.cancelRestoredPresentation();
     this.recorder?.close();
     this.recorder = null;
-    this.stopBroadcast();
+    this.stopBroadcasts();
     this.room_obj = null;
     this.expected_peers = null;
     this.standalonePresentation = false;
+    this.activePresentation = null;
     if (this.CallInterface) {
       this.CallInterface.destroy();
       this.CallInterface = null;
@@ -368,6 +497,7 @@ class Videocall extends ModTemplate {
 
     this.streams?.releaseCall?.();
     this.have_joined_room = 0;
+    this.local_media_ready = null;
 
     this.app.storage.saveOptions();
     this.diagnostics?.stop();
@@ -395,18 +525,117 @@ class Videocall extends ModTemplate {
     this.streams?.start();
   }
 
+  hasLiveLocalMedia() {
+    const stream = this.streams?.localStream;
+    if (!stream) return false;
+    const tracks = stream.getTracks?.() || [];
+    return tracks.some((track) => track.readyState !== 'ended');
+  }
+
+  callIsEstablished() {
+    return Boolean(
+      this.room_obj?.call_id &&
+        this.streams?.active === true &&
+        this.CallInterface &&
+        this.hasLiveLocalMedia()
+    );
+  }
+
+  callIsStarting() {
+    if (this.callIsEstablished()) return false;
+    return Boolean(this.room_obj?.call_id || this.streams?.active || this.CallInterface);
+  }
+
+  async waitForCallReady(timeoutMs = 15000) {
+    if (this.local_media_ready) {
+      await this.local_media_ready;
+    }
+
+    const started = Date.now();
+    while (!this.callIsEstablished()) {
+      if (!this.callIsStarting()) {
+        throw new Error('The video call ended before broadcasting could start');
+      }
+      if (Date.now() - started > timeoutMs) {
+        throw new Error('The video call is not ready to broadcast');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+
+  async startLocalEmbeddedCall() {
+    if (!this.room_obj?.call_id) {
+      this.createRoom();
+    }
+    if (this.room_obj) {
+      this.room_obj.ui = 'video';
+    }
+
+    this.initializeCallInterface({
+      ui: 'video',
+      audio: true,
+      video: true,
+      presentation: 'embedded'
+    });
+
+    this.local_media_ready = Promise.resolve(this.streams?.start?.());
+    await this.local_media_ready;
+  }
+
+  async startGameStream() {
+    if (this.broadcastLaunchInProgress) return;
+    this.broadcastLaunchInProgress = true;
+    let startedLocalCall = false;
+
+    try {
+      if (this.callIsEstablished()) {
+        this.showSwarmcast();
+        return;
+      }
+
+      if (this.callIsStarting()) {
+        await this.waitForCallReady();
+      } else {
+        startedLocalCall = true;
+        await this.startLocalEmbeddedCall();
+      }
+
+      if (!this.callIsEstablished()) {
+        throw new Error('The video call is not ready to broadcast');
+      }
+
+      this.showSwarmcast();
+    } catch (err) {
+      console.error(err);
+      if (typeof salert === 'function') {
+        salert(err?.message || 'Streaming could not be started');
+      }
+      if (startedLocalCall) {
+        this.resetCall();
+      }
+    } finally {
+      this.broadcastLaunchInProgress = false;
+    }
+  }
+
   respondTo(type, obj) {
     if (type === 'admin-config') {
       if (this.app.BROWSER) return null;
       return {
         id: this.returnSlug(),
         name: this.name,
-        getConfig: async () => ({ youtube_relay_enabled: this.youtubeRelayEnabled() }),
+        getConfig: async () => ({
+          youtube_relay_enabled: this.youtubeRelayEnabled(),
+          twitter_relay_enabled: this.twitterRelayEnabled()
+        }),
         updateConfig: async (config = {}) => {
-          if (config.action !== 'set-youtube-relay') {
-            throw new Error('Unsupported Videocall configuration action.');
+          if (config.action === 'set-youtube-relay') {
+            return this.saveYoutubeRelayEnabled(config.youtube_relay_enabled === true);
           }
-          return this.saveYoutubeRelayEnabled(config.youtube_relay_enabled === true);
+          if (config.action === 'set-twitter-relay') {
+            return this.saveTwitterRelayEnabled(config.twitter_relay_enabled === true);
+          }
+          throw new Error('Unsupported Videocall configuration action.');
         }
       };
     }
@@ -499,48 +728,65 @@ class Videocall extends ModTemplate {
         });
       }
 
+      const submenus = [
+        {
+          parent: 'game-game',
+          text: 'Stream',
+          id: 'game-stream',
+          class: 'game-stream',
+          callback: function (app, game_mod) {
+            game_mod.menu.hideSubMenus();
+            call_self.startGameStream();
+          }
+        }
+      ];
+
       if (obj?.game?.players?.length > 1) {
-        let menu_items = {
+        submenus.push({
+          parent: 'game-social',
+          text: 'Start Call',
+          id: 'start-group-video-chat',
+          class: 'start-group-video-chat',
+          callback: function (app, game_mod) {
+            call_self.gameModule = game_mod;
+
+            //Start Call
+            game_mod.menu.hideSubMenus();
+
+            if (game_mod?.room_obj && !call_self.room_obj) {
+              call_self.room_obj = Object.assign({}, game_mod.room_obj);
+            }
+
+            if (call_self?.room_obj) {
+              if (call_self.streams?.active) {
+                salert('Already in or establishing a call');
+                console.debug('SaitoTalk: ', call_self.room_obj);
+              } else {
+                call_self.initializeCallInterface({
+                  ui: call_self.room_obj.ui,
+                  audio: true,
+                  video: call_self.room_obj.ui == 'video'
+                });
+                call_self.streams?.start();
+              }
+            } else {
+              call_self.dialer.establishStunCallWithPeers(/*[...game_mod.game.players]*/);
+            }
+          }
+        });
+
+        return {
           id: 'game-social',
           text: 'Chat',
-          submenus: [
-            {
-              parent: 'game-social',
-              text: 'Start Call',
-              id: 'start-group-video-chat',
-              class: 'start-group-video-chat',
-              callback: function (app, game_mod) {
-                call_self.gameModule = game_mod;
-
-                //Start Call
-                game_mod.menu.hideSubMenus();
-
-                if (game_mod?.room_obj && !call_self.room_obj) {
-                  call_self.room_obj = Object.assign({}, game_mod.room_obj);
-                }
-
-                if (call_self?.room_obj) {
-                  if (call_self.streams?.active) {
-                    salert('Already in or establishing a call');
-                    console.debug('SaitoTalk: ', call_self.room_obj);
-                  } else {
-                    call_self.initializeCallInterface({
-                      ui: call_self.room_obj.ui,
-                      audio: true,
-                      video: call_self.room_obj.ui == 'video'
-                    });
-                    call_self.streams?.start();
-                  }
-                } else {
-                  call_self.dialer.establishStunCallWithPeers(/*[...game_mod.game.players]*/);
-                }
-              }
-            }
-          ]
+          submenus
         };
-
-        return menu_items;
       }
+
+      return {
+        id: 'game-game',
+        text: 'Game',
+        submenus
+      };
     }
 
     if (type === 'saito-link') {
@@ -550,7 +796,7 @@ class Videocall extends ModTemplate {
         if (pair[0] == 'stun_video_chat') {
           return {
             processLink: (link) => {
-              this.room_obj = JSON.parse(this.app.crypto.base64ToString(pair[1]));
+              this.room_obj = JSON.parse(this.app.crypto.base64ToString(pair[1].replace(/ /g, '+')));
               this.renderInto('.saito-overlay');
             }
           };
@@ -715,6 +961,18 @@ class Videocall extends ModTemplate {
 
     if (this.app.BROWSER != 1 && txmsg?.request === 'videocall-youtube-hls-relay') {
       return this.youtube.receiveRelay(txmsg, peer, mycallback);
+    }
+    if (this.app.BROWSER != 1 && txmsg?.request === 'videocall-twitter-open') {
+      return this.twitter.receiveOpen(txmsg, peer, mycallback);
+    }
+    if (this.app.BROWSER != 1 && txmsg?.request === 'videocall-twitter-segment') {
+      return this.twitter.receiveSegment(txmsg, peer, mycallback);
+    }
+    if (this.app.BROWSER != 1 && txmsg?.request === 'videocall-twitter-playlist') {
+      return this.twitter.receivePlaylist(txmsg, peer, mycallback);
+    }
+    if (this.app.BROWSER != 1 && txmsg?.request === 'videocall-twitter-close') {
+      return this.twitter.receiveClose(txmsg, peer, mycallback);
     }
 
     if (this.app.BROWSER === 1) {
@@ -1139,7 +1397,7 @@ class Videocall extends ModTemplate {
 
     this.CallInterface?.updateRoomLink?.();
     this.applyCameraProfile();
-    this.persistCallState();
+    this.persistBroadcastState();
     this.app.storage.saveOptions();
   }
 
@@ -1448,7 +1706,7 @@ class Videocall extends ModTemplate {
     let base64obj = this.app.crypto.stringToBase64(JSON.stringify(room_obj));
 
     let call_link = window.location.origin + '/videocall/';
-    call_link = `${call_link}?stun_video_chat=${base64obj}`;
+    call_link = `${call_link}?stun_video_chat=${encodeURIComponent(base64obj)}`;
 
     return call_link;
   }
@@ -1481,7 +1739,14 @@ class Videocall extends ModTemplate {
     return this.swarmcasts.toggleBroadcast();
   }
 
-  showSwarmcast() {
+  showBroadcastUi() {
+    const twitter_state = this.twitter?.broadcast_state;
+    if (twitter_state === 'starting' || twitter_state === 'broadcasting' || twitter_state === 'stopping') {
+      const TwitterOverlay = require('./lib/ui/overlays/twitter');
+      if (!this.twitterOverlay) this.twitterOverlay = new TwitterOverlay(this.app, this);
+      this.twitterOverlay.render();
+      return;
+    }
     const state = this.youtube?.state;
     if (state === 'starting' || state === 'broadcasting' || state === 'stopping' || this.youtube?.resuming) {
       const YoutubeOverlay = require('./lib/ui/overlays/youtube');
@@ -1490,6 +1755,10 @@ class Videocall extends ModTemplate {
       return;
     }
     return this.swarmcasts.showSetup();
+  }
+
+  showSwarmcast() {
+    return this.showBroadcastUi();
   }
 
   async startBroadcast(config) {
@@ -1502,10 +1771,6 @@ class Videocall extends ModTemplate {
 
   copyBroadcastLink() {
     return this.swarmcasts.copyBroadcastLink();
-  }
-
-  async openBroadcast() {
-    return this.swarmcasts.openBroadcast();
   }
 
   publishCallCameras() {
@@ -1534,6 +1799,20 @@ class Videocall extends ModTemplate {
 
   stopBroadcast() {
     return this.swarmcasts.stopBroadcast();
+  }
+
+  stopBroadcasts() {
+    try {
+      this.youtube?.stopBroadcast?.();
+    } catch (err) {
+      console.error(err);
+    }
+    try {
+      this.twitter?.stopBroadcast?.();
+    } catch (err) {
+      console.error(err);
+    }
+    return this.swarmcasts?.stopBroadcast?.();
   }
 
   departBroadcast() {
@@ -1608,17 +1887,55 @@ class Videocall extends ModTemplate {
 
     this.call_reconnect = true;
     this.youtubeResumeUrl = typeof session.youtube === 'string' ? session.youtube.trim() : '';
+    this.twitterResumePending = session.twitter === true;
+    this.deferCallInterface = true;
     this.initializeCallInterface({
       ui: this.room_obj.ui,
       audio,
-      video
+      video,
+      presentation: this.sessionPresentation(session)
     });
+    this.deferCallInterface = false;
     this.local_media_ready = Promise.resolve(this.streams?.start?.()).catch((err) => {
       console.error(err);
     });
-    this.confirmRestoredPlayback();
+    this.scheduleRestoredPresentation();
     if (this.isRelayConnected) this.reconnectRestoredCall();
     return this.room_obj;
+  }
+
+  scheduleRestoredPresentation() {
+    if (this.restoredPresentationScheduled) return;
+    this.restoredPresentationScheduled = true;
+    const connection = this.app?.connection;
+    if (typeof connection?.on !== 'function') {
+      this.presentRestoredInterface();
+      this.confirmRestoredPlayback();
+      return;
+    }
+    this.onRestoredPresentation = () => {
+      connection.removeListener('saito-render-complete', this.onRestoredPresentation);
+      this.onRestoredPresentation = null;
+      this.presentRestoredInterface();
+      this.confirmRestoredPlayback();
+    };
+    connection.on('saito-render-complete', this.onRestoredPresentation);
+  }
+
+  presentRestoredInterface() {
+    const settings = this.pendingInterface;
+    this.pendingInterface = null;
+    if (!settings || this.CallInterface || !this.streams?.active) return;
+    this.mountCallInterface(settings);
+  }
+
+  cancelRestoredPresentation() {
+    this.pendingInterface = null;
+    this.restoredPresentationScheduled = false;
+    if (this.onRestoredPresentation) {
+      this.app?.connection?.removeListener?.('saito-render-complete', this.onRestoredPresentation);
+      this.onRestoredPresentation = null;
+    }
   }
 
   confirmRestoredPlayback() {
@@ -1634,6 +1951,7 @@ class Videocall extends ModTemplate {
     if (typeof sconfirm === 'function') accepted = await sconfirm(message);
     if (!accepted) {
       this.youtubeResumeUrl = '';
+      this.twitterResumePending = false;
       this.playback_allowed = false;
       this.call_reconnect = false;
       if (this.streams?.active) await this.streams.leaveCall();
@@ -1642,10 +1960,93 @@ class Videocall extends ModTemplate {
     }
     this.playback_allowed = true;
     this.playRestoredMedia();
-    const youtubeUrl = this.youtubeResumeUrl;
-    this.youtubeResumeUrl = '';
-    if (youtubeUrl) this.youtube?.resumeAfterCall?.(youtubeUrl);
+    const media = this.requestRestoreMedia();
+    try {
+      await this.local_media_ready;
+    } catch (err) {
+      console.error(err);
+    }
+    try {
+      await this.restoreBroadcasts(await media);
+    } catch (err) {
+      console.error(err);
+    }
     return true;
+  }
+
+  requestRestoreMedia() {
+    const pending = {
+      call: this.local_media_ready || Promise.resolve(this.streams?.start?.()),
+      hls: null,
+      swarmcast: null
+    };
+    if (!this.local_media_ready) this.local_media_ready = pending.call;
+
+    const youtube = !!String(this.youtubeResumeUrl || '').trim();
+    const twitter = this.twitterResumePending === true;
+    if ((youtube || twitter) && globalThis.navigator?.mediaDevices?.getDisplayMedia) {
+      pending.hls = requestDisplayMedia(hlsCaptureConstraints({ youtube, twitter })).catch((err) => {
+        console.error(err);
+        return null;
+      });
+    }
+
+    const interfaceMode =
+      this.swarmcastNeedsResume === true ||
+      (this.swarmcast?.show === 'interface' && this.swarmcast?.broadcaster === this.publicKey);
+    if (interfaceMode && globalThis.navigator?.mediaDevices?.getDisplayMedia) {
+      const constraints = this.swarmcasts?.interfaceCaptureConstraints?.();
+      pending.swarmcast = requestDisplayMedia(constraints || { video: true, audio: false }).catch((err) => {
+        console.error(err);
+        return null;
+      });
+    }
+
+    return Promise.all([pending.call, pending.hls, pending.swarmcast]).then(([, hls, swarmcast]) => {
+      const youtubeStream = youtube && twitter ? null : hls;
+      const twitterStream = youtube && twitter ? null : hls;
+      if (youtube && twitter && hls) {
+        const [first, second] = distributeCapture(hls, 2);
+        return { youtube: first, twitter: second, swarmcast };
+      }
+      return {
+        youtube: youtube ? youtubeStream : null,
+        twitter: twitter ? twitterStream : null,
+        swarmcast
+      };
+    });
+  }
+
+  async restoreBroadcasts(media = {}) {
+    try {
+      const restoreSwarmcast = this.swarmcasts?.restoreBroadcast || this.swarmcasts?.restoreBroadcastPipeline;
+      await restoreSwarmcast?.call(this.swarmcasts, media.swarmcast);
+    } catch (err) {
+      console.error(err);
+    }
+    const youtubeUrl = this.youtubeResumeUrl;
+    if (youtubeUrl) {
+      try {
+        if (typeof this.youtube?.restoreBroadcast === 'function') {
+          this.youtube.restoreBroadcast(youtubeUrl, media.youtube);
+        } else {
+          this.youtube?.resumeAfterCall?.(youtubeUrl);
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    if (this.twitterResumePending) {
+      try {
+        if (typeof this.twitter?.restoreBroadcast === 'function') {
+          this.twitter.restoreBroadcast(media.twitter);
+        } else {
+          this.twitter?.resumeAfterCall?.();
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
   }
 
   playRestoredMedia() {
@@ -1682,6 +2083,11 @@ class Videocall extends ModTemplate {
     return entry || true;
   }
 
+  persistBroadcastState() {
+    this.persistCallState();
+    if (this.swarmcast) this.persistSwarmcastState();
+  }
+
   persistCallState() {
     const room = this.room_obj;
     if (!room?.call_id || !this.app?.options) return;
@@ -1696,6 +2102,10 @@ class Videocall extends ModTemplate {
       video: this.streams?.videoEnabled === true,
       audio: this.streams?.audioEnabled !== false,
       youtube: this.liveYoutubeUrl(),
+      twitter: this.liveTwitterActive(),
+      presentation:
+        this.activePresentation ||
+        (previous?.call_id === room.call_id ? this.sessionPresentation(previous) : this.sessionPresentation()),
       status: 'live',
       heartbeat: now
     };
@@ -1708,6 +2118,8 @@ class Videocall extends ModTemplate {
       previous.video === next.video &&
       previous.audio === next.audio &&
       (previous.youtube || '') === next.youtube &&
+      previous.twitter === next.twitter &&
+      (previous.presentation || '') === next.presentation &&
       previous.status === next.status;
     next.created_at = sameCall && Number(previous.created_at) ? previous.created_at : now;
     next.updated_at = sameContent ? previous.updated_at || next.created_at : now;
@@ -1716,9 +2128,29 @@ class Videocall extends ModTemplate {
   }
 
   liveYoutubeUrl() {
+    const pending = String(this.youtubeResumeUrl || '').trim();
+    if (pending) return pending;
+    if (this.youtube?.resuming) {
+      const resume = String(this.youtube.resumeUrl || this.youtube.ingestionUrl || '').trim();
+      if (resume) return resume;
+    }
     const state = this.youtube?.state;
     if (state !== 'starting' && state !== 'broadcasting') return '';
     return String(this.youtube.ingestionUrl || '').trim();
+  }
+
+  liveTwitterActive() {
+    if (this.twitterResumePending) return true;
+    const state = this.twitter?.broadcast_state;
+    return state === 'starting' || state === 'broadcasting';
+  }
+
+  clearYoutubeResume() {
+    this.youtubeResumeUrl = '';
+  }
+
+  clearTwitterResume() {
+    this.twitterResumePending = false;
   }
 
   touchCallSession() {
@@ -1802,12 +2234,12 @@ class Videocall extends ModTemplate {
     const publication = restorePublication(this, record);
     if (!publication) return null;
     this.ownSwarmcastRecovery();
-    if (this.swarmcastNeedsResume) this.swarmcasts.showResume();
-    else if (publication.parent) publication.joinNewParent(publication.parent).catch((err) => console.error(err));
+    this.swarmcastPipelineRestored = false;
+    if (publication.parent) publication.joinNewParent(publication.parent).catch((err) => console.error(err));
     else if (publication.broadcaster && publication.broadcaster !== publication.selfKey()) {
       publication.joinNewParent(publication.broadcaster).catch((err) => console.error(err));
     }
-    this.confirmRestoredPlayback();
+    this.scheduleRestoredPresentation();
     return publication;
   }
 
@@ -1854,9 +2286,16 @@ class Videocall extends ModTemplate {
       return;
     };
 
-    expressapp.get('/' + encodeURI(this.returnSlug()), servePage);
-    expressapp.get('/' + encodeURI(this.returnSlug()) + '/swarmcast/:publicationId', servePage);
-    expressapp.use('/' + encodeURI(this.returnSlug()), express.static(webdir));
+    const slug = '/' + encodeURI(this.returnSlug());
+    expressapp.get(slug + '/x-hls/:token/live.m3u8', (req, res) => {
+      this.twitter.servePlaylist(req, res);
+    });
+    expressapp.get(slug + '/x-hls/:token/:name', (req, res) => {
+      this.twitter.serveSegment(req, res);
+    });
+    expressapp.get(slug, servePage);
+    expressapp.get(slug + '/swarmcast/:publicationId', servePage);
+    expressapp.use(slug, express.static(webdir));
   }
 }
 

@@ -2802,6 +2802,10 @@ class GameQueue {
           entry.data = data;
         }
 
+        if (typeof game_self.refreshPlayerAvatars === 'function') {
+          game_self.refreshPlayerAvatars();
+        }
+
         return 1;
       }
       return 1;
@@ -2843,6 +2847,9 @@ class GameQueue {
             }
 
             if (!Array.isArray(txs) || txs.length === 0) {
+              if (rec.auto) {
+                continue;
+              }
               salert('Game not Loaded: player could not load required NFT.');
               game_self.addMove(
                 `AVAILABLE_NFTS\t${playerkey}\t${JSON.stringify({ error: 1, nft_id })}`

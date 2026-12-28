@@ -12,6 +12,11 @@ import { Saito } from '../app';
 import Block from '../block';
 import Slip from '../slip';
 import { SlipType } from 'saito-js/lib/slip';
+import { pbkdf2Sync } from 'crypto';
+import node_cryptojs from 'node-cryptojs-aes';
+
+const CryptoJS = node_cryptojs.CryptoJS;
+const JsonFormatter = node_cryptojs.JsonFormatter;
 
 // SQLITE_OPEN_NOFOLLOW is supported by the bundled SQLite version but is not
 // currently exported by the sqlite3 JavaScript binding.
@@ -134,14 +139,20 @@ class StorageCore extends Storage {
       throw error;
     }
     if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
-      const error = new Error('Invalid SQLite data directory: symlinks and non-directories are rejected');
+      const error = new Error(
+        'Invalid SQLite data directory: symlinks and non-directories are rejected'
+      );
       (error as any).code = 'SQLITE_PATH_SECURITY';
       throw error;
     }
 
     const filename = path.resolve(dataDir, `${dbname}.sq3`);
     const relative = path.relative(dataDir, filename);
-    if (relative !== `${dbname}.sq3` || path.isAbsolute(relative) || relative.startsWith(`..${path.sep}`)) {
+    if (
+      relative !== `${dbname}.sq3` ||
+      path.isAbsolute(relative) ||
+      relative.startsWith(`..${path.sep}`)
+    ) {
       const error = new Error('SQLite database path escapes the configured data directory');
       (error as any).code = 'SQLITE_PATH_SECURITY';
       throw error;
@@ -360,10 +371,11 @@ class StorageCore extends Storage {
   }
 
   //
-  // a private key which already looks like a private key is used as-is, anything else is
-  // assumed to be ciphertext and needs SAITO_PASS to unlock. mutates the options in place.
+  // a private key which already looks like a private key is used as-is.
+  // WK1: is AES-256-GCM. Any other non-hex value is legacy CryptoJS ciphertext.
+  // mutates the options in place.
   //
-  decryptWalletPrivateKey(options) {
+  async decryptWalletPrivateKey(options) {
     if (!options || !options.wallet) {
       return;
     }
@@ -388,8 +400,25 @@ class StorageCore extends Storage {
       }
 
       let decrypted = '';
+      const standard = typeof stored === 'string' && stored.startsWith('WK1:');
       try {
-        decrypted = this.app.crypto.aesDecrypt(stored, secret);
+        if (standard) {
+          // loadOptions runs before app.core exists. Resolve the package from
+          // saito-js, which is what initS imports, then call its decrypt export.
+          const { createRequire } = await import('module');
+          const requireFromSaitoJs = createRequire(require.resolve('saito-js/index.node'));
+          const wasmModule: any = await import(requireFromSaitoJs.resolve('saito-wasm/pkg/node'));
+          const wasm = wasmModule.default || wasmModule;
+          const password = process.env.SAITO_PASS ?? '';
+          const key = pbkdf2Sync(password, 'saito-wallet-key-v1', 100000, 32, 'sha256');
+          const raw = Buffer.from(stored.slice(4), 'base64');
+          decrypted = Buffer.from(wasm.decrypt(key, raw)).toString('utf8');
+        } else {
+          // Deprecated 2026-12-07: CryptoJS wallet-key ciphertext. Read-only so
+          // existing files still unlock. Remove once those keys have been saved as WK1.
+          const de = CryptoJS.AES.decrypt(stored, secret, { format: JsonFormatter });
+          decrypted = CryptoJS.enc.Utf8.stringify(de);
+        }
       } catch (err) {
         decrypted = '';
       }
@@ -421,11 +450,18 @@ class StorageCore extends Storage {
           .toString();
 
         //
-        // legacy format : the whole options file was encrypted. we read it here so the node
-        // still starts, and the next save rewrites it as plaintext json with only the
-        // wallet private key encrypted.
+        // Deprecated 2026-12-07: the whole options file was CryptoJS-encrypted.
+        // Read-only so an old install still starts. The next save rewrites plaintext
+        // JSON with a WK1 wallet key. Remove this load once those files are gone.
         //
-        if (this.app.crypto.isAesEncrypted(optionsfile)) {
+        let legacyWholeFile = false;
+        try {
+          const parsedOptions = JSON.parse(optionsfile);
+          legacyWholeFile = !!(parsedOptions && parsedOptions.ct);
+        } catch (err) {
+          legacyWholeFile = false;
+        }
+        if (legacyWholeFile) {
           const secret = this.returnOptionsSecret();
           if (!secret) {
             throw new Error(
@@ -434,7 +470,8 @@ class StorageCore extends Storage {
             );
           }
           try {
-            optionsfile = this.app.crypto.aesDecrypt(optionsfile, secret);
+            const de = CryptoJS.AES.decrypt(optionsfile, secret, { format: JsonFormatter });
+            optionsfile = CryptoJS.enc.Utf8.stringify(de);
           } catch (err) {
             optionsfile = '';
           }
@@ -455,7 +492,7 @@ class StorageCore extends Storage {
         }
 
         const options = JSON.parse(optionsfile);
-        this.decryptWalletPrivateKey(options);
+        await this.decryptWalletPrivateKey(options);
 
         this.app.options = Object.assign(this.app.options, options);
 
@@ -544,7 +581,7 @@ class StorageCore extends Storage {
 
   //
   // returns app.options as it should be written to disk. when SAITO_PASS is set the wallet
-  // private key is swapped for its ciphertext in a shallow copy, so the running app keeps
+  // private key is swapped for WK1 ciphertext in a shallow copy, so the running app keeps
   // holding the plaintext key.
   //
   //
@@ -671,9 +708,12 @@ class StorageCore extends Storage {
 
     options.wallet = Object.assign({}, options.wallet);
 
+    const password = process.env.SAITO_PASS ?? '';
+    const key = pbkdf2Sync(password, 'saito-wallet-key-v1', 100000, 32, 'sha256');
     for (const field of ['privateKey', 'privatekey']) {
       if (this.isValidPrivateKey(options.wallet[field])) {
-        options.wallet[field] = this.app.crypto.aesEncrypt(options.wallet[field], secret);
+        const encrypted = this.app.crypto.encrypt(key, Buffer.from(options.wallet[field], 'utf8'));
+        options.wallet[field] = 'WK1:' + Buffer.from(encrypted).toString('base64');
       }
     }
 

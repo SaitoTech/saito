@@ -400,10 +400,21 @@ Useful declarations for game stats
   gap: 0.833rem;
 }
 
+.debug-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.833rem;
+}
+
 .debug_overlay button {
   margin: auto;
   padding-left: 1.667rem;
   padding-right: 1.667rem;
+}
+
+.debug-actions button {
+  margin: 0;
 }
 
 @media screen and (max-width: 600px) {

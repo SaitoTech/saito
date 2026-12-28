@@ -512,14 +512,6 @@ class Browser {
     return keys;
   }
 
-  async returnInviteLink(email = '') {
-    let { protocol, host, port } = this.app.options.peers[0];
-    let url_payload = encodeURIComponent(
-      this.app.crypto.stringToBase64(JSON.stringify(await this.returnInviteObject(email)))
-    );
-    return `${protocol}://${host}:${port}/r?i=${url_payload}`;
-  }
-
   createEventInviteLink(event) {
     let obj = Object.assign({}, event);
     delete obj.privateKey;
@@ -527,7 +519,7 @@ class Browser {
     let base64obj = this.app.crypto.stringToBase64(JSON.stringify(obj));
 
     let call_link = window.location.origin + '/redsquare/';
-    call_link = `${call_link}?event=${base64obj}`;
+    call_link = `${call_link}?event=${encodeURIComponent(base64obj)}`;
 
     return call_link;
   }
@@ -701,22 +693,6 @@ class Browser {
       }
     };
     window.addEventListener('storage', onLocalStorageEvent, false);
-  }
-
-  async returnInviteObject(email = '') {
-    //
-    // this informaton is in the email link provided by the user
-    // to their friends.
-    //
-    const obj = {};
-    obj.publicKey = await this.app.wallet.getPublicKey();
-    obj.bundle = '';
-    obj.email = email;
-    if (this.app.options.bundle != '') {
-      obj.bundle = this.app.options.bundle;
-    }
-
-    return obj;
   }
 
   //

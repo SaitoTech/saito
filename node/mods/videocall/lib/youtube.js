@@ -1,3 +1,5 @@
+const { youtubeCaptureConstraints, requestDisplayMedia } = require('./broadcast-capture');
+
 const LABELS = {
   idle: 'Not configured',
   preparing: 'Preparing',
@@ -14,11 +16,8 @@ const RELAY_UNAVAILABLE = 'YouTube streaming is unavailable because no connected
 const MAX_RELAY_BYTES = 8 * 1024 * 1024;
 const RELAY_TIMEOUT_MS = 15000;
 
-function createId() {
-  const bytes = new Uint8Array(8);
-  const webcrypto = globalThis.crypto || require('crypto').webcrypto;
-  webcrypto.getRandomValues(bytes);
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+function createId(app) {
+  return app.crypto.hash(Math.random().toString(32)).substring(0, 16);
 }
 
 function endpoint(value) {
@@ -164,12 +163,13 @@ class YouTube {
     this.relayPublicKey = '';
     this.resuming = false;
     this.resumeUrl = '';
+    this.resumeStream = null;
     this.resumeTimer = null;
     this.packageIds = new Set();
     this.inflight = new Map();
     this.onCaptureEnded = (event) => {
       log('info', this.attemptId, 'capture track ended', { kind: event?.target?.kind || 'unknown' });
-      this.stopStream();
+      this.stopBroadcast();
     };
     log('info', '', 'domain object initialized');
   }
@@ -178,7 +178,7 @@ class YouTube {
     return LABELS[this.state] || this.state;
   }
 
-  setupStream() {
+  configure() {
     if (this.state === 'preparing' || this.state === 'starting' || this.state === 'broadcasting' || this.state === 'stopping') {
       return;
     }
@@ -192,7 +192,7 @@ class YouTube {
     this.prepare();
   }
 
-  startStream(ingestionUrl) {
+  startBroadcast(ingestionUrl, stream) {
     if (
       this.state === 'preparing' ||
       this.state === 'starting' ||
@@ -201,13 +201,15 @@ class YouTube {
       this.releasePromise
     ) {
       log('warn', this.attemptId, 'start ignored', { state: this.state, cleanupInProgress: !!this.releasePromise });
+      stream?.getTracks?.().forEach((track) => track.stop?.());
       return;
     }
-    this.attemptId = createId();
+    this.attemptId = createId(this.mod.app);
     log('info', this.attemptId, 'start action invoked');
     if (!this.relayPublicKey) {
       if (this.resuming) {
         log('info', this.attemptId, 'resume waiting for a relay');
+        this.resumeStream = stream || this.resumeStream;
         return;
       }
       log('warn', this.attemptId, 'start ignored because no relay is connected');
@@ -223,14 +225,19 @@ class YouTube {
     }
     log('info', this.attemptId, 'stream URL validation succeeded', { hostname: inspected.hostname, pathname: inspected.pathname });
     this.rememberIngestion(inspected.base);
+    this.ingestionUrl = inspected.base;
+    this.controller = new AbortController();
+    if (stream) {
+      this.setState('starting', 'Restoring screen capture.', 'display capture restored');
+      this.consume(Promise.resolve(stream));
+      return;
+    }
     const devices = globalThis.navigator?.mediaDevices;
     if (!devices?.getDisplayMedia) {
       log('error', this.attemptId, 'getDisplayMedia is unavailable');
       this.fail('This browser cannot share a screen.', 'display capture unavailable');
       return;
     }
-    this.ingestionUrl = inspected.base;
-    this.controller = new AbortController();
     this.setState('starting', 'Choose a screen, window, or tab.', 'display capture requested');
     let requested;
     try {
@@ -238,13 +245,7 @@ class YouTube {
         audio: true,
         video: 'ideal 30fps'
       });
-      requested = devices.getDisplayMedia({
-        video: { frameRate: { ideal: 30, max: 30 } },
-        audio: true,
-        systemAudio: 'include',
-        selfBrowserSurface: 'include',
-        monitorTypeSurfaces: 'include'
-      });
+      requested = requestDisplayMedia(youtubeCaptureConstraints());
     } catch (err) {
       log('error', this.attemptId, 'getDisplayMedia threw before the picker', describeError(err));
       this.fail('This browser cannot share a screen.', 'getDisplayMedia threw');
@@ -253,7 +254,7 @@ class YouTube {
     this.consume(requested);
   }
 
-  stopStream() {
+  stopBroadcast() {
     this.finishResume(false);
     if (this.state !== 'starting' && this.state !== 'broadcasting') {
       log('warn', this.attemptId, 'stop ignored', { state: this.state });
@@ -274,7 +275,7 @@ class YouTube {
 
   async prepare() {
     const generation = this.generation;
-    this.attemptId = this.attemptId || createId();
+    this.attemptId = this.attemptId || createId(this.mod.app);
     log('info', this.attemptId, 'setup started');
     this.setState('preparing', 'Checking this browser.', 'setup started');
     try {
@@ -541,7 +542,7 @@ class YouTube {
       this.fail('The broadcast has no audio.', 'missing audio track');
       return;
     }
-    const session = createId();
+    const session = createId(this.mod.app);
     this.segments = new library.ConcurrentRunner(5);
     this.playlist = Promise.resolve();
     this.outstanding = 0;
@@ -803,7 +804,7 @@ class YouTube {
   }
 
   async postToRelay(kind, name, buffer, generation) {
-    const id = createId();
+    const id = createId(this.mod.app);
     this.packageIds.add(id);
     const payload = {
       action: 'upload',
@@ -1026,6 +1027,7 @@ class YouTube {
   fail(message, reason) {
     const resumed = this.resuming;
     this.finishResume(false);
+    if (resumed) this.mod?.clearYoutubeResume?.();
     if (this.state !== 'error') this.setState('error', message, reason || message);
     else this.detail = message;
     this.notify();
@@ -1033,11 +1035,16 @@ class YouTube {
     this.release();
   }
 
-  resumeAfterCall(url) {
+  restoreBroadcast(url, stream) {
     const value = String(url || '').trim();
     if (!value) return;
+    if (this.resuming || this.state === 'starting' || this.state === 'broadcasting') {
+      stream?.getTracks?.().forEach((track) => track.stop?.());
+      return;
+    }
     this.finishResume(false);
     this.resumeUrl = value;
+    this.resumeStream = stream || null;
     this.resuming = true;
     this.resumeTimer = setTimeout(() => {
       if (!this.resuming || this.state === 'starting' || this.state === 'broadcasting') return;
@@ -1052,16 +1059,22 @@ class YouTube {
   continueResume() {
     if (!this.resuming || !this.resumeUrl || !this.relayPublicKey) return;
     const url = this.resumeUrl;
+    const stream = this.resumeStream;
     this.resumeUrl = '';
+    this.resumeStream = null;
     clearTimeout(this.resumeTimer);
     this.resumeTimer = null;
-    this.startStream(url);
+    this.startBroadcast(url, stream);
   }
 
   finishResume(announce) {
     const resumed = this.resuming;
     this.resuming = false;
     this.resumeUrl = '';
+    if (this.resumeStream) {
+      this.resumeStream.getTracks?.().forEach((track) => track.stop?.());
+      this.resumeStream = null;
+    }
     clearTimeout(this.resumeTimer);
     this.resumeTimer = null;
     if (announce && resumed) this.announceResumeFailed();
@@ -1077,13 +1090,17 @@ class YouTube {
 
   setState(state, detail, reason) {
     const previous = this.state;
-    if (state === 'broadcasting') this.resuming = false;
+    if (state === 'broadcasting') {
+      this.resuming = false;
+      this.mod?.clearYoutubeResume?.();
+    }
     this.state = state;
     this.detail = detail || '';
     log('info', this.attemptId, `state ${previous} -> ${state}`, { reason: reason || '', detail: this.detail });
     this.notify();
     this.mod?.setBroadcasting?.(!!this.mod.swarmcast);
-    this.mod?.persistCallState?.();
+    if (this.mod?.persistBroadcastState) this.mod.persistBroadcastState();
+    else this.mod?.persistCallState?.();
     if (previous !== 'broadcasting' && state === 'broadcasting') this.announceLive();
   }
 
@@ -1111,6 +1128,22 @@ class YouTube {
 
   notify() {
     if (typeof this.onstatus === 'function') this.onstatus();
+  }
+
+  setupStream() {
+    return this.configure();
+  }
+
+  startStream(ingestionUrl, stream) {
+    return this.startBroadcast(ingestionUrl, stream);
+  }
+
+  stopStream() {
+    return this.stopBroadcast();
+  }
+
+  resumeAfterCall(url, stream) {
+    return this.restoreBroadcast(url, stream);
   }
 }
 
@@ -1143,4 +1176,5 @@ function httpFailure(status) {
   return `YouTube returned HTTP ${status}.`;
 }
 
+YouTube.createId = createId;
 module.exports = YouTube;

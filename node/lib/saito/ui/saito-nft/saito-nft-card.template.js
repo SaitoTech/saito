@@ -1,6 +1,12 @@
 module.exports = (app, mod, nft) => {
   const units = Number(nft.getTotalAmount()).toLocaleString();
-  const can_toggle = !!(nft.css || nft.js || nft.returnType() === 'saito-app');
+  const nft_type = typeof nft.returnType === 'function' ? nft.returnType() : '';
+  const can_toggle = !!(
+    nft.css ||
+    nft.js ||
+    nft.returnType() === 'saito-app' ||
+    (nft_type && app.modules?.respondTo?.('saito-enable-nft', { nft_type })?.length)
+  );
   const enabled = (app.options?.permissions?.nfts || []).includes(nft.tx_sig);
   const current = enabled ? 'Enabled' : 'Disabled';
   const alt = enabled ? 'Disabled' : 'Enabled';

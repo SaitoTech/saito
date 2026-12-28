@@ -4,30 +4,39 @@ async function signEmailVerification(app, email, publickey) {
   return { message, signature };
 }
 
-async function verifyEmail(app, email, publickey) {
+async function verifyEmail(app, email, publickey, shortCode = '') {
   const { message, signature } = await signEmailVerification(app, email, publickey);
   const link = verificationLink(app, signature);
+  // QA: lay users could not type or reliably copy the 128-character code, so
+  // the email leads with the link and, when the server issued one, a 6-digit
+  // code. QA 20 Dec: the 128-character code for older clients is only added
+  // when there is no link; with a link it looked like spam and the link
+  // already carries it.
   const text = [
-    'A request was made to verify this email address for SaitoSign document signing.',
+    'Hello,',
+    '',
+    'You were asked to confirm this email address before signing a document with SaitoSign.',
     '',
     ...(link
-      ? ['To verify your email address, click the link below:', '', link, '']
+      ? ['Click this link to confirm it is you:', '', link, '']
       : []),
-    'If you are completing verification manually, enter the following code in SaitoSign:',
-    '',
-    signature,
-    '',
-    'This verification link and code are intended only for the recipient of this email. If you did not request this verification, you can safely ignore this message.',
+    ...(shortCode
+      ? [link ? 'Or type this 6-digit code into SaitoSign:' : 'Type this 6-digit code into SaitoSign:', '', `    ${shortCode}`, '', 'The code works for 30 minutes.', '']
+      : ['Or copy this code into SaitoSign:', '', signature, '']),
+    'If you did not ask for this, you can ignore this email. Nobody can sign as you without it.',
     '',
     'Thanks,',
-    'SaitoSign'
+    'SaitoSign',
+    ...(shortCode && !link
+      ? ['', '', 'For older versions of SaitoSign, the full code is:', signature]
+      : [])
   ].join('\n');
 
   const mail = app.modules.returnModule('MailRelay');
   Promise.resolve(mail.sendMail({
     to: email,
     from: 'SaitoSign <no-reply@saito.tech>',
-    subject: 'Verify your email for SaitoSign',
+    subject: shortCode ? `Your SaitoSign code: ${shortCode}` : 'Verify your email for SaitoSign',
     text,
     ishtml: false
   })).catch((err) => console.error(err));
@@ -405,6 +414,7 @@ function imageEvidence(app, user) {
 }
 
 const { configuredPublicOrigin } = require('./recovery');
+const { rememberedName } = require('./known-signers');
 
 const verificationCache = new WeakMap();
 
@@ -583,8 +593,14 @@ function myKeychainEmail(app) {
       continue;
     }
     const keys = walletKeys(app);
+    // QA 20 Dec: use the name the person typed for themselves before
+    // ("Arnold Shuchat"), not one made from the email ("ashuchat").
+    // QA 21 Dec: when no real name is known, say so (named: false), so the
+    // sender is asked for it instead of signing as "ashuchat".
+    const typed = rememberedName(app, email);
     return {
-      name: nameFromEmail(email) || email,
+      name: typed || nameFromEmail(email) || email,
+      named: Boolean(typed),
       email,
       publickey: keys[keys.length - 1]
     };
@@ -616,6 +632,11 @@ function rememberEmail(app, publickey, email) {
     data.identifier = '';
   }
   app.keychain.addKey(key, data);
+  // QA 22 Dec: confirming an email must not lose the full name typed for it.
+  const { rememberedName, dropCachedSigner } = require('./known-signers');
+  if (!rememberedName(app, address)) {
+    dropCachedSigner(app, address);
+  }
 }
 
 function emailVerificationMessage(email, publickey) {
@@ -984,8 +1005,53 @@ function collectedSignatures(record) {
   return list;
 }
 
-function serverFinalizationMessage(app, record) {
-  return `Request received for finalization of documents ${canonicalJSON(contractDocuments(app, record))} with signatures ${canonicalJSON(collectedSignatures(record))}`;
+// Version 2 also covers the completion time. In version 1 the time stood
+// beside the signature, so it could be changed without breaking it.
+function serverFinalizationMessage(app, record, finalizedAt = '') {
+  return `Request received for finalization of documents ${canonicalJSON(contractDocuments(app, record))} with signatures ${canonicalJSON(collectedSignatures(record))}${finalizedAt ? ` at ${finalizedAt}` : ''}`;
+}
+
+// QA 23 Dec (Arnold): record when each signer finished everything they had to
+// sign. One time per person; single signatures and initials are not timed.
+function signerCompletionMessage(record, index, completedAt) {
+  const user = record?.users?.[index];
+  const signatures = (Array.isArray(user?.signatures) ? user.signatures : [])
+    .map((entry) => ({ id: Number(entry?.id), signature: String(entry?.signature || '') }))
+    .sort((left, right) => left.id - right.id);
+  return `SaitoSign signer ${index} completed document ${String(record?.hash || '')} with publickey ${String(user?.publickey || '').trim()} and signatures ${canonicalJSON(signatures)} at ${completedAt}`;
+}
+
+function signerFinished(app, record, index) {
+  const user = record?.users?.[index];
+  const mine = requiredActions(record?.actions).filter((action) => Number(action.user) === index);
+  return Boolean(user) && mine.length > 0
+    && mine.every((action) => verifyActionSignature(app, action, user, record) === true);
+}
+
+function signerCompletedAt(app, record, index, serverKey) {
+  const key = String(serverKey || '').trim();
+  const entry = (Array.isArray(record?.signerCompletions) ? record.signerCompletions : [])
+    .find((item) => Number(item?.user) === index);
+  if (!key || !entry?.signature || String(entry.publickey || '').trim() !== key || !entry.completed_at) {
+    return '';
+  }
+  const message = signerCompletionMessage(record, index, entry.completed_at);
+  return app.crypto.verifyMessage(message, entry.signature, key) === true ? String(entry.completed_at) : '';
+}
+
+// Called by the server right after it accepted this signer's signatures.
+async function stampSignerCompletion(app, record, index, serverPublicKey, now = Date.now()) {
+  const serverKey = String(serverPublicKey || '').trim();
+  if (!serverKey || record?.serverFinalization || !signerFinished(app, record, index)
+    || signerCompletedAt(app, record, index, serverKey)) {
+    return false;
+  }
+  const completed_at = new Date(now).toISOString();
+  const signature = app.crypto.signMessage(signerCompletionMessage(record, index, completed_at), await app.wallet.getPrivateKey());
+  record.signerCompletions = (Array.isArray(record.signerCompletions) ? record.signerCompletions : [])
+    .filter((item) => Number(item?.user) !== index)
+    .concat({ user: index, completed_at, publickey: serverKey, signature });
+  return true;
 }
 
 function emailServerKeys(record) {
@@ -1012,7 +1078,8 @@ function verifyServerAttestation(app, record, expectedServerKey) {
   const key = String(proof.publickey || '').trim();
   const signature = String(proof.signature || '');
   const message = String(proof.message || '');
-  if (Number(proof.version) !== 1 || !key || !signature || !message || !String(proof.finalized_at || '').trim()) {
+  const version = Number(proof.version);
+  if ((version !== 1 && version !== 2) || !key || !signature || !message || !String(proof.finalized_at || '').trim()) {
     return false;
   }
   const expected = String(expectedServerKey || '').trim();
@@ -1026,7 +1093,7 @@ function verifyServerAttestation(app, record, expectedServerKey) {
   if (!expected && !known.length) {
     return false;
   }
-  if (message !== serverFinalizationMessage(app, record)) {
+  if (message !== serverFinalizationMessage(app, record, version === 2 ? proof.finalized_at : '')) {
     return false;
   }
   return app.crypto.verifyMessage(message, signature, key) === true;
@@ -1102,14 +1169,15 @@ async function createServerFinalization(app, record, serverPublicKey, now = Date
     return { created: false, incomplete: true };
   }
   const privateKey = await app.wallet.getPrivateKey();
-  const message = serverFinalizationMessage(app, record);
+  const finalized_at = new Date(now).toISOString();
+  const message = serverFinalizationMessage(app, record, finalized_at);
   const signature = app.crypto.signMessage(message, privateKey);
   record.serverFinalization = {
-    version: 1,
+    version: 2,
     publickey: serverKey,
     message,
     signature,
-    finalized_at: new Date(now).toISOString()
+    finalized_at
   };
   if (verifyServerAttestation(app, record, serverKey) !== true) {
     delete record.serverFinalization;
@@ -1175,6 +1243,8 @@ module.exports = {
   collectedSignatures,
   serverFinalizationMessage,
   serverFinalizationReady,
+  signerCompletedAt,
+  stampSignerCompletion,
   createServerFinalization,
   verifyServerAttestation
 };

@@ -139,6 +139,10 @@
   background: color-mix(in srgb, var(--saito-primary) 14%, var(--saito-secondary));
 }
 
+.saitosign-publish .option[data-plan="premium"] {
+  display: none;
+}
+
 .saitosign-publish .kicker {
   color: var(--saito-primary);
   font-family: var(--saito-font-heavy);
@@ -652,7 +656,8 @@
 }
 
 .saitosign-publish .signing-table {
-  width: 100%;
+  width: calc(100% - 2.4rem);
+  margin-inline: 1.2rem;
   border-collapse: collapse;
   color: var(--saito-foreground);
   font-size: var(--font-size-medium);
@@ -665,6 +670,16 @@
   border-bottom: 1px solid var(--saito-border);
   text-align: left;
   vertical-align: top;
+}
+
+.saitosign-publish .signing-table th:first-child,
+.saitosign-publish .signing-table td:first-child {
+  padding-left: 0;
+}
+
+.saitosign-publish .signing-table th:last-child,
+.saitosign-publish .signing-table td:last-child {
+  padding-right: 0;
 }
 
 .saitosign-publish .signing-table th {
@@ -711,6 +726,15 @@
   max-width: 52rem;
   margin: 0 auto;
   text-align: center;
+}
+
+.saitosign-publish .step[data-step="share-sent"] .share-result {
+  max-width: 88rem;
+}
+
+.saitosign-publish .step[data-step="share-sent"] .share-status,
+.saitosign-publish .step[data-step="share-sent"] .share-confirm .share-instruction {
+  white-space: nowrap;
 }
 
 .saitosign-publish .share-confirm {
@@ -807,7 +831,7 @@
   outline: none;
 }
 
-.saitosign-publish .share-fallback .share-text-link[data-publish-action="download-completed"] {
+.saitosign-publish .share-instruction .share-text-link[data-publish-action="download-completed"] {
   color: var(--saito-primary);
   font-family: var(--saito-font-medium);
   font-size: var(--font-size-medium);
@@ -1885,6 +1909,11 @@
     width: calc(100vw - 2rem);
   }
 
+  .saitosign-publish .step[data-step="share-sent"] .share-status,
+  .saitosign-publish .step[data-step="share-sent"] .share-confirm .share-instruction {
+    white-space: normal;
+  }
+
   .saitosign-publish .choice,
   .saitosign-publish .verify-flow,
   .saitosign-publish .status-choices,
@@ -2181,4 +2210,55 @@
   border-radius: var(--saito-radius);
   background: var(--saito-background);
   color: var(--saito-foreground);
+}
+
+/* QA: optional identity checks on the "Ready to send?" screen. */
+.saitosign-publish .ready-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem 2.4rem;
+  margin: var(--saito-space-md, 1.6rem) 0 0;
+  padding: 1.2rem 1.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--saito-radius, 0.6rem);
+}
+
+.saitosign-publish .ready-checks legend {
+  padding: 0 0.6rem;
+  color: var(--saito-muted-foreground);
+  font-size: 1.4rem;
+}
+
+.saitosign-publish .ready-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8rem;
+  cursor: pointer;
+}
+
+.saitosign-publish .ready-check input {
+  width: 1.8rem;
+  height: 1.8rem;
+  accent-color: var(--saito-primary);
+}
+
+.saitosign-publish .saito-text-link.share-evidence {
+  align-self: center;
+}
+
+.saitosign-publish .share-downloads {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--saito-space-sm);
+  width: min(100%, 36rem);
+  margin: 0 auto;
+}
+
+.saitosign-publish .share-download-note {
+  margin: 0;
+  font-size: 1.4rem;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0.75;
 }

@@ -70,10 +70,10 @@ async function createRuntime(config, { offline = false, send, monitor = false, c
   app.blockchain = await S.getInstance().getBlockchain();
   app.blockchain.app = app;
   app.core = S.getInstance().getCore();
-  // The cores shipped with wbbot and staging hash the message internally.
-  // Passing a digest to these versions would double-hash game invitations.
-  if (['0.3.16', '0.3.18'].includes(require('saito-js/package.json').version)) {
-    app.crypto.verifySignature = app.core.crypto.verifySignature;
+  // A branch switch can leave the old runner's native packages installed.
+  // Reject that combination before signing a join or sending a consent DM.
+  if (!app.core.crypto.signHash || !app.core.crypto.encrypt || !app.core.crypto.decrypt) {
+    throw Error('Outdated Saito core. Run npm ci --include=dev from node/ before starting the runner.');
   }
   await app.wallet.initialize();
   await app.keychain.initialize();

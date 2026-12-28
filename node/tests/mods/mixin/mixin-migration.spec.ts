@@ -79,6 +79,20 @@ function wallet() {
 
 function cryptoHelpers() {
   return {
+    generateKeys: () => '11'.repeat(32),
+    generatePublicKey: (privateKey) => `pub-${String(privateKey).slice(0, 4)}`,
+    generateSharedSecret: () => 'ab'.repeat(32),
+    encrypt(key, plaintext) {
+      return Buffer.from(`gcm:${key.toString('hex')}:${plaintext.toString('utf8')}`);
+    },
+    decrypt(key, ciphertext) {
+      const text = Buffer.from(ciphertext).toString('utf8');
+      const prefix = `gcm:${key.toString('hex')}:`;
+      if (!text.startsWith(prefix)) {
+        throw new Error('authentication failed');
+      }
+      return Buffer.from(text.slice(prefix.length));
+    },
     encryptWithPublicKey(buf) {
       return Buffer.from(`enc:${buf.toString('utf8')}`);
     },

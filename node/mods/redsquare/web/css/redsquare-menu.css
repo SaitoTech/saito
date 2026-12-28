@@ -19,7 +19,7 @@
 
 /* Persistent selection — Saito menu-select only defines :hover, not .active */
 .menu .item.active {
-  background-color: var(--saito-accent);
+  background-color: color-mix(in srgb, var(--saito-primary) 12%, var(--saito-accent));
   color: var(--saito-accent-foreground);
 }
 

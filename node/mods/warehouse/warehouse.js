@@ -95,7 +95,7 @@ class Warehouse extends ModTemplate {
           }
           if (blk.transactions[i].msg.module) {
             tmodule = blk.transactions[i].msg.module;
-          } else if (this.app.crypto.isAesEncrypted(blk.transactions[i].msg)) {
+          } else if (this.app.crypto.isEncrypted(blk.transactions[i].msg)) {
             tmodule = 'Encrypted';
           }
         }

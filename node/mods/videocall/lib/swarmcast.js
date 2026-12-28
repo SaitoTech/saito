@@ -854,14 +854,18 @@ class Swarmcasts {
     notify('Broadcast stopped', 1500);
     return;
   }
-  this.showSetup();
+  this.configure();
   }
 
-  showSetup() {
+  configure() {
     const mod = this.mod;
     const SwarmcastSetup = require('./ui/overlays/swarmcast-setup');
     if (!this.setup) this.setup = new SwarmcastSetup(mod.app, mod);
     this.setup.render();
+  }
+
+  showSetup() {
+    return this.configure();
   }
 
   async startBroadcast(config) {
@@ -973,10 +977,7 @@ class Swarmcasts {
     notify('Choose something to show or hear', 2000);
     return false;
   }
-  const bytes = new Uint8Array(9);
-  const random = globalThis.crypto || require('crypto').webcrypto;
-  random.getRandomValues(bytes);
-  const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const id = mod.app.crypto.hash(Math.random().toString(32)).substring(0, 18);
   mod.swarmcastSelection = selection;
   mod.swarmcastCamera = new Map();
   mod.swarmcastMuted = new Map();
@@ -1116,6 +1117,7 @@ class Swarmcasts {
       mod.swarmcast.mod = mod;
       bindSwarmcastEvents(mod.swarmcast);
     }
+    if (mod._broadcastChangesBound) return;
 
   mod._onBroadcastStream = (entry) => this.noteBroadcastCamera(entry);
   mod._onBroadcastStreamRemoved = (entry) => {
@@ -1132,6 +1134,62 @@ class Swarmcasts {
   mod.app.connection.on('videocall-stream-removed', mod._onBroadcastStreamRemoved);
   mod.app.connection.on('videocall-peer-video-changed', mod._onBroadcastCamera);
   mod.app.connection.on('videocall-peer-audio-changed', mod._onBroadcastMute);
+  mod._broadcastChangesBound = true;
+  }
+
+  async restoreBroadcast(stream) {
+    return this.restoreBroadcastPipeline(stream);
+  }
+
+  async restoreBroadcastPipeline(stream) {
+    const mod = this.mod;
+    const publication = mod.swarmcast;
+    if (!publication || publication.ended || publication.departing) return false;
+    if (mod.swarmcastPipelineRestored) return true;
+    if (!mod.playback_allowed || !mod.streams?.active) return false;
+    if (publication.broadcaster !== mod.publicKey) {
+      mod.swarmcastPipelineRestored = true;
+      return true;
+    }
+
+    const config = mod.swarmcastConfig || {};
+    const selection = normalizeSelection(config);
+    const videoEntries = this.selectedEntries(selection.video);
+    mod.swarmcastSelection = selection;
+    mod.swarmcastCamera ||= new Map();
+    mod.swarmcastMuted ||= new Map();
+    this.applyBroadcastQuality(config, selection, videoEntries);
+    this.listenForBroadcastChanges();
+
+    if (selection.video.mode === 'interface' || publication.show === 'interface') {
+      try {
+        if (stream) await this.captureInterface(stream);
+        else await this.captureInterface();
+        for (const entry of this.selectedEntries(selection.audio)) this.noteAudio(entry);
+        this.bindBroadcastSources();
+        this.pushBroadcast();
+        mod.swarmcastNeedsResume = false;
+        this.setBroadcasting(true);
+        mod.persistSwarmcastState?.();
+        mod.swarmcastPipelineRestored = true;
+        return true;
+      } catch (err) {
+        console.error(err);
+        mod.swarmcastNeedsResume = true;
+        this.setBroadcasting(true);
+        this.showResume();
+        mod.swarmcastPipelineRestored = true;
+        return true;
+      }
+    }
+
+    this.publishCallCameras();
+    this.bindBroadcastSources();
+    this.setBroadcasting(true);
+    this.pushBroadcast();
+    mod.persistSwarmcastState?.();
+    mod.swarmcastPipelineRestored = true;
+    return true;
   }
 
   syncBroadcastSources() {
@@ -1291,17 +1349,9 @@ class Swarmcasts {
     this.pushBroadcast();
   }
 
-  async captureInterface() {
-    const mod = this.mod;
-    const devices = globalThis.navigator?.mediaDevices;
-    if (!devices?.getDisplayMedia) {
-      throw new Error('This browser cannot capture the call interface');
-    }
-    let limits = broadcastLimits(mod).interface;
-    const publication = mod.swarmcast?.id || 'none';
-    let stream;
-    try {
-      stream = await devices.getDisplayMedia({
+  interfaceCaptureConstraints() {
+    const limits = broadcastLimits(this.mod).interface;
+    return {
       video: {
         width: { max: limits.maxWidth },
         height: { max: limits.maxHeight },
@@ -1312,7 +1362,20 @@ class Swarmcasts {
       selfBrowserSurface: 'include',
       monitorTypeSurfaces: 'exclude',
       surfaceSwitching: 'exclude'
-      });
+    };
+  }
+
+  async captureInterface(provided) {
+    const mod = this.mod;
+    const devices = globalThis.navigator?.mediaDevices;
+    if (!provided && !devices?.getDisplayMedia) {
+      throw new Error('This browser cannot capture the call interface');
+    }
+    let limits = broadcastLimits(mod).interface;
+    const publication = mod.swarmcast?.id || 'none';
+    let stream;
+    try {
+      stream = provided || await devices.getDisplayMedia(this.interfaceCaptureConstraints());
     } catch (err) {
       broadcastDiagnostic('capture', {
         publication,
@@ -1617,7 +1680,7 @@ class Swarmcasts {
     const copy = bar?.querySelector('.swarmcast-live-copy');
     const settings = bar?.querySelector('.swarmcast-live-settings');
     if (copy) copy.onclick = () => this.copyBroadcastLink();
-    if (settings) settings.onclick = () => this.showSetup();
+    if (settings) settings.onclick = () => this.configure();
   }
 
   markLinkCopied() {
@@ -1637,6 +1700,8 @@ class Swarmcasts {
   mod.swarmcastLink = null;
   mod.swarmcastConfig = null;
   mod.swarmcastNeedsResume = false;
+  mod.swarmcastPipelineRestored = false;
+  mod._broadcastChangesBound = false;
   this.setBroadcasting(false);
   this.clearBroadcastSources();
   const forget = (name, listener) => {
@@ -1687,9 +1752,14 @@ class Swarmcasts {
     curtain.querySelector('button').onclick = async () => {
       try {
         await this.captureInterface();
+        const selection = mod.swarmcastSelection || normalizeSelection(mod.swarmcastConfig || {});
+        mod.swarmcastSelection = selection;
+        for (const entry of this.selectedEntries(selection.audio)) this.noteAudio(entry);
+        this.bindBroadcastSources();
         this.pushBroadcast();
         mod.swarmcastNeedsResume = false;
         curtain.remove();
+        this.setBroadcasting(true);
       } catch (err) {
         console.error(err);
       }
@@ -1982,6 +2052,9 @@ function restorePublication(mod, record) {
   mod.swarmcast = pub;
   mod.swarmcastLink = record.link || '';
   mod.swarmcastConfig = record.config || null;
+  mod.swarmcastSelection = record.config ? normalizeSelection(record.config) : null;
+  mod.swarmcastCamera = new Map();
+  mod.swarmcastMuted = new Map();
   mod.swarmcastNeedsResume = record.show === 'interface' && record.broadcaster === mod.publicKey;
   bindSwarmcastEvents(pub);
   return pub;

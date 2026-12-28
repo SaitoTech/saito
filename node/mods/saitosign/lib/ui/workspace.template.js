@@ -6,6 +6,15 @@ function escapeHTML(value) {
     .replace(/"/g, '&quot;');
 }
 
+function knownSignerList(people, id) {
+  const list = Array.isArray(people) ? people : [];
+  if (!list.length) {
+    return '';
+  }
+  const options = list.map((person) => `<option value="${escapeHTML(person.name)}" label="${escapeHTML(person.email)}"></option>`).join('');
+  return `<datalist id="${id}">${options}</datalist>`;
+}
+
 function pct(value) {
   return `${(Number(value) * 100).toFixed(2)}%`;
 }
@@ -28,7 +37,8 @@ function signersHTML(view) {
   const form = view.adding_signer
     ? `
       <form class="add-signer">
-        <input data-signer-name type="text" placeholder="name or email" aria-label="Signer name" autocomplete="name" />
+        <input data-signer-name type="text" placeholder="name or email" aria-label="Signer name" autocomplete="name" list="saitosign-known-signers-people" />
+        ${knownSignerList(view.known_signers, 'saitosign-known-signers-people')}
         <button type="submit" class="primary">Add</button>
       </form>
     `
@@ -59,9 +69,9 @@ function fieldListHTML(view) {
           (field) => `
             <li class="row${field.signed ? ' signed' : ''}${field.active ? ' active' : ''}${field.confirming ? ' confirming' : ''}${field.cue ? ' cue-target' : ''}">
               <button type="button" class="open" data-open-field="${field.id}"${field.active ? ' aria-current="true"' : ''}>
-                <i class="swatch" style="background:${field.signed ? 'var(--saitosign-signed-ink)' : field.color}" aria-hidden="true"></i>
+                <i class="swatch" style="background:${field.color}" aria-hidden="true"></i>
                 <span class="label">${escapeHTML(field.label)}</span>
-                ${field.cue ? '<span class="cue">CLICK HERE</span>' : ''}
+                ${field.cue ? '<span class="cue">SIGN</span>' : ''}
               </button>
             </li>
           `
@@ -109,7 +119,7 @@ function signersSectionHTML(view) {
 }
 
 function exportControl(view) {
-  if (view.signatures_uploaded) {
+  if (view.signatures_uploaded || view.sent) {
     return { show: true, verified: true, label: 'Check Status' };
   }
   if (view.finalized && view.signing_ready === false) {
@@ -129,9 +139,11 @@ function railHTML(view) {
         <p class="name">SaitoSign</p>
         <p class="file">${escapeHTML(view.file_name)}</p>
       </div>
+      ${view.invitee_name ? `<p class="invitee">For <strong>${escapeHTML(view.invitee_name)}</strong>${view.invitee_email ? `<br><span>${escapeHTML(view.invitee_email)}</span>` : ''}</p>` : ''}
       <p class="guide">${escapeHTML(view.guide)}</p>
       ${notice}
-      <button type="button" class="export primary" data-verify-identity>Verify Identity</button>
+      <button type="button" class="export primary" data-verify-identity>${view.invitee_name ? `Start as ${escapeHTML(view.invitee_name)}` : 'Start'}</button>
+      ${view.invitee_name ? `<button type="button" class="saito-text-link not-invitee" data-not-invitee>I'm not ${escapeHTML(view.invitee_name)}</button>` : ''}
     `;
   }
   const guide = view.guide;
@@ -166,7 +178,7 @@ function fieldsHTML(page) {
   const placed = page.fields
     .map(
       (field) => `
-        <button type="button" class="field${field.signed ? ' signed' : ''}${field.active ? ' active' : ''}${field.confirming ? ' confirming' : ''}" data-field-id="${field.id}" style="left:${pct(field.x)};top:${pct(field.y)};width:${pct(field.width)};height:${pct(field.height)}${field.signed ? '' : `;background:${field.color};border-color:${field.color}`}">
+        <button type="button" class="field${field.signed ? ' signed' : ''}${field.readonly ? ' readonly' : ''}${field.active ? ' active' : ''}${field.confirming ? ' confirming' : ''}" ${field.readonly ? 'tabindex="-1" aria-disabled="true"' : `data-field-id="${field.id}"`} data-box-type="${escapeHTML(field.type || '')}" style="left:${pct(field.x)};top:${pct(field.y)};width:${pct(field.width)};height:${pct(field.height)};--signer:${field.color}"${field.title ? ` title="${escapeHTML(field.title)}"` : ''}>
           <span class="text">${escapeHTML(field.label)}</span>
           ${handlesHTML(page.editable)}
         </button>
@@ -176,7 +188,7 @@ function fieldsHTML(page) {
 
   const draft = page.draft
     ? `
-      <div class="field draft active" style="left:${pct(page.draft.x)};top:${pct(page.draft.y)};width:${pct(page.draft.width)};height:${pct(page.draft.height)};background:${page.draft.color || ''};border-color:${page.draft.color || ''}">
+      <div class="field draft active" style="left:${pct(page.draft.x)};top:${pct(page.draft.y)};width:${pct(page.draft.width)};height:${pct(page.draft.height)};${page.draft.color ? `--signer:${page.draft.color}` : ''}">
         <span class="text">${escapeHTML(page.draft.label || '')}</span>
       </div>
     `

@@ -1,4 +1,5 @@
-const PROGRESS_MINIMUM_MS = 3000;
+// QA 21 Dec: long enough to read, without adding seconds to each signing.
+const PROGRESS_MINIMUM_MS = 1000;
 
 function progressHold(startedAt, now = Date.now()) {
   const started = Number(startedAt);
@@ -75,7 +76,7 @@ function requirementLines(actions, userIndex, pageCount) {
     const kind = type === 'initial' ? 'Initials' : 'Signature';
     const where = pagesCoverAll(pages, pageCount)
       ? 'all pages'
-      : `pages ${pages.join(', ')}`;
+      : `${pages.length === 1 ? 'page' : 'pages'} ${pages.join(', ')}`;
     lines.push(`${kind} required: ${where}`);
   });
   return lines;
@@ -131,10 +132,32 @@ function decideChoices() {
   `;
 }
 
+function downloadChoices() {
+  const button = (kind, action, label) => `<button type="button" class="saito-button-${kind}" data-publish-action="${action}">${label}</button>`;
+  return `<div class="share-downloads">
+      ${button('primary', 'download-completed', 'Download signed document')}
+      ${button('secondary', 'download-certificate', 'Download certificate')}
+      ${button('secondary', 'download-both', 'Both as one PDF')}
+      <p class="share-download-note">The certificate records who signed and when. "Both as one PDF" suits a final, executed contract.</p>
+      <button type="button" class="saito-text-link share-evidence" data-publish-action="download-evidence">Download the evidence package (ZIP)</button>
+    </div>`;
+}
+
 function signedActions() {
   return `
-    <p class="share-instruction">All required signatures have been completed. Share the completed document with the people who need it.</p>
-    <p class="share-fallback"><button type="button" class="share-text-link" data-publish-action="download-completed">Download completed document</button></p>
+    <p class="share-instruction">Everyone has signed this document.</p>
+    ${downloadChoices()}
+  `;
+}
+
+// The sender of a document that is already out for signature.
+function waitingActions(state) {
+  const names = (state.signers || []).filter((signer) => !signer.signed).map((signer) => signer.name || signer.email).filter(Boolean);
+  const waiting = names.length ? `Waiting for ${names.join(', ')} to sign.` : 'Waiting for signatures.';
+  return `
+    <p class="share-instruction">${escapeHTML(waiting)} You do not need to do anything else.</p>
+    <button type="button" class="saito-button-primary" data-publish-action="close">Done</button>
+    <p class="share-download-note">Need to sign it too? Choose Done, then click your own box on the page.</p>
   `;
 }
 
@@ -157,13 +180,34 @@ function readyActions() {
   `;
 }
 
+// QA: the optional identity checks live here now (they used to need their
+// own screen). Email is always required.
+function readyChecks(state) {
+  if (!state.canChooseTier || state.entry !== 'prepare' || state.finalized) {
+    return '';
+  }
+  const box = (key, label) => `
+      <label class="ready-check">
+        <input type="checkbox" data-share-option="${key}"${state.options?.[key] === true ? ' checked' : ''}>
+        <span>${label}</span>
+      </label>`;
+  return `
+    <fieldset class="ready-checks">
+      <legend>Each signer confirms their email address. Also ask them for:</legend>
+      ${box('photo', 'a photo of themselves')}
+      ${box('passport', "a photo of their driver's licence")}
+    </fieldset>
+  `;
+}
+
 function readySlide(state) {
   return {
-    title: 'Digital Signatures Required:',
+    title: 'Ready to send?',
     body: `
       <div class="share-step">
         ${peopleHTML(state)}
-        <p class="share-instruction">Clicking continue will send an email to each signing party with instructions on how to sign this document. The links will be valid for two days. If you are a signatory and wish to sign the document before sharing, you can <button type="button" class="share-text-link" data-publish-action="ready-sign">click here</button> to verify your identity in advance.</p>
+        ${readyChecks(state)}
+        <p class="share-instruction">When you click Send, each signer will get an email with a link to sign. If you are one of the signers, you can sign straight away afterwards.</p>
       </div>
     `
   };
@@ -248,6 +292,22 @@ const UPLOAD_PROGRESS = {
 const EMAIL_DELIVERY_NOTICE = 'SaitoSign could not send the notification emails. Your document was uploaded successfully. You can still access its status and share it using the available link.';
 
 function signatureUploadSlide(state) {
+  if (state.uploadError && /already signed this document/i.test(state.uploadError)) {
+    return {
+      title: 'Already signed',
+      body: `
+        <div class="share-step share-result">
+          <div class="share-confirm">
+            <p class="share-status">You've already signed this document</p>
+            <p class="share-instruction">Your earlier signature is safe. This page was showing an older version. Open your invitation link again to see the latest version.</p>
+            <div class="share-backup">
+              <button type="button" class="share-text-link" data-publish-action="close">Return to the document</button>
+            </div>
+          </div>
+        </div>
+      `
+    };
+  }
   if (state.uploadError) {
     return {
       title: 'Upload not confirmed',
@@ -286,6 +346,9 @@ function signatureUploadSlide(state) {
 }
 
 function signatureUploadedSlide(state) {
+  // QA: the server reports completion as documentComplete after an upload;
+  // actionStatus is only filled on the status screen.
+  const everyoneSigned = state.documentComplete === true || state.actionStatus?.complete === true;
   const link = String(state.shareLink || '').trim();
   const linkField = link
     ? `
@@ -295,8 +358,13 @@ function signatureUploadedSlide(state) {
       </label>
     `
     : '';
-  const email = state.emailNotice
-    ? `<p class="share-fallback">${escapeHTML(state.emailNotice)}</p>`
+  // QA: once everyone has signed, the download button is the way to get
+  // the copy, so a failed email needs a different, shorter note.
+  const emailText = everyoneSigned && state.emailNotice
+    ? 'The signed copy could not be emailed. Please download it now and send it to the other signers.'
+    : state.emailNotice;
+  const email = emailText
+    ? `<p class="share-fallback">${escapeHTML(emailText)}</p>`
     : '';
   return {
     title: '',
@@ -304,12 +372,15 @@ function signatureUploadedSlide(state) {
       <div class="share-step share-result">
         <div class="share-confirm">
           <i class="fa-solid fa-circle-check share-mark" aria-hidden="true"></i>
-          <p class="share-status">Document Successfully Signed and Uploaded</p>
-          <p class="share-instruction">You have successfully uploaded your signatures and verification information. You will receive an email notification once all parties have completed signing the document.</p>
-          <p class="share-instruction">You can return to the document status page at any time to inspect the signing progress and review the cryptographic signatures and attestations.</p>
+          <p class="share-status">${everyoneSigned ? 'Everyone has signed' : 'Your signature has been added'}</p>
+          ${everyoneSigned
+            ? `${downloadChoices()}
+          ${state.emailNotice ? '' : '<p class="share-instruction">A download link has also been emailed to every signer.</p>'}`
+            : `<p class="share-instruction">We'll email you a link to the signed copy as soon as everyone else has signed.</p>
+          <p class="share-instruction">It is now safe to close this browser tab.</p>`}
           ${email}
           ${linkField}
-          <button type="button" class="share-backup-button" data-publish-action="view-document-status">View Document Status</button>
+          <button type="button" class="share-backup-button" data-publish-action="return-home">Return to home page</button>
         </div>
       </div>
     `
@@ -348,7 +419,9 @@ function shareSlide(state) {
   const status = state.actionStatus;
   const fullySigned = Boolean(status) && status.required > 0 && status.remaining === 0;
   let actions = signedActions();
-  if (!fullySigned && !state.distributeOnly) {
+  if (!fullySigned && state.sent) {
+    actions = waitingActions(state);
+  } else if (!fullySigned && !state.distributeOnly) {
     actions = readyActions();
   } else if (!fullySigned) {
     actions = distributeActions();

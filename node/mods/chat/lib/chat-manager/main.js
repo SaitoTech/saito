@@ -1,3 +1,4 @@
+const { isChatId } = require('../group-validation');
 const ChatPopup = require('./popup');
 const ChatManagerTemplate = require('./main.template');
 const ChatTeaser = require('./teaser.template');
@@ -109,6 +110,9 @@ class ChatManager {
     // (in the absence of a proper chat-manager listing the groups/contacts)
 
     app.connection.on('open-chat-with', (data = null) => {
+      if (data?.id != null && !isChatId(data.id)) {
+        return;
+      }
       let popup_status = this.render_popups_to_screen;
       //Allow this event to force open a chat
       this.render_popups_to_screen = 1;
@@ -188,7 +192,7 @@ class ChatManager {
         group.online = ' online';
       }
 
-      let cm_handle = document.querySelector(`.chat-manager #saito-user-${group.id}`);
+      let cm_handle = document.getElementById(`saito-user-${group.id}`);
       if (cm_handle) {
         cm_handle.classList.add('online');
         if (stun) {
@@ -285,7 +289,7 @@ class ChatManager {
 
               //If you don't hear back in 5 seconds, assume offline
               this.timers[group.id] = setTimeout(() => {
-                let cm_handle = document.querySelector(`.chat-manager #saito-user-${group.id}`);
+                let cm_handle = document.getElementById(`saito-user-${group.id}`);
                 if (cm_handle) {
                   cm_handle.classList.remove('online');
                 }

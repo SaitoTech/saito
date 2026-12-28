@@ -158,6 +158,30 @@
   flex: 0 0 auto;
 }
 
+.admin-payments-token-add {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 16px 0 12px;
+}
+
+.admin-payments-token-add .admin-input {
+  margin: 0;
+  flex: 1 1 auto;
+}
+
+.admin-payments-token-add .admin-button,
+.admin-payments-section #admin-payments-token-save {
+  margin-top: 0;
+  flex: 0 0 auto;
+}
+
+.admin-payments-table input.admin-input {
+  margin: 0;
+  width: 100%;
+  max-width: 180px;
+}
+
 .admin-payments-table {
   width: 100%;
   border-collapse: collapse;

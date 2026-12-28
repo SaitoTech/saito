@@ -10,7 +10,7 @@ class ChatPopup {
     this.mod = mod;
 
     this.container = container;
-    this.input = null; //new SaitoInput(this.app, this.mod, `#chat-popup-${this.group.id} .chat-footer`);
+    this.input = null;
     this.manually_closed = false;
     this.is_rendered = false;
 
@@ -37,15 +37,13 @@ class ChatPopup {
     app.connection.on('chat-remove-fetch-button-request', (group_id) => {
       if (this.group?.id === group_id) {
         this.no_older_messages = true;
-        if (document.querySelector('#chat-popup-' + this.group.id + ' #load-older-chats')) {
-          document.querySelector('#chat-popup-' + this.group.id + ' #load-older-chats').remove();
-        }
+        document.querySelector(this.popupSelector + ' #load-older-chats')?.remove();
       }
     });
 
     app.connection.on('chat-popup-scroll-top-request', (group_id) => {
       if (this.group?.id === group_id) {
-        let popup_qs = '#chat-popup-' + this.group.id;
+        const popup_qs = this.popupSelector;
 
         if (document.querySelector(popup_qs + ' .chat-body')) {
           document.querySelector(popup_qs + ' .chat-body').scroll(0, 0);
@@ -73,22 +71,12 @@ class ChatPopup {
 
     app.connection.on('chat-popup-refresh-request', (group) => {
       if (this.group.id == group.id) {
-        let title = 'chat-group-' + this.group.id;
-        let dm = group.members.length == 2 && !group?.member_ids;
-        if (dm) {
-          for (let i = 0; i < group.members.length; i++) {
-            if (group.members[i] !== mod.publicKey) {
-              dm_counterparty = group.members[i];
-            }
-          }
+        const title = document.getElementById('chat-group-' + group.id);
+        if (title) {
+          const dm = group.members.length === 2 && !group.member_ids;
+          title.dataset.id = dm ? group.members.find((key) => key !== mod.publicKey) : group.name;
+          title.textContent = group.name;
         }
-
-        this.app.browser.replaceElementById(
-          `<div id="chat-group-${group.id}" class="chat-group${
-            dm ? ' saito-address' : ''
-          }" data-id="${this.app.browser.escapeHTML(dm ? dm_counterparty : group.name)}">${this.app.browser.escapeHTML(group.name)}</div>`,
-          title
-        );
 
         if (this.is_rendered) {
           this.render();
@@ -97,10 +85,14 @@ class ChatPopup {
     });
   }
 
+  get popupSelector() {
+    return '#' + CSS.escape('chat-popup-' + this.group.id);
+  }
+
   remove() {
     this.removeVisualViewportResizeHandler();
 
-    let popup_qs = '#chat-popup-' + this.group.id;
+    const popup_qs = this.popupSelector;
     if (document.querySelector(popup_qs)) {
       document.querySelector(popup_qs).remove();
     }
@@ -118,7 +110,7 @@ class ChatPopup {
     }
 
     this.removeVisualViewportResizeHandler();
-    document.querySelector(`#chat-popup-${this.group?.id}`)?.remove();
+    document.getElementById(`chat-popup-${this.group?.id}`)?.remove();
     this.container = nextContainer;
     this.is_rendered = false;
     this.is_scrolling = null;
@@ -134,7 +126,7 @@ class ChatPopup {
       return;
     }
 
-    let popup_qs = '#chat-popup-' + this.group.id;
+    const popup_qs = this.popupSelector;
 
     document.querySelectorAll('.chat-container').forEach((el) => {
       el.classList.remove('active');
@@ -189,7 +181,7 @@ class ChatPopup {
   }
 
   forceRender() {
-    let popup_qs = '#chat-popup-' + this.group.id;
+    const popup_qs = this.popupSelector;
     let chatPopup = document.querySelector(popup_qs);
 
     if (!chatPopup || this.container) {
@@ -251,13 +243,13 @@ class ChatPopup {
     // our query selector
     //
     let popup_id = 'chat-popup-' + this.group.id;
-    let popup_qs = '#' + popup_id;
+    const popup_qs = this.popupSelector;
 
     if (!this.input) {
       this.input = new SaitoInput(
         this.app,
         this.mod,
-        `#chat-popup-${this.group.id} .chat-footer`,
+        popup_qs + ' .chat-footer',
         popup_id
       );
 
@@ -319,14 +311,10 @@ class ChatPopup {
     if (document.querySelector(popup_qs)) {
       let html = `<div class="chat-body">`;
 
-      //Temporarily disable this...
-      //if (!this?.no_older_messages) {
-      //	html += `<div id="load-older-chats" class="saito-chat-button" data-id="${this.group.id}">fetch earlier messages</div>`;
-      //}
-
       html += this.mod.returnChatBody(this.group.id) + '</div>';
       this.app.browser.replaceElementBySelector(html, popup_qs + ' .chat-body');
       this.mod.renderLinks(this.group.id);
+      this.mod.fileshare?.mount(this.group.id);
     } else {
       if (this.container && !document.querySelector(this.container)) {
         console.warn('Chat popup has non-existent specified container');
@@ -344,6 +332,7 @@ class ChatPopup {
         );
       }
       this.mod.renderLinks(this.group.id);
+      this.mod.fileshare?.mount(this.group.id);
 
       if (popups_on_page) {
         if (l2r) {
@@ -452,8 +441,7 @@ class ChatPopup {
   }
 
   updateNotification(count) {
-    let popup_id = 'chat-popup-' + this.group.id;
-    let popup_qs = '#' + popup_id;
+    const popup_qs = this.popupSelector;
 
     if (document.querySelector(popup_qs + ' .saito-notification-dot .new-message-count')) {
       let notification = document.querySelector(
@@ -468,7 +456,7 @@ class ChatPopup {
         return;
       }
       this.app.browser.addElementToSelector(
-        `<div class="saito-notification-dot"><div class="new-message-count">${this.group.unread}</div><i class="fa-solid fa-down-long"></i></div>`,
+        `<div class="saito-notification-dot"><div class="new-message-count">${this.app.browser.escapeHTML(this.group.unread)}</div><i class="fa-solid fa-down-long"></i></div>`,
         popup_qs
       );
     }
@@ -487,9 +475,9 @@ class ChatPopup {
     // our query selector
     //
     let popup_id = 'chat-popup-' + this.group.id;
-    let popup_qs = '#chat-popup-' + this.group.id;
+    const popup_qs = this.popupSelector;
     let resize_id = 'chat-resize-' + this.group.id;
-    let header_qs = '#chat-header-' + this.group.id;
+    const header_qs = '#' + CSS.escape(header_id);
     let this_self = this;
 
     let chatPopup = document.querySelector(popup_qs);
@@ -595,12 +583,6 @@ class ChatPopup {
         }
       });
     });
-
-    if (chatPopup.querySelector('.fix-me.fa-unlock')) {
-      chatPopup.querySelector('.fix-me.fa-unlock').onclick = (e) => {
-        this.app.connection.emit('encrypt-reset-key-exchange', e.currentTarget.dataset.id);
-      };
-    }
 
     //
     // Click on a block quote to see original message being replied to
@@ -863,7 +845,15 @@ class ChatPopup {
       }
     };
 
-    this.input.callbackOnUpload = async (result, confirm = false) => {
+    this.input.callbackOnUpload = async (result, confirm = false, file = null) => {
+      if (file && !String(file.type || '').startsWith('image/')) {
+        this.mod.fileshare?.offerFile(this.group, file);
+        return;
+      }
+      if (result == null) {
+        return;
+      }
+
       let imageUrl;
 
       if (typeof result === 'string') {
@@ -920,10 +910,32 @@ class ChatPopup {
     //
 
     app.browser.addDragAndDropFileUploadToElement(popup_id, this.input.callbackOnUpload, false); // false = no drag-and-drop image click
+
+    const fileButton = chatPopup.querySelector('.chat-file-button');
+    const fileInput = chatPopup.querySelector('.chat-file-input');
+    if (fileButton && fileInput) {
+      fileButton.onclick = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        fileInput.click();
+      };
+      fileInput.onchange = () => {
+        const selected = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        if (!selected) {
+          return;
+        }
+        if (String(selected.type || '').startsWith('image/')) {
+          this.input.callbackOnUpload(selected, false, selected);
+          return;
+        }
+        mod.fileshare?.offerFile(this.group, selected);
+      };
+    }
   }
 
   addChatActionItem(item, id) {
-    let popup_qs = '#chat-popup-' + this.group.id;
+    const popup_qs = this.popupSelector;
 
     let html = `<div id="${id}" class="chat-action-item" title="${item.text}">
 				<i class="${item.icon}"></i>

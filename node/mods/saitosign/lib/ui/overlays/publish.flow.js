@@ -2,7 +2,7 @@ function defaultOptions() {
   return {
     email: true,
     phone: false,
-    photo: true,
+    photo: false, // QA: photo is optional by default; most documents only need email.
     passport: false,
     legal_review: false,
     online_signing: false,

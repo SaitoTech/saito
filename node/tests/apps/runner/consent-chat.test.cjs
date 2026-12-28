@@ -15,35 +15,58 @@ async function wallet() {
   const { DaemonPolicy } = require('../../../apps/runner/lib/daemon/daemon-policy');
   const config = { peer: 'wss://localhost/wsopen', game: 'Conquest', dataDir: process.argv[2],
     daemon: { mode: 'ask', games: ['Conquest'], consentTimeoutMs: 60000 } };
-  const runtime = await createRuntime(config, { offline: true, monitor: true, send() {} });
+  const Transaction = require('../../../lib/saito/transaction').default;
+  const runtime = await createRuntime(config, { offline: true, send() {} });
   const { app, chat, arcade } = runtime;
   const policy = new DaemonPolicy(runtime, config);
-  const invite = 'invite_game_' + Date.now();
-  const signature = app.crypto.signMessage(invite, await app.wallet.getPrivateKey());
-  assert.ok(app.crypto.verifyMessage(invite, signature, chat.publicKey));
-  assert.equal(app.crypto.verifyMessage(invite + 'changed', signature, chat.publicKey), false);
-  app.connection.once('relay-send-message', relay => process.send(relay));
   process.send(chat.publicKey);
-  process.on('message', async ({ host, relay }) => {
-    if (host) {
+  process.on('message', async ({ open, invite, relay, join, accept }) => {
+    if (open) {
+      const tx = await arcade.createOpenTransaction({ ts: Date.now() - 5000,
+        name: config.game, players_needed: 2, invitation_type: 'open',
+        options: { turn_limit: 0, conquest_setup: 'quick' } });
+      await runtime.receive(tx.toJson());
+      return process.send(tx.toJson());
+    }
+    if (invite) {
+      await runtime.receive(invite);
+      app.connection.once('relay-send-message', question => process.send(question));
       const now = Date.now();
-      const msg = { module: 'Arcade', request: 'open', game: 'Conquest', players: [host],
-        players_needed: 2, timestamp: now - 5000 };
-      arcade.invites.demo = { status: 'open', tx: { signature: 'demo', from: [{ publicKey: host }],
-        returnMessage: () => msg } };
       await policy.tick(now - 5000);
       await policy.tick(now);
       return;
+    }
+    if (join) {
+      app.connection.once('relay-send-message', response => process.send(response.data));
+      await runtime.receive(join);
+      return;
+    }
+    if (accept) {
+      const tx = new Transaction(undefined, accept);
+      const msg = tx.returnMessage();
+      assert.equal(msg.request, 'accept');
+      assert.equal(msg.players_sigs.length, 2);
+      for (let i = 0; i < msg.players.length; i++) {
+        const signed = 'invite_game_' + msg.timestamp;
+        assert.ok(app.crypto.verifyMessage(signed, msg.players_sigs[i], msg.players[i]));
+        assert.equal(app.crypto.verifyMessage(signed, msg.players_sigs[i], msg.players[1 - i]), false);
+      }
+      await runtime.receive(accept);
+      const game = runtime.mod.game;
+      return process.send({ id: game.id, players: game.players, initialized: game.players_set });
     }
     await chat.handlePeerTransaction(app, { returnMessage: () => relay });
     const message = chat.messages.at(-1);
     assert.ok(message, 'relay must contain a readable, signed DM');
     if (message.automated) {
       assert.match(message.text, /Should I take your Conquest invite/);
+      app.connection.once('relay-send-message', reply => process.send(reply));
       await chat.send(message.sender, 'direct', '<p>yes</p>', { automated: false });
     } else {
       const selected = await policy.tick();
-      process.send({ selected });
+      const tx = await arcade.createJoinTransaction(arcade.returnGame(selected.id).tx);
+      await runtime.receive(tx.toJson());
+      process.send(tx.toJson());
     }
   });
 }
@@ -51,7 +74,7 @@ async function wallet() {
 if (process.send && process.argv[2]) {
   wallet().catch(error => { console.error(error); process.exit(1); });
 } else {
-  test('a host can read an EM1 consent DM and approve through Chat relay', { timeout: 60000 }, async t => {
+  test('Conquest accepts both player signatures after encrypted Chat consent', { timeout: 60000 }, async t => {
     function player() {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'runner-consent-'));
       const child = fork(__filename, [dir], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
@@ -67,7 +90,9 @@ if (process.send && process.argv[2]) {
     }
     const bot = player(), host = player();
     const [[botKey], [hostKey]] = await Promise.all([once(bot, 'message'), once(host, 'message')]);
-    bot.send({ host: hostKey });
+    host.send({ open: true });
+    const [invite] = await once(host, 'message');
+    bot.send({ invite });
     const [question] = await once(bot, 'message');
     assert.equal(question.request, 'chat relay');
     assert.ok(question.recipient.includes(hostKey));
@@ -77,7 +102,13 @@ if (process.send && process.argv[2]) {
     const [reply] = await once(host, 'message');
     assert.ok(reply.recipient.includes(botKey));
     bot.send({ relay: reply });
-    const [{ selected }] = await once(bot, 'message');
-    assert.equal(selected.id, 'demo');
+    const [join] = await once(bot, 'message');
+    host.send({ join });
+    const [accept] = await once(host, 'message');
+    bot.send({ accept });
+    const [game] = await once(bot, 'message');
+    assert.equal(game.id, invite.signature);
+    assert.equal(game.initialized, 1);
+    assert.deepEqual(game.players.sort(), [botKey, hostKey].sort());
   });
 }

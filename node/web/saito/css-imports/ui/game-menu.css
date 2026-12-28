@@ -24,6 +24,9 @@
 #saito-header .game-menu {
   position: relative;
   margin: unset;
+  /* Sit 2px in from the corner so the menu uses as little board space as possible */
+  margin-top: 2px;
+  margin-left: 2px;
 }
 
 .game-menu ul,
@@ -97,7 +100,7 @@
 .game-menu ul.game-menu-sub-options li {
   max-width: unset;
   width: 100%;
-  border-bottom: 1px solid var(--saito-gray-200);
+  border-bottom: 1px solid #c9c9c9;
 }
 
 .game-menu-sub-option .game-menu-option-label {
@@ -362,7 +365,7 @@
 
   .game-menu .game-menu-mobile-toggle {
     position: absolute;
-    top: 0;
+    top: 2px;
     left: 100%;
     display: flex;
     align-items: center;

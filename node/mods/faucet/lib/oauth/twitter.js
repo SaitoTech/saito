@@ -7,8 +7,6 @@
  * not take down the Saito process.
  */
 
-const crypto = require('crypto');
-
 const TWITTER_TOKEN_URL = 'https://api.x.com/2/oauth2/token';
 const TWITTER_USER_URL = 'https://api.x.com/2/users/me';
 const TWITTER_FETCH_TIMEOUT_MS = 20000;
@@ -42,9 +40,11 @@ function base64Url(buf) {
     .replace(/=+$/g, '');
 }
 
-function createPkce() {
-  const code_verifier = base64Url(crypto.randomBytes(32));
-  const code_challenge = base64Url(crypto.createHash('sha256').update(code_verifier).digest());
+async function createPkce(app) {
+  const code_verifier = base64Url(app.crypto.generateSecureRandomBytes(32));
+  // Server-only SHA-256. Dynamic import keeps Node's crypto out of the Lite Client.
+  const nodeCrypto = await import(/* webpackIgnore: true */ 'crypto');
+  const code_challenge = base64Url(nodeCrypto.createHash('sha256').update(code_verifier).digest());
   return { code_verifier, code_challenge };
 }
 

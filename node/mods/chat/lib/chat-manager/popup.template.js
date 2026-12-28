@@ -6,28 +6,24 @@ module.exports = (app, mod, group, isStatic = false) => {
     group.name = '';
   }
 
+  const id = app.browser.escapeHTML(group.id);
   let class_name = 'chat-container';
 
   if (isStatic) {
     class_name = 'chat-static';
   }
 
-  let is_encrypted = ``;
   let dm = group.members.length == 2 && !group?.member_ids;
+  if (group.name === mod.communityGroupName || group.id === mod.communityGroup?.id) {
+    dm = false;
+  }
   let dm_counterparty = '';
+  let encrypted = dm ? `<i class="fa-solid fa-lock chat-encrypted-icon" title="Encrypted" aria-label="Encrypted"></i>` : '';
 
   if (dm) {
     for (let i = 0; i < group.members.length; i++) {
       if (group.members[i] !== mod.publicKey) {
         dm_counterparty = group.members[i];
-        if (app.keychain.hasSharedSecret(dm_counterparty)) {
-          is_encrypted = `<i class="fa-solid fa-lock"></i>`;
-
-          let key = app.keychain.returnKey(dm_counterparty);
-          if (key.encryption_failure) {
-            is_encrypted = `<i class="fa-solid fa-unlock fix-me" data-id="${dm_counterparty}"></i>`;
-          }
-        }
       }
     }
   }
@@ -40,16 +36,16 @@ module.exports = (app, mod, group, isStatic = false) => {
     }
   }
 
-  let html = `<div class="${class_name} chat-popup ${dm ? 'saito-dm-chat' : ''}" id="chat-popup-${group.id}">
-          			<div class="chat-header" id="chat-header-${group.id}">
+  let html = `<div class="${class_name} chat-popup ${dm ? 'saito-dm-chat' : ''}" id="chat-popup-${id}">
+            <div class="chat-header" id="chat-header-${id}">
 			            	<div class="chat-mobile-back"><i class="fa-solid fa-arrow-left"></i></div>
               			<div class="chat-details">
-              				${is_encrypted}
-              				<div id="chat-group-${group.id}" class="chat-group${dm ? ' saito-address' : ''}" data-id="${app.browser.escapeHTML(dm ? dm_counterparty : group.name)}">${app.browser.escapeHTML(group.name)}</div>
+              				${encrypted}
+                <div id="chat-group-${id}" class="chat-group${dm ? ' saito-address' : ''}" data-id="${app.browser.escapeHTML(dm ? dm_counterparty : group.name)}">${app.browser.escapeHTML(group.name)}</div>
               			</div>
 			              <div class="chat-action-icons">
 			                <div class="chat-actions"></div>
-			                <div class="chat-action-menu" data-id="${group.id}"><i class="fa-solid fa-ellipsis-vertical"></i></div>
+			                <div class="chat-action-menu" data-id="${id}"><i class="fa-solid fa-ellipsis-vertical"></i></div>
 				             </div>
             			<div class="chat-header-nav">
 				            <i class="fa-solid fa-window-minimize chat-sizing-icon chat-minimizer-icon"></i>
@@ -60,11 +56,16 @@ module.exports = (app, mod, group, isStatic = false) => {
           ${unknown_contact}
 
           <div class="chat-body">
-            <!--div id="load-older-chats" class="saito-chat-button" data-id="${group.id}">check for earlier messages</div-->
             ${mod.returnChatBody(group.id)}
           </div>
 
           <div class="chat-footer">
+            ${
+              dm
+                ? `<i class="fa-solid fa-paperclip chat-file-button" title="Send a file" aria-label="Send a file"></i>
+            <input type="file" class="chat-file-input treated" hidden />`
+                : ''
+            }
             <i class="fa-regular fa-paper-plane chat-input-submit saito-button-mouse-over" id="chat-input-submit"></i>
           	<div class="saito-mentions-list saito-overlay-panel compact hidden" id="saito-mentions-list"></div>
           </div>

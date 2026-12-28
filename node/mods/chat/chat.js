@@ -12,6 +12,15 @@ const PeerService = require('saito-js/lib/peer_service').default;
 const ChatSettings = require('./lib/overlays/chat-manager-menu');
 const ChatSidebar = require('./lib/appspace/chat-sidebar');
 const HomePage = require('./index');
+const FileShare = require('./lib/fileshare');
+const NoticeMention = require('./lib/notice-mention.template');
+const {
+  isChatId,
+  isGroupInvite,
+  decodeGroupInvite,
+  isMemberMap,
+  isStoredChatGroup
+} = require('./lib/group-validation');
 
 class Chat extends ModTemplate {
   constructor(app) {
@@ -73,13 +82,6 @@ class Chat extends ModTemplate {
     this.online = false;
     this.black_list = [];
 
-    this.app.connection.on('encrypt-key-exchange-confirm', (data) => {
-      let group = this.returnOrCreateChatGroupFromMembers(data?.members);
-      this.app.connection.emit('chat-manager-render-request');
-      //Refresh the chat app if you are in it
-      this.app.connection.emit('chat-manager-opens-group', group);
-    });
-
     this.app.connection.on('remove-user-from-chat-group', async (group_id, member_id) => {
       let group = this.returnGroup(group_id);
       if (group) {
@@ -123,6 +125,8 @@ class Chat extends ModTemplate {
     });
 
     this.postScripts = ['/saito/lib/emoji-picker/emoji-picker.js'];
+
+    this.fileshare = new FileShare(app, this);
 
     this.social = this.buildSocial({
       twitter: '@SaitoOfficial',
@@ -168,6 +172,7 @@ class Chat extends ModTemplate {
     //
 
     this.loadOptions();
+    this.attachFileShareStyles();
 
     this.chime = new Audio(`/saito/sound/${this.audio_chime}.mp3`);
 
@@ -219,31 +224,30 @@ class Chat extends ModTemplate {
     let chat_id = this.app.browser.returnURLParameter('chat_id');
 
     if (chat_id) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('chat_id');
+      window.history.replaceState(window.history.state, '', url);
       if (this.app.crypto.isPublicKey(chat_id)) {
-        //data.key = public key(s) of other chat parties
         this.app.connection.emit('open-chat-with', { key: chat_id });
-      } else {
-        let chat_group = JSON.parse(this.app.crypto.base64ToString(chat_id));
-
-        console.log('CHAT LINK:', chat_group);
-
-        let search = this.returnGroup(chat_group.id);
-        if (search) {
-          //data.id = group id
-          this.app.connection.emit('open-chat-with', {
-            id: chat_group.id
-          });
-        } else {
-          // Simulate receiving the original create group transaction
-
-          let newtx = await this.app.wallet.createUnsignedTransactionWithDefaultFee(this.publicKey);
-          newtx.msg = chat_group;
-
-          this.receiveCreateGroupTransaction(newtx);
-        }
+        return;
       }
 
-      window.history.replaceState({}, document.title, '/' + this.slug);
+      const invite = decodeGroupInvite(this.app, chat_id);
+      if (!invite) {
+        siteMessage('Invalid chat invitation', 3000);
+        return;
+      }
+      if (this.returnGroup(invite.id)) {
+        this.app.connection.emit('open-chat-with', { id: invite.id });
+        return;
+      }
+
+      // Simulate receiving the original create group transaction.
+      const newtx = await this.app.wallet.createUnsignedTransactionWithDefaultFee(this.publicKey);
+      if (newtx) {
+        newtx.msg = invite;
+        await this.receiveCreateGroupTransaction(newtx);
+      }
     } else if (
       !mobile &&
       this.groups.length &&
@@ -758,7 +762,7 @@ class Chat extends ModTemplate {
   }
 
   createFreshGroup(name, id) {
-    if (this.returnGroup(id)) {
+    if (!isChatId(id) || this.returnGroup(id)) {
       return;
     }
 
@@ -863,6 +867,11 @@ class Chat extends ModTemplate {
       return 0;
     }
 
+    if (this.app.BROWSER && tx.isTo(this.publicKey) && this.fileshare?.handlesRequest(txmsg)) {
+      this.fileshare.handleRequest(tx, txmsg);
+      return 0;
+    }
+
     if (this.debug && txmsg.request.includes('chat ')) {
       console.log('Chat handlePeerTransaction: ' + txmsg.request);
     }
@@ -962,7 +971,7 @@ class Chat extends ModTemplate {
       }
 
       // Should be chat message if encrypted...
-      if (app.crypto.isAesEncrypted(inner_message) || inner_message.request == 'chat message') {
+      if (app.crypto.isEncrypted(inner_message) || inner_message.request == 'chat message') {
         if (app.BROWSER) {
           await this.receiveChatTransaction(inner_tx);
         } else {
@@ -1073,10 +1082,8 @@ class Chat extends ModTemplate {
     if (tx.isTo(this.publicKey)) {
       let txmsg = tx.returnMessage();
 
-      console.log('Receiving group creation tx', txmsg);
-
-      //I already have the group
-      if (this.returnGroup(txmsg.id)) {
+      // This also handles group creation received directly over the network.
+      if (!isGroupInvite(this.app, txmsg) || this.returnGroup(txmsg.id)) {
         return;
       }
 
@@ -1109,10 +1116,8 @@ class Chat extends ModTemplate {
       this.saveChatGroup(newGroup);
 
       if (tx.isFrom(txmsg.admin)) {
-        tx.msg.message = `<div class="saito-chat-notice"><span class="saito-mention saito-address" data-id="${
-          txmsg.admin
-        }">${this.app.keychain.returnUsername(txmsg.admin)}</span>
-              <span> created the group ${txmsg.name}</span></div>`;
+        tx.msg.message = `<div class="saito-chat-notice">${NoticeMention(this.app, txmsg.admin)}
+              <span> created the group ${this.app.browser.escapeHTML(txmsg.name)}</span></div>`;
         tx.notice = true;
         this.addTransactionToGroup(newGroup, tx);
       }
@@ -1186,13 +1191,9 @@ class Chat extends ModTemplate {
       if (!group.members.includes(new_member)) {
         group.members.push(new_member);
         tx.msg.message = `<div class="saito-chat-notice">
-                      <span class="saito-mention saito-address" data-id="${new_member}">${this.app.keychain.returnUsername(
-                        txmsg.invited_by
-                      )}</span>
+                      ${NoticeMention(this.app, txmsg.invited_by)}
                       <span> added </span>
-                      <span class="saito-mention saito-address" data-id="${new_member}">${this.app.keychain.returnUsername(
-                        new_member
-                      )}</span>
+                      ${NoticeMention(this.app, new_member)}
                       <span> joined the group</span>
                     </div>`;
         tx.notice = true;
@@ -1209,7 +1210,8 @@ class Chat extends ModTemplate {
       this.sendUpdateGroupTransaction(group, new_member);
 
       if (tx.isTo(this.publicKey)) {
-        siteMessage(`${this.app.keychain.returnUsername(new_member)} joined ${group.name}`, 3000);
+        const message = `${this.app.keychain.returnUsername(new_member)} joined ${group.name}`;
+        siteMessage(this.app.browser.escapeHTML(message), 3000);
       }
     }
   }
@@ -1262,8 +1264,11 @@ class Chat extends ModTemplate {
       return;
     }
 
+    if (!group.member_ids || !isMemberMap(this.app, txmsg.member_ids)) {
+      return;
+    }
+
     if (tx.isTo(group.id)) {
-      console.log('CHAT UPDATE:', txmsg);
       let sender = tx.from[0].publicKey;
 
       if (group.member_ids[sender] !== 'admin') {
@@ -1290,9 +1295,7 @@ class Chat extends ModTemplate {
       if (txmsg.group_name !== group.name) {
         const safeName = this.app.browser.escapeHTML(String(txmsg.group_name || ''));
         notice += `<div class="saito-chat-notice">
-        <span class="saito-mention saito-address" data-id="${sender}">${this.app.keychain.returnUsername(
-          sender
-        )}</span>
+        ${NoticeMention(this.app, sender)}
         <span> changed the name of the group to ${safeName}</span></div>`;
         group.name = String(txmsg.group_name || '');
       }
@@ -1303,13 +1306,9 @@ class Chat extends ModTemplate {
           if (txmsg.member_ids[i] == 'admin') {
             group.member_ids[i] = 'admin';
             notice += `<div class="saito-chat-notice">
-                    <span class="saito-mention saito-address" data-id="${sender}">${this.app.keychain.returnUsername(
-                      sender
-                    )}</span>
+                    ${NoticeMention(this.app, sender)}
                     <span>granted admin rights to </span>
-                    <span class="saito-mention saito-address" data-id="${i}">${this.app.keychain.returnUsername(
-                      i
-                    )}</span>
+                    ${NoticeMention(this.app, i)}
                     </div>`;
             add_member = 1;
           }
@@ -1408,20 +1407,14 @@ class Chat extends ModTemplate {
           if (tx.isFrom(txmsg.member_id)) {
             group.member_ids[txmsg.member_id] = 0;
             tx.msg.message = `<div class="saito-chat-notice">
-                          <span class="saito-mention saito-address" data-id="${
-                            txmsg.member_id
-                          }">${this.app.keychain.returnUsername(txmsg.member_id)}</span>
+                          ${NoticeMention(this.app, txmsg.member_id)}
                           <span>left the group</span></div>`;
           } else {
             group.member_ids[txmsg.member_id] = -1;
             tx.msg.message = `<div class="saito-chat-notice">
-                          <span class="saito-mention saito-address" data-id="${sender}">${this.app.keychain.returnUsername(
-                            sender
-                          )}</span>
+                          ${NoticeMention(this.app, sender)}
                           <span> kicked </span>
-                          <span class="saito-mention saito-address" data-id="${
-                            txmsg.member_id
-                          }">${this.app.keychain.returnUsername(txmsg.member_id)}</span>
+                          ${NoticeMention(this.app, txmsg.member_id)}
                           <span> out of the group</span>
                         </div>`;
           }
@@ -1434,10 +1427,6 @@ class Chat extends ModTemplate {
         }
       }
     }
-  }
-
-  async signDirectMessage(tx, recipient) {
-    return this.app.wallet.signAndEncryptTransaction(tx, recipient, true);
   }
 
   async createChatTransaction(group_id, msg = '', to_keys = []) {
@@ -1527,7 +1516,10 @@ class Chat extends ModTemplate {
         this.app.keychain.addKey(secret_holder);
       }
 
-      newtx = await this.signDirectMessage(newtx, secret_holder);
+      //
+      // Only encrypts if we have swapped keys and haveSharedKey, otherwise just signs
+      //
+      newtx = await this.app.wallet.signAndEncryptTransaction(newtx, secret_holder, true); // force encrypt
     } else {
       await newtx.sign();
     }
@@ -1570,7 +1562,7 @@ class Chat extends ModTemplate {
     try {
       let pre_msg = tx.returnMessage ? tx.returnMessage() : tx.msg;
       if (typeof pre_msg === 'string') {
-        was_encrypted = this.app.crypto.isAesEncrypted(pre_msg);
+        was_encrypted = this.app.crypto.isEncrypted(pre_msg);
       } else if (pre_msg && typeof pre_msg === 'object' && pre_msg.ct) {
         was_encrypted = true;
       }
@@ -1588,8 +1580,7 @@ class Chat extends ModTemplate {
     }
 
     //
-    // Auto-recovery: encrypted DM could not be decrypted and we have no
-    // custom AES secret with the sender (typical after private-key reimport).
+    // An encrypted message that did not decrypt is not a chat message.
     //
     if (
       this.app.BROWSER &&
@@ -1598,24 +1589,6 @@ class Chat extends ModTemplate {
       tx.isTo(this.publicKey) &&
       !tx.isFrom(this.publicKey)
     ) {
-      let sender = tx.from[0]?.publicKey;
-      if (sender && !this.app.keychain.hasSharedSecret(sender)) {
-        let key = this.app.keychain.returnKey(sender, true);
-        let cooldown = 90000;
-        let recovering =
-          key?.aes_recovery_ts && Date.now() - key.aes_recovery_ts < cooldown;
-        let mid_exchange =
-          (key?.aes_privatekey || key?.aes_publicKey) && !key?.aes_secret;
-
-        if (!recovering && !mid_exchange) {
-          siteMessage(
-            `Requesting updated encryption key with ${this.app.keychain.returnUsername(sender)}....`,
-            5000
-          );
-          this.app.connection.emit('encrypt-regenerate-key-exchange', sender);
-        }
-      }
-
       return;
     }
 
@@ -1623,6 +1596,10 @@ class Chat extends ModTemplate {
       console.log('Receive Chat Transaction: ', blk);
       // console.log(JSON.parse(JSON.stringify(tx)));
       //console.log(JSON.parse(JSON.stringify(txmsg)));
+    }
+
+    if (!isChatId(txmsg?.group_id)) {
+      return;
     }
 
     if (this.app.modules.moderate(tx) == -1) {
@@ -1709,9 +1686,7 @@ class Chat extends ModTemplate {
             !this.communityGroup.members.includes(key)
           ) {
             let new_message = `<div class="saito-chat-notice">
-              <span class="saito-mention saito-address" data-id="${key}">${this.app.keychain.returnUsername(
-                key
-              )}</span>
+              ${NoticeMention(this.app, key)}
               <span> is blocked and cannot respond </span>
             </div>`;
 
@@ -1758,7 +1733,7 @@ class Chat extends ModTemplate {
       if (block?.date) {
         html += `<div class="saito-time-stamp">${block.date}</div>`;
       } else if (block?.notice) {
-        html += `<div class="saito-time-stamp">${block.notice}</div>`;
+        html += `<div class="saito-time-stamp">${this.app.browser.sanitize(block.notice)}</div>`;
       } else {
         if (block.length > 0) {
           let sender = '';
@@ -1766,6 +1741,16 @@ class Chat extends ModTemplate {
           for (let z = 0; z < block.length; z++) {
             ts = ts || block[z].timestamp;
             sender = block[z].from[0];
+
+            if (block[z].file) {
+              const fileId = chat_self.app.browser.escapeHTML(block[z].file.id || '');
+              msg += `<div class="chat-message-line message-${block[z].signature}">`;
+              msg += `<div class="chat-fileshare-slot" data-file-id="${fileId}"></div>`;
+              msg += `<div class="saito-userline-reply"><div class="saito-chat-line-timestamp"><span>${this.app.browser.returnTime(
+                block[z].timestamp
+              )}</span></div></div></div>`;
+              continue;
+            }
 
             // replace @mentions with saito treated address
             block[z].msg = chat_self.app.browser.markupMentions(block[z].msg);
@@ -2097,6 +2082,73 @@ class Chat extends ModTemplate {
     return 1;
   }
 
+  insertFileMessage(group, file, fromKey, render = true) {
+    if (!group || !file?.id) {
+      return null;
+    }
+
+    const signature = `fileshare-${file.id}`;
+    for (const existing of group.txs) {
+      if (existing.signature === signature) {
+        return existing;
+      }
+    }
+
+    const entry = {
+      signature,
+      timestamp: new Date().getTime(),
+      from: [fromKey],
+      msg: '',
+      file,
+      mentioned: [],
+      likes: 0,
+      liked_by: {}
+    };
+
+    group.txs.push(entry);
+    group.last_update = Math.max(group.last_update || 0, entry.timestamp);
+
+    if (fromKey !== this.publicKey) {
+      group.unread++;
+      if (!group.muted) {
+        this.notification(group);
+        group.notification = true;
+      }
+      this.app.connection.emit('group-is-active', group);
+    } else {
+      group.last_read_message = signature;
+    }
+
+    if (this.app.BROWSER && this.loading <= 0) {
+      this.saveChatGroup(group);
+    }
+
+    if (render) {
+      this.app.connection.emit('chat-popup-render-request', group);
+      this.app.connection.emit('chat-manager-render-request');
+    }
+
+    return entry;
+  }
+
+  attachFileShareStyles() {
+    if (!this.app.BROWSER || typeof document === 'undefined') {
+      return;
+    }
+    const href = '/chat/css/chat-fileshare.css';
+    const existing = document.querySelectorAll('link');
+    for (const link of existing) {
+      if (link.rel === 'stylesheet' && link.href && link.href.includes(href)) {
+        return;
+      }
+    }
+    const sheet = document.createElement('link');
+    sheet.rel = 'stylesheet';
+    sheet.type = 'text/css';
+    sheet.href = `${href}?v=${this.app.build_number || ''}`;
+    document.head.appendChild(sheet);
+  }
+
   // /**
   //  * Asynchronously creates a "like" transaction for a chat message.
   //  *
@@ -2421,7 +2473,10 @@ class Chat extends ModTemplate {
       }
     }
 
-    if (this.app.options.chat.groups?.length == 0) {
+    if (!Array.isArray(this.app.options.chat.groups)) {
+      this.app.options.chat.groups = [];
+    }
+    if (this.app.options.chat.groups.length === 0) {
       this.createDefaultChatsFromKeys();
     }
   }
@@ -2440,35 +2495,32 @@ class Chat extends ModTemplate {
       return;
     }
 
-    let chat_self = this;
-    //console.log("Reading local DB");
-    let count = 0;
-    for (let g_id of this.app.options.chat.groups) {
-      let value = await this.app.storage.getLocalForageItem(`chat_${g_id}`);
-      if (value) {
-        let currentGroup = chat_self.returnGroup(g_id);
-        if (currentGroup) {
-          value.members = currentGroup.members;
-          currentGroup = Object.assign(currentGroup, value);
-        } else {
-          chat_self.groups.push(value);
-        }
+    for (const g_id of this.app.options.chat.groups) {
+      if (!isChatId(g_id)) {
+        continue;
+      }
+      const value = await this.app.storage.getLocalForageItem(`chat_${g_id}`);
+      // Leave invalid records on disk for recovery, but never merge or render them.
+      if (!isStoredChatGroup(this.app, g_id, value)) {
+        continue;
+      }
 
-        currentGroup = chat_self.returnGroup(g_id);
-        if (!currentGroup?.last_read_message) {
-          if (currentGroup.txs.length > 0) {
-            currentGroup.last_read_message = currentGroup.txs.slice(-1)[0].signature;
-          }
-        }
-
-        //console.log(value);
+      const currentGroup = this.returnGroup(g_id);
+      if (!value.last_read_message && value.txs.length > 0) {
+        value.last_read_message = value.txs[value.txs.length - 1].signature;
+      }
+      if (currentGroup) {
+        Object.assign(currentGroup, value, { members: currentGroup.members });
+      } else {
+        this.groups.push(value);
       }
     }
     this.createDefaultChatsFromKeys();
+    this.fileshare.expireStaleTransfers();
   }
 
   saveChatGroup(group) {
-    if (!this.app.BROWSER || !group?.id) {
+    if (!this.app.BROWSER || !isChatId(group?.id)) {
       return;
     }
     let chat_self = this;
@@ -2557,7 +2609,7 @@ class Chat extends ModTemplate {
 
     let base64obj = this.app.crypto.stringToBase64(JSON.stringify(obj));
 
-    let link = window.location.origin + '/chat?chat_id=' + base64obj;
+    let link = window.location.origin + '/chat?chat_id=' + encodeURIComponent(base64obj);
     navigator.clipboard.writeText(link);
     siteMessage('Link Copied', 2000);
   }

@@ -77,7 +77,6 @@ export default {
     //'monarchy/monarchy.js',
     'encrypt/encrypt.js',
     'eth/eth.js',
-    'fileshare/fileshare.js',
     'giphy/giphy.js',
     'graffiti/graffiti.js',
     //'his/his.js',

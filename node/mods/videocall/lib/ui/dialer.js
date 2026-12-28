@@ -304,7 +304,7 @@ class Dialer {
         if (privacy == 'none') {
           return;
         }
-        if (privacy == 'dh' && !this.app.keychain.hasSharedSecret(sender)) {
+        if (privacy == 'dh' && !this.app.keychain.returnKey(sender, true)?.added) {
           return;
         }
 

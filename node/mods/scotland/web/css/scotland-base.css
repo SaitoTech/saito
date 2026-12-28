@@ -16,7 +16,7 @@
     background-image: url('/scotland/img/gameboard-large.jpg');
     width: 5135px;
     height: 3829px;
-    margin-top: 50px;
+    margin-top: calc(50px + 0.833rem);
     margin-bottom: 300px;
   }
 

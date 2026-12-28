@@ -1,7 +1,7 @@
 const flow = require('./publish.flow');
 const PublishTemplate = require('./publish.template');
 const { recipientList, sharePurpose, isEmailAddress, shareProtectionError } = require('../../share-protocol');
-const { verifyActionSignature, rememberAcceptedSignatures } = require('../../auth');
+const { verifyActionSignature, rememberAcceptedSignatures, myKeychainEmail, walletKeys } = require('../../auth');
 const { holdProgress } = require('./publish.share');
 const {
   sendShare,
@@ -80,6 +80,20 @@ class ShareFlow {
     const record = this.mod.document;
     view.purpose = sharePurpose(record);
     view.recipients = documentSigners(this.app, record);
+    // QA M2: the sender's own email, so they get the completed copy even
+    // when they are not one of the signers. Prefilled when known.
+    if (view.senderEmail == null) {
+      const creator = (record?.users || []).find((user) => user.publickey && user.publickey === record?.creator);
+      view.senderEmail = String(creator?.email || myKeychainEmail(this.app)?.email || '').trim();
+    }
+    if (!this.senderEmailListener && typeof document !== 'undefined') {
+      this.senderEmailListener = (event) => {
+        if (event.target?.matches?.('[data-sender-email]')) {
+          this.view().senderEmail = String(event.target.value || '').trim();
+        }
+      };
+      document.addEventListener('input', this.senderEmailListener);
+    }
   }
 
   open() {
@@ -258,8 +272,7 @@ class ShareFlow {
     view.filename = filename;
     view.startedAt = Date.now();
     if (!view.clientKey) {
-      const bytes = crypto.getRandomValues(new Uint8Array(16));
-      view.clientKey = Array.from(bytes, (item) => item.toString(16).padStart(2, '0')).join('');
+      view.clientKey = this.app.crypto.generateSecureRandomBytes(16).toString('hex');
     }
     this.setWorking('Preparing your document...');
     await this.pause();
@@ -299,7 +312,7 @@ class ShareFlow {
       purpose: view.purpose,
       recipients,
       originator_name: originator.name || 'A SaitoSign user',
-      originator_email: originator.email || '',
+      originator_email: (isEmailAddress(view.senderEmail) ? view.senderEmail : '') || originator.email || '',
       document_name: filename,
       tier: record?.metadata?.tier,
       client_key: view.clientKey
@@ -406,6 +419,17 @@ class ShareFlow {
       view.detail = 'Your document is safely stored on the sharing server, but SaitoSign could not send the invitation emails.';
       view.error = invited?.error || 'The mail relay did not report why the invitation failed.';
     }
+    // QA: a first-time sender is not recognised as a signer (no key or
+    // saved email yet), so they used to get no way to sign. Offer it to
+    // anyone who sent a document with signature boxes.
+    // QA 22 Dec: when it is not clear which signer the sender is, the names
+    // are the buttons. "Yes, sign it now" used to be followed by "Who are you?".
+    const signers = signersWithBoxes(this.mod.document);
+    const mine = senderSignerIndex(this.app, this.mod.document, view.senderEmail);
+    // A sender who gave their email and is not on the list is not signing.
+    view.signNow = mine >= 0 ? 'me' : (signers.length && !isEmailAddress(view.senderEmail) ? 'maybe' : '');
+    this.mod.invitedSigner = mine >= 0 ? mine : null;
+    view.signChoices = mine >= 0 ? signers.filter((signer) => signer.index === mine) : signers;
     this.show('share-sent', 'forward');
   }
 
@@ -543,3 +567,28 @@ function documentSigners(app, record) {
 }
 
 module.exports = ShareFlow;
+
+// QA M1: is the person who just sent this document also one of its signers
+// on this device? Then offer "Sign it now" instead of making them open the
+// emailed link and start over.
+function signersWithBoxes(record) {
+  const actions = Array.isArray(record?.actions) ? record.actions : [];
+  return (Array.isArray(record?.users) ? record.users : [])
+    .map((user, index) => ({ index, name: String(user?.name || user?.email || 'Signer') }))
+    .filter(({ index }) => actions.some((action) => Number(action.user) === index
+      && (action.type === 'signature' || action.type === 'initial')));
+}
+
+// This device's key decides first, then an email known to be the sender's.
+// Returns -1 when the sender is not one of the signers, as far as we know.
+function senderSignerIndex(app, record, senderEmail) {
+  const keys = walletKeys(app);
+  const emails = [senderEmail, myKeychainEmail(app)?.email]
+    .map((email) => String(email || '').trim().toLowerCase())
+    .filter(Boolean);
+  const signers = signersWithBoxes(record);
+  const byKey = signers.find(({ index }) => keys.includes(String(record.users[index]?.publickey || '').trim()));
+  const byEmail = signers.find(({ index }) => emails.includes(String(record.users[index]?.email || '').trim().toLowerCase()));
+  return (byKey || byEmail)?.index ?? -1;
+}
+

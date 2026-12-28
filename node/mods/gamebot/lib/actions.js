@@ -3,7 +3,7 @@
 // is still present on the following observation is not returned again.
 //
 // These shortcuts replace AI deliberation. A single menu entry is one of them.
-// An empty menu halts the AI until another move arrives.
+// An empty menu is not a halt. The board may still hold the move.
 
 class Actions {
   constructor(manager) {
@@ -51,7 +51,7 @@ class Actions {
   // The same entry is not clicked again on the next observation while it
   // remains, so a click that does not change the menu does not loop.
   async handleSingleMenuOption(context) {
-    if (context?.decision === 'strategic_move') {
+    if (context?.decision) {
       return [];
     }
     const menu = context?.menu;
@@ -72,17 +72,17 @@ class Actions {
     return [identifier];
   }
 
-  // No menu entry means there is nothing to ask. The context window says the
-  // AI is halted, and the examination does not request a response.
+  // Stop only when the position is already marked as the opponent's decision.
+  // An empty menu still falls through, so the board can be examined.
   handleEmptyMenu(context) {
     if (!context || typeof context !== 'object' || Array.isArray(context)) {
       return false;
     }
-    const menu = context.menu;
-    if (Array.isArray(menu) && menu.length > 0) {
+    if (context.decision !== 'opponent_turn') {
       return false;
     }
-    context.instructions = 'The AI is halted until another move is received.';
+    context.menu = [];
+    context.instructions = 'This decision belongs to the other player. GameBot will not act.';
     return true;
   }
 }
