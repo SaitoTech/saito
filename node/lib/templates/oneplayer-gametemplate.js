@@ -153,7 +153,7 @@ class OnePlayerGameTemplate extends GameTemplate {
     let game_id = txmsg.game_id;
 
     //Load last session
-    if (!await this.loadGame()) {
+    if (!(await this.loadGame())) {
       await this.loadGame(game_id);
     }
 

@@ -73,7 +73,7 @@ webpack(
         nodemailer: 'nodemailer'
       },
       {
-        jimp: 'jimp'
+        pngjs: 'pngjs'
       },
       {
         'image-resolve': 'image-resolver'

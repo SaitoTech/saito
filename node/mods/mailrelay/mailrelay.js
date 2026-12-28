@@ -1,5 +1,6 @@
 const ModTemplate = require('../../lib/templates/modtemplate');
 const PeerService = require('saito-js/lib/peer_service').default;
+const buildMessage = require('./lib/message');
 const MailRelayAdmin = require('./lib/admin/mailrelay-admin');
 const {
   parseSendgridConfig,
@@ -76,7 +77,7 @@ class MailRelay extends ModTemplate {
 
     if (message.module == this.name) {
       if (message.request == 'send email') {
-        Promise.resolve(this.sendMail(message.data)).catch((err) => console.error(err));
+        Promise.resolve(this.sendMail(message.data, { fromPeer: true })).catch((err) => console.error(err));
         return 1;
       }
     }
@@ -106,7 +107,6 @@ class MailRelay extends ModTemplate {
     }
 
     console.warn('No peers offer mail relay service');
-    console.log('unsent email: ', email);
 
     return newtx;
   }
@@ -114,87 +114,26 @@ class MailRelay extends ModTemplate {
   //
   // only servers will have this
   //
-  sendMail(email) {
+  async sendMail(email, options) {
     if (this.app.BROWSER) {
-      return Promise.resolve(false);
+      return false;
     }
 
-    console.info('sending email...', email);
-
-    //array of attahments in formats as defined here
-    // ref: https://github.com/guileen/node-sendmail/blob/master/examples/attachmentFile.js
-
-    if (email.attachments == undefined) {
-      email.attachments = '';
-    }
-    if (email.ishtml == undefined) {
-      email.ishtml = false;
-    }
-    if (email.bcc == undefined) {
-      email.bcc = '';
-    }
-    if (email.cc == undefined) {
-      email.cc = '';
-    }
-    if (email.text == undefined) {
-      email.text = '';
-    }
-    if (email.subject == undefined) {
-      email.subject = '';
-    }
-    if (email.html == undefined) {
-      email.html = '';
-    }
-    // Put body of email in correct field
-    if (email.ishtml) {
-      email.html = email.html || email.text;
-      email.text = '';
-    } else {
-      email.text = email.text || email.html;
-      email.html = '';
-    }
-    // Default to from Saito
-    if (!email.from) {
-      email.from = 'network@saito';
-    }
-
-    if (!email.to) {
-      console.error('Invalid email: ', email);
-      return Promise.reject(new Error('The invitation email has no recipient.'));
-    }
-
-    let transport;
-    try {
-      transport = this.sendgridTransport();
-    } catch (err) {
-      console.error('Error sending mail: ' + err);
-      return Promise.reject(err);
-    }
+    const message = buildMessage(email, options);
+    const transport = this.sendgridTransport();
     if (!transport) {
-      return Promise.reject(new Error('The mail relay has no SendGrid transport configured.'));
+      throw new Error('The mail relay has no SendGrid transport configured.');
     }
 
-    try {
-      const nodemailer = require('nodemailer');
-      const transporter = nodemailer.createTransport(transport.config);
-      return new Promise((resolve, reject) => {
-        transporter.sendMail(email, (err, info) => {
-          if (err) {
-            console.error(err);
-            reject(err);
-            return;
-          }
-          if (info) {
-            console.log(info.envelope);
-            console.log(info.messageId);
-          }
-          resolve(info || true);
-        });
-      });
-    } catch (err) {
-      console.error('Error sending mail: ' + err);
-      return Promise.reject(err);
-    }
+    const nodemailer = require('nodemailer');
+    const transporter = nodemailer.createTransport({
+      ...transport.config,
+      disableFileAccess: true,
+      disableUrlAccess: true
+    });
+    const info = await transporter.sendMail(message);
+    console.info('MailRelay sent email', info.messageId, info.envelope);
+    return info;
   }
 
   returnServices() {

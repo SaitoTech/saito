@@ -40,10 +40,6 @@
   object-fit: contain;
 }
 
-.videobox video#local {
-  transform: rotateY(180deg);
-}
-
 .videobox video#presentation {
   object-fit: contain;
   padding: 3px;

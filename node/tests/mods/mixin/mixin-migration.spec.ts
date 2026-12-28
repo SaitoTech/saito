@@ -639,7 +639,8 @@ describe('Mixin migration reserved-address transfers', () => {
     expect(reserved).toContain('id="migration-extend-reservation"');
     expect(reserved).toContain('>Extend Reservation</button>');
     expect(reserved).toContain('mailto:migration@saito.io');
-    expect(reserved).toContain('>migration@saito.io</a> for support.</em>');
+    expect(reserved).toContain('Max 1,000,000 SAITO');
+    expect(reserved).toContain('>migration@saito.io</a> to convert larger amounts or for support.</em>');
     expect(reserved).not.toContain('Waiting for your deposit...');
     expect(reserved).not.toContain('or purchase SAITO online');
     expect(reserved).not.toContain('to the address below');

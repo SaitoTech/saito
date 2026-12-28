@@ -152,7 +152,6 @@ class YouTube {
     this.audioSource = null;
     this.audioContext = null;
     this.audioMix = null;
-    this.tabMixNode = null;
     this.mixNodes = new Map();
     this.syncAudioMix = () => this.refreshCallMix();
     this.segments = null;
@@ -163,6 +162,9 @@ class YouTube {
     this.attemptId = '';
     this.outstanding = 0;
     this.relayPublicKey = '';
+    this.resuming = false;
+    this.resumeUrl = '';
+    this.resumeTimer = null;
     this.packageIds = new Set();
     this.inflight = new Map();
     this.onCaptureEnded = (event) => {
@@ -204,6 +206,10 @@ class YouTube {
     this.attemptId = createId();
     log('info', this.attemptId, 'start action invoked');
     if (!this.relayPublicKey) {
+      if (this.resuming) {
+        log('info', this.attemptId, 'resume waiting for a relay');
+        return;
+      }
       log('warn', this.attemptId, 'start ignored because no relay is connected');
       this.setState('error', RELAY_UNAVAILABLE, 'relay unavailable');
       return;
@@ -248,6 +254,7 @@ class YouTube {
   }
 
   stopStream() {
+    this.finishResume(false);
     if (this.state !== 'starting' && this.state !== 'broadcasting') {
       log('warn', this.attemptId, 'stop ignored', { state: this.state });
       return;
@@ -345,14 +352,8 @@ class YouTube {
         this.fail('The selected surface has no video.', 'missing video track');
         return;
       }
-      if (!audio) {
-        tracks.forEach((track) => track.stop());
-        log('error', this.attemptId, 'selected surface has no live audio track');
-        this.fail('The selected surface has no audio. Share a browser tab and include its audio.', 'missing audio track');
-        return;
-      }
       this.displayStream = stream;
-      for (const track of tracks) track.addEventListener('ended', this.onCaptureEnded);
+      video.addEventListener('ended', this.onCaptureEnded);
       video.contentHint = 'detail';
       const library = await this.library();
       if (generation !== this.generation || this.state !== 'starting') {
@@ -412,14 +413,15 @@ class YouTube {
 
   callMixTracks() {
     const tracks = [];
-    const add = (stream) => {
-      for (const track of stream?.getAudioTracks?.() || []) {
-        if (track && track.readyState !== 'ended') tracks.push(track);
+    const seen = new Set();
+    for (const entry of this.mod?.streams?.list?.({ session: 'call' }) || []) {
+      if (entry.kind !== 'camera' && entry.kind !== 'display') continue;
+      for (const track of entry.mediaStream?.getAudioTracks?.() || []) {
+        if (!track || track.readyState === 'ended' || seen.has(track)) continue;
+        seen.add(track);
+        tracks.push(track);
       }
-    };
-    add(this.mod?.streams?.localStream);
-    // The local presentation element is muted, so a share's own audio never comes out of the tab.
-    if (this.mod?.screen_share) add(this.mod?.streams?.presentationStream);
+    }
     return tracks;
   }
 
@@ -429,14 +431,13 @@ class YouTube {
     return node;
   }
 
-  beginAudioMix(tabAudio) {
+  beginAudioMix() {
     const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!tabAudio || typeof Context !== 'function' || typeof globalThis.MediaStream !== 'function') return tabAudio;
+    if (!this.callMixTracks().length || typeof Context !== 'function' || typeof globalThis.MediaStream !== 'function') return null;
     try {
       this.releaseAudioMix();
       this.audioContext = new Context();
       this.audioMix = this.audioContext.createMediaStreamDestination();
-      this.tabMixNode = this.connectMixTrack(tabAudio);
       this.refreshCallMix();
       const connection = this.mod?.app?.connection;
       if (connection?.on) {
@@ -450,19 +451,22 @@ class YouTube {
       const mixed = this.audioMix.stream.getAudioTracks?.()[0];
       if (!mixed) {
         this.releaseAudioMix();
-        return tabAudio;
+        return null;
       }
-      const live = (stream) => (stream?.getAudioTracks?.() || []).filter((track) => track.readyState !== 'ended').length;
-      log('info', this.attemptId, 'audio mix started', {
-        tab: true,
-        microphone: live(this.mod?.streams?.localStream),
-        presentation: this.mod?.screen_share ? live(this.mod?.streams?.presentationStream) : 0
-      });
+      const counts = { microphone: 0, remote: 0, presentation: 0 };
+      for (const entry of this.mod?.streams?.list?.({ session: 'call' }) || []) {
+        if (entry.kind !== 'camera' && entry.kind !== 'display') continue;
+        const live = (entry.mediaStream?.getAudioTracks?.() || []).filter((track) => track.readyState !== 'ended').length;
+        if (entry.kind === 'display') counts.presentation += live;
+        else if (entry.origin === 'local') counts.microphone += live;
+        else counts.remote += live;
+      }
+      log('info', this.attemptId, 'audio mix started', counts);
       return mixed;
     } catch (err) {
       log('error', this.attemptId, 'audio mix failed', describeError(err));
       this.releaseAudioMix();
-      return tabAudio;
+      return null;
     }
   }
 
@@ -503,12 +507,6 @@ class YouTube {
       }
     }
     this.mixNodes.clear();
-    try {
-      this.tabMixNode?.disconnect();
-    } catch (err) {
-      log('warn', this.attemptId, 'audio mix disconnect failed', describeError(err));
-    }
-    this.tabMixNode = null;
     const mix = this.audioMix;
     this.audioMix = null;
     const context = this.audioContext;
@@ -518,6 +516,31 @@ class YouTube {
   }
 
   async openOutput(library, video, audio, generation) {
+    const callTracks = this.callMixTracks();
+    let audible = null;
+    if (callTracks.length) {
+      audible = this.beginAudioMix();
+      if (!audible) {
+        this.fail('The call audio could not be mixed.', 'audio mix failed');
+        return;
+      }
+      // Display-capture audio already contains whatever the tab is playing, so mixing
+      // it again would double the other participants. The call tracks are the source.
+      if (audio) {
+        try {
+          audio.stop?.();
+        } catch (err) {
+          log('warn', this.attemptId, 'unused display audio could not be stopped', describeError(err));
+        }
+      }
+    } else if (audio) {
+      audible = audio;
+      audio.addEventListener?.('ended', this.onCaptureEnded);
+    } else {
+      log('error', this.attemptId, 'broadcast has no call audio and the surface has no audio track');
+      this.fail('The broadcast has no audio.', 'missing audio track');
+      return;
+    }
     const session = createId();
     this.segments = new library.ConcurrentRunner(5);
     this.playlist = Promise.resolve();
@@ -562,7 +585,6 @@ class YouTube {
       },
       { frameRate: 30 }
     );
-    const audible = this.beginAudioMix(audio);
     log('info', this.attemptId, 'audio input initialization');
     this.audioSource = new library.MediaStreamAudioTrackSource(audible, {
       codec: 'aac',
@@ -744,10 +766,12 @@ class YouTube {
       if (this.relayPublicKey !== publicKey) {
         log('info', this.attemptId, 'relay peer ignored because one is already selected');
       }
+      this.continueResume();
       return;
     }
     this.relayPublicKey = publicKey;
     log('info', this.attemptId, 'relay peer discovered');
+    this.continueResume();
     if (
       this.detail === RELAY_UNAVAILABLE &&
       this.state !== 'preparing' &&
@@ -1000,19 +1024,66 @@ class YouTube {
   }
 
   fail(message, reason) {
+    const resumed = this.resuming;
+    this.finishResume(false);
     if (this.state !== 'error') this.setState('error', message, reason || message);
     else this.detail = message;
     this.notify();
+    if (resumed) this.announceResumeFailed();
     this.release();
+  }
+
+  resumeAfterCall(url) {
+    const value = String(url || '').trim();
+    if (!value) return;
+    this.finishResume(false);
+    this.resumeUrl = value;
+    this.resuming = true;
+    this.resumeTimer = setTimeout(() => {
+      if (!this.resuming || this.state === 'starting' || this.state === 'broadcasting') return;
+      log('warn', this.attemptId, 'resume timed out before a relay connected');
+      this.fail('The YouTube stream could not be continued.', 'resume timed out');
+    }, 20000);
+    log('info', this.attemptId, 'resume scheduled after the call continued');
+    this.mod?.setBroadcasting?.(!!this.mod.swarmcast);
+    this.continueResume();
+  }
+
+  continueResume() {
+    if (!this.resuming || !this.resumeUrl || !this.relayPublicKey) return;
+    const url = this.resumeUrl;
+    this.resumeUrl = '';
+    clearTimeout(this.resumeTimer);
+    this.resumeTimer = null;
+    this.startStream(url);
+  }
+
+  finishResume(announce) {
+    const resumed = this.resuming;
+    this.resuming = false;
+    this.resumeUrl = '';
+    clearTimeout(this.resumeTimer);
+    this.resumeTimer = null;
+    if (announce && resumed) this.announceResumeFailed();
+    return resumed;
+  }
+
+  announceResumeFailed() {
+    if (this.mod?.app?.BROWSER != 1) return;
+    const tell = globalThis.siteMessage || this.mod.app.browser?.siteMessage;
+    if (typeof tell !== 'function') return;
+    tell('The YouTube stream could not be continued.', 4000);
   }
 
   setState(state, detail, reason) {
     const previous = this.state;
+    if (state === 'broadcasting') this.resuming = false;
     this.state = state;
     this.detail = detail || '';
     log('info', this.attemptId, `state ${previous} -> ${state}`, { reason: reason || '', detail: this.detail });
     this.notify();
     this.mod?.setBroadcasting?.(!!this.mod.swarmcast);
+    this.mod?.persistCallState?.();
     if (previous !== 'broadcasting' && state === 'broadcasting') this.announceLive();
   }
 

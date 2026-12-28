@@ -533,8 +533,7 @@ class GameMoves {
       this.process_future_moves_depth[intended_game_id] -= 1;
       let depth = this.process_future_moves_depth[intended_game_id];
       this.process_future_moves_boundary[intended_game_id] =
-        this.process_future_moves_boundary[intended_game_id] ||
-        (!failed && queue_boundary);
+        this.process_future_moves_boundary[intended_game_id] || (!failed && queue_boundary);
       if (depth == 0) {
         let ready =
           !failed &&

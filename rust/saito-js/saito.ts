@@ -509,6 +509,7 @@ export default class Saito {
         hash: wasm.hash?.bind(wasm),
         isPublicKey: wasm.isPublicKey?.bind(wasm),
         signBuffer: wasm.sign_buffer?.bind(wasm),
+        signHash: wasm.sign_hash?.bind(wasm),
         verifySignature: wasm.verify_signature?.bind(wasm),
       },
 

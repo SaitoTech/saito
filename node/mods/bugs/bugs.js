@@ -232,7 +232,7 @@ class Bugs extends ModTemplate {
             this.app.crypto.verifyHashSignature(tx.getHashForSignature(), tx.signature, signer)
         );
       }
-      return verifyTransactionSignatureHash(tx, signer);
+      return verifyTransactionSignatureHash(this.app, tx, signer);
     } catch (err) {
       return false;
     }

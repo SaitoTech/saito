@@ -153,7 +153,8 @@ class GameAI extends ModTemplate {
     }
 
     let menu = [];
-    const hud = this.hud && typeof this.hud.returnContext === 'function' ? this.hud.returnContext() : null;
+    const hud =
+      this.hud && typeof this.hud.returnContext === 'function' ? this.hud.returnContext() : null;
     if (hud && Array.isArray(hud.menu) && hud.menu.length > 0) {
       menu = hud.menu;
     } else if (hud && Array.isArray(hud.cards) && hud.cards.length > 0) {

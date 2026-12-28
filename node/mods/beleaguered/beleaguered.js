@@ -271,11 +271,8 @@ class Beleaguered extends OnePlayerGameTemplate {
         this.hud.updateStatus(this.game.status);
         this.hud.updateMenu([]);
         this.hud.updateCards([]);
-        let c = await sconfirm('You win! Start new Game?');
-        if (c) {
-          this.prependMove('win');
-          this.endTurn();
-        }
+        this.prependMove('win');
+        this.endTurn();
         return;
       }
 
@@ -289,15 +286,33 @@ class Beleaguered extends OnePlayerGameTemplate {
       }
 
       if (!success) {
-        let c = await sconfirm(`No more moves. Start new Game?`);
-        if (c) {
-                    this.game.status = 'Game Over';
+        // Any way of dismissing the overlay other than "Go back" concedes
+        // the round. overlay.close() runs this callback exactly once
+        // (hide() would fire it too, so the buttons must not call hide)
+        this.overlay.showClosable(this.returnStatsHTML('Game over', 1), () => {
+          this.game.status = 'Game Over';
           this.hud.updateStatus(this.game.status);
           this.hud.updateMenu([]);
           this.hud.updateCards([]);
           this.prependMove('lose');
           this.endTurn();
+        });
+
+        let buttons = '';
+        if (this.moves.length) {
+          buttons += `<button id="game-over-undo" class="saito-button-primary">Go back</button>`;
         }
+        buttons += `<button id="game-over-new" class="saito-button-primary">Start Next Game</button>`;
+        $('.stats-menu-controls').html(buttons);
+
+        $('#game-over-undo').on('click', () => {
+          // remove() closes the overlay without firing the loss callback
+          this.overlay.remove();
+          this.undoMove();
+        });
+        $('#game-over-new').on('click', () => {
+          this.overlay.close();
+        });
 
         return;
       }
@@ -422,10 +437,29 @@ class Beleaguered extends OnePlayerGameTemplate {
       if (mv[0] === 'win') {
         this.game.state.session.round++;
         this.game.state.session.wins++;
-        this.game.queue.push('round');
-        this.game.queue.push(
-          `ROUNDOVER\t${JSON.stringify([this.publicKey])}\t${JSON.stringify([])}`
-        );
+        if (!this.browser_active) {
+          this.game.queue.push('round');
+          this.game.queue.push(
+            `ROUNDOVER\t${JSON.stringify([this.publicKey])}\troundover\t${JSON.stringify([])}`
+          );
+        } else {
+          // Hold the queue on the stats overlay; the next deal starts when it closes
+          this.overlay.showClosable(this.returnStatsHTML('Congratulations!'), () => {
+            this.game.queue.push('round');
+            this.game.queue.push(
+              `ROUNDOVER\t${JSON.stringify([this.publicKey])}\troundover\t${JSON.stringify([])}`
+            );
+            this.restartQueue();
+          });
+
+          $('.stats-menu-controls').html(
+            `<button id="game-over-new" class="saito-button-primary">Start Next Game</button>`
+          );
+          $('#game-over-new').on('click', () => {
+            this.overlay.close();
+          });
+          return 0;
+        }
       }
 
       if (mv[0] === 'lose') {
@@ -433,7 +467,7 @@ class Beleaguered extends OnePlayerGameTemplate {
         this.game.state.session.losses++;
         this.game.queue.push('round');
         this.game.queue.push(
-          `ROUNDOVER\t${JSON.stringify([])}\t${JSON.stringify([this.publicKey])}`
+          `ROUNDOVER\t${JSON.stringify([])}\troundover\t${JSON.stringify([this.publicKey])}`
         );
       }
 

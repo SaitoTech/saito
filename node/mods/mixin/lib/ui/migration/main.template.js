@@ -81,7 +81,10 @@ module.exports = (mod) => {
 					</div>
 				</div>` : ''}
 				${body}
-				${!isComplete ? '<div class="saito-overlay-form-text withdraw-outtro"><em>Contact <a href="mailto:migration@saito.io">migration@saito.io</a> for support.</em></div>' : ''}
+				${!isComplete ? `<div class="saito-overlay-form-text withdraw-outtro">
+					<div>Max 1,000,000 SAITO</div>
+					<em>Contact <a href="mailto:migration@saito.io">migration@saito.io</a> to convert larger amounts or for support.</em>
+				</div>` : ''}
 			</div>
 		</div>
 	`;

@@ -982,84 +982,6 @@ class ModTemplate {
     }
 
     //
-    // load (legacy modules)
-    //
-    for (let i = 0; i < this.db_tables.length; i++) {
-      let expected_request = this.name.toLowerCase() + ' load ' + this.db_tables[i];
-      if (txmsg?.request === expected_request) {
-        console.trace('expected_request : ' + expected_request);
-        let select = txmsg.data?.select;
-        let dbname = txmsg.data?.dbname;
-        let tablename = txmsg.data?.tablename;
-        let where = txmsg.data?.where;
-
-        if (!/^[a-z"`'=_*()\.\n\t\r ,0-9A-Z]+$/.test(select)) {
-          return;
-        }
-        if (!/^[a-z"`'=_()\. ,0-9A-Z]+$/.test(dbname)) {
-          return;
-        }
-        if (!/^[a-z"`'=_()\. ,0-9A-Z]+$/.test(tablename)) {
-          return;
-        }
-
-        let sql = `SELECT ${select}
-                   FROM ${tablename}`;
-        if (where !== '') {
-          sql += ` WHERE ${where}`;
-        }
-        let params = {};
-        let rows = await this.app.storage.queryDatabase(sql, params, dbname);
-
-        let res = {};
-        res.err = '';
-        res.rows = rows;
-
-        if (mycallback) {
-          mycallback(res);
-          return 1;
-        }
-
-        return 0;
-      }
-    }
-
-    //
-    // odd error previously if referencing txmsg.request directly
-    // webpack seems to struggle for some reason. suggest extracting
-    // value and then running a string comparison this way.
-    //
-    let txreq = txmsg.request;
-    if (txreq === 'rawSQL') {
-      if (txmsg?.data?.module === this.name) {
-        let sql = txmsg?.data?.sql;
-        let dbname = txmsg?.data?.dbname;
-        let params = {};
-        let rows;
-
-        if (this.sqlcache[sql] && this.sqlcache_enabled === 1) {
-          rows = this.sqlcache[sql];
-        } else {
-          rows = await this.app.storage.queryDatabase(sql, params, dbname);
-          if (this.sqlcache_enabled) {
-            this.sqlcache[sql] = rows;
-          }
-        }
-
-        let res = {};
-        res.err = '';
-        res.rows = rows;
-
-        if (mycallback) {
-          mycallback(res);
-          return 1;
-        }
-
-        return 0;
-      }
-    }
-
-    //
     // shortlinks — create
     //
     if (this.shortlinks_enabled) {
@@ -1171,82 +1093,6 @@ class ModTemplate {
     return this.services;
   }
 
-  //
-  // PEER DATABASE CHECK
-  //
-  // this piggybacks on handlePeerRequest to provide automated database
-  // row-retrieval for clients who are connected to servers that run the
-  // data silos.
-  //
-  async sendPeerDatabaseRequest(
-    dbname,
-    tablename,
-    select = '',
-    where = '',
-    peer = null,
-    mycallback = null
-  ) {
-    const message = {};
-    message.request = dbname + ' load ' + tablename;
-    message.data = {};
-    message.data.dbname = dbname;
-    message.data.tablename = tablename;
-    message.data.select = select;
-    message.data.where = where;
-
-    if (peer == null) {
-      return this.app.network.sendRequestAsTransaction(
-        message.request,
-        message.data,
-        function (res) {
-          return mycallback(res);
-        }
-      );
-    } else {
-      return this.app.network.sendRequestAsTransaction(
-        message.request,
-        message.data,
-        function (res) {
-          return mycallback(res);
-        },
-        peer.publicKey
-      );
-    }
-  }
-
-  async sendPeerDatabaseRequestWithFilter(
-    modname = '',
-    sql = '',
-    success_callback = null,
-    peerfilter = null
-  ) {
-    if (sql === '') {
-      return;
-    }
-    if (modname === '') {
-      return;
-    }
-    if (!this.app.modules.returnModule(modname)) {
-      console.error(modname + ' not found!');
-      return;
-    }
-    let msg = {};
-
-    msg.request = 'rawSQL';
-    msg.data = {};
-    msg.data.sql = sql;
-    msg.data.module = modname;
-    msg.data.dbname = this.app.modules.returnModule(modname).returnSlug();
-
-    this.sendPeerRequestWithFilter(
-      () => {
-        return msg;
-      },
-      success_callback,
-      peerfilter
-    );
-  }
-
   async sendPeerRequestWithServiceFilter(servicename, msg, success_callback = (res) => {}) {
     this.sendPeerRequestWithFilter(
       () => {
@@ -1300,20 +1146,6 @@ class ModTemplate {
     }
   }
 
-  async sendPeerDatabaseRequestRaw(db, sql, mycallback = null) {
-    const message = {};
-
-    message.request = 'rawSQL';
-    message.data = {};
-    message.data.sql = sql;
-    message.data.dbname = db;
-    message.data.module = this.name;
-
-    return this.app.network.sendRequestAsTransaction(message.request, message.data, function (res) {
-      //JSON.stringify("callback data1: " + JSON.stringify(res));
-      return mycallback(res);
-    });
-  }
 
   activateModule() {
     if (!this.app.BROWSER) {

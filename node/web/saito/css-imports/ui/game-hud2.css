@@ -65,6 +65,19 @@
   display: none;
 }
 
+/*
+  The .hud-menu height cap (below) is for the floating HUD, which must not cover the
+  board. A docked HUD sits in the game's own sidebar or bar, so on phones the
+  cap only cuts the options short (40vh is ~150px on a landscape phone) and a
+  scroll bar appears. Desktop keeps the cap.
+*/
+@media screen and (orientation: landscape) and (max-height: 600px),
+  screen and (orientation: portrait) and (max-width: 600px) {
+  .game-hud2.docked .hud-menu {
+    max-height: none;
+  }
+}
+
 .hud-notice {
   display: none;
   position: absolute;

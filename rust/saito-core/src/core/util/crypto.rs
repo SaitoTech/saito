@@ -127,7 +127,11 @@ pub fn hash(data: &[u8]) -> SaitoHash {
 
 pub fn sign(message_bytes: &[u8], private_key: &SaitoPrivateKey) -> SaitoSignature {
     let hash = hash(message_bytes);
-    let msg = Message::from_digest(hash);
+    sign_hash(&hash, private_key)
+}
+
+pub fn sign_hash(hash: &SaitoHash, private_key: &SaitoPrivateKey) -> SaitoSignature {
+    let msg = Message::from_digest(*hash);
     let secret = SecretKey::from_slice(private_key).unwrap();
     let sig = SECP256K1_SIGN.sign_ecdsa(&msg, &secret);
     sig.serialize_compact()
@@ -242,8 +246,16 @@ mod tests {
         let hex_str = signature.to_hex();
         assert_eq!(hex_str, "11c0e19856726c42c8ac3ec8e469057f5f8a882f7206377525db00899835b03f6ec3010d19534a5703dd9b1004b4f0e31d19582cdd5aec794541d0d0f339db7c");
 
+        let signature_from_hash = sign_hash(&super::hash(&msg), &private_key);
+        assert_eq!(signature_from_hash, signature);
+
         let result = verify(&msg, &signature, &public);
         assert!(result);
+        assert!(verify_signature(
+            &super::hash(&msg),
+            &signature_from_hash,
+            &public
+        ));
     }
 
     #[test]

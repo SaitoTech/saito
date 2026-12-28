@@ -136,6 +136,8 @@ class Spider extends OnePlayerGameTemplate {
     this.cardStacks = [];
     for (let i = 0; i < 10; i++) {
       this.cardStacks.push(new GameCardStack(app, this, i));
+      // Spread the cards out to use spare column height, so more of each card shows
+      this.cardStacks[i].stretch_ratio = 0.25;
       //
       //Copy Board state from memory if it exists
       //
@@ -197,6 +199,17 @@ class Spider extends OnePlayerGameTemplate {
   }
 
   removeEvents() {
+    this.column_selection = null;
+    $('.gameboard').off('click.spidercolumns');
+    $('.gameboard .cs-target').removeClass('cs-target');
+    $('.gameboard .card-slot.cs-selected').removeClass('cs-selected');
+    for (let i = 0; i < 10; i++) {
+      let column = document.getElementById(`cardstack_${i}`);
+      if (column) {
+        column.onclick = null;
+      }
+    }
+
     $('.undo').off();
     $('#hint').off();
     $('.draw-pile').off();
@@ -255,15 +268,34 @@ class Spider extends OnePlayerGameTemplate {
       }
     });
 
-    for (let i = 0; i < 10; i++) {
-      if (this.loadGamePreference('spider-play-mode') == 'auto') {
-        this.cardStacks[i].applyFilter(
-          this.canSelectAndMoveStack.bind(this),
-          this.pickAndMoveStack.bind(this),
-          false
-        );
-      } else {
-        this.cardStacks[i].applyFilter(this.canSelectStack.bind(this), this.pickUpStack, false);
+    if (this.useColumnTaps()) {
+      // Touch screens: the whole column is the tap target, instead of thin card strips
+      for (let i = 0; i < 10; i++) {
+        this.cardStacks[i].render();
+        let column = document.getElementById(`cardstack_${i}`);
+        if (column) {
+          column.onclick = () => {
+            this.onColumnTap(i);
+          };
+        }
+      }
+      // Tapping the felt outside the columns drops the selection
+      $('.gameboard').on('click.spidercolumns', (e) => {
+        if (!e.target.closest('.cardstack')) {
+          this.clearColumnSelection();
+        }
+      });
+    } else {
+      for (let i = 0; i < 10; i++) {
+        if (this.loadGamePreference('spider-play-mode') == 'auto') {
+          this.cardStacks[i].applyFilter(
+            this.canSelectAndMoveStack.bind(this),
+            this.pickAndMoveStack.bind(this),
+            false
+          );
+        } else {
+          this.cardStacks[i].applyFilter(this.canSelectStack.bind(this), this.pickUpStack, false);
+        }
       }
     }
 
@@ -328,6 +360,124 @@ class Spider extends OnePlayerGameTemplate {
     } else {
       $('#hint').css('visibility', 'hidden');
       $('.gameboard').addClass('nomoves');
+    }
+  }
+
+  useColumnTaps() {
+    return !!window.matchMedia?.('(pointer: coarse)').matches;
+  }
+
+  // Index where the longest movable run in this column starts, or -1
+  findLongestRun(column) {
+    let stack = this.cardStacks[column];
+    for (let i = 0; i < stack.getCardCount(); i++) {
+      if (this.canSelectStack(i, stack)) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  // Columns the run starting at index could be dropped on
+  legalTargets(source, index) {
+    let value = parseInt(this.cardStacks[source].cards[index].slice(1));
+    let targets = [];
+    for (let j = 0; j < 10; j++) {
+      if (j == source) {
+        continue;
+      }
+      let top = this.cardStacks[j].getTopCardValue();
+      if (!top || parseInt(top.slice(1)) == value + 1) {
+        targets.push(j);
+      }
+    }
+    return targets;
+  }
+
+  clearColumnSelection() {
+    this.column_selection = null;
+    $('.gameboard .cs-target').removeClass('cs-target');
+    $('.gameboard .card-slot.cs-selected').removeClass('cs-selected');
+  }
+
+  selectRun(column, index) {
+    this.clearColumnSelection();
+    this.column_selection = { source: column, index };
+    this.cardStacks[column].markSelected(index);
+    for (let target of this.legalTargets(column, index)) {
+      document.getElementById(`cardstack_${target}`)?.classList.add('cs-target');
+    }
+  }
+
+  onColumnTap(column) {
+    if (this.loadGamePreference('spider-play-mode') == 'auto') {
+      this.autoColumnTap(column);
+      return;
+    }
+
+    let selection = this.column_selection;
+    if (selection) {
+      if (selection.source == column) {
+        // Tapping the same column again takes one card fewer, then lets go
+        if (selection.index + 1 < this.cardStacks[column].getCardCount()) {
+          this.selectRun(column, selection.index + 1);
+        } else {
+          this.clearColumnSelection();
+        }
+        return;
+      }
+      if (this.legalTargets(selection.source, selection.index).includes(column)) {
+        this.clearColumnSelection();
+        this.moveStack(selection.source, selection.index, column);
+        return;
+      }
+    }
+
+    let start = this.findLongestRun(column);
+    if (start < 0) {
+      this.clearColumnSelection();
+      return;
+    }
+
+    // Pick the longest run that has somewhere to go; if none does, show the longest run
+    let index = start;
+    let count = this.cardStacks[column].getCardCount();
+    for (let i = start; i < count; i++) {
+      if (this.legalTargets(column, i).length > 0) {
+        index = i;
+        break;
+      }
+    }
+    this.selectRun(column, index);
+  }
+
+  autoColumnTap(column) {
+    let stack = this.cardStacks[column];
+    let index = -1;
+
+    // If the last move landed in this column, tapping it again sends that run to its next spot
+    if (this.selected_stack && this.moves.length > 0) {
+      let last_move = this.moves[0].split('\t');
+      if (last_move[0] == 'flip' && this.moves.length > 1) {
+        last_move = this.moves[1].split('\t');
+      }
+      if (last_move[0] == 'move' && last_move[2] == String(column)) {
+        index = stack.getCardCount() - parseInt(last_move[3]);
+      }
+    }
+
+    if (index < 0 || !this.canSelectStack(index, stack)) {
+      index = -1;
+      for (let i = 0; i < stack.getCardCount(); i++) {
+        if (this.canSelectAndMoveStack(i, stack)) {
+          index = i;
+          break;
+        }
+      }
+    }
+
+    if (index >= 0) {
+      this.pickAndMoveStack(stack, index);
     }
   }
 

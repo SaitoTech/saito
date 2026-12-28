@@ -8,7 +8,6 @@ const SaitoContacts = require('../../lib/saito/ui/modals/saito-contacts/saito-co
 const WhitelistTemplate = require('./lib/add-whitelist.template');
 const jsonTree = require('json-tree-viewer');
 const Base58 = require('base-58');
-const secp256k1 = require('secp256k1');
 
 const SaitoHeader = require('../../lib/saito/ui/saito-header/saito-header');
 
@@ -512,7 +511,7 @@ class ModTools extends ModTemplate {
       if (signingHash.length !== 32 || signature.length !== 64 || publicKey.length !== 33) {
         return false;
       }
-      return secp256k1.verify(signingHash, signature, publicKey);
+      return this.app.core.crypto.verifySignature(signingHash, signature.toString('hex'), String(signer));
     } catch (err) {
       return false;
     }

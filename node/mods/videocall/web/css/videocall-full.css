@@ -667,6 +667,25 @@
   animation: pulsate 1s ease-in-out infinite;
 }
 
+.videocall-full .stun-toolbar-shell .onair.resuming {
+  background-color: var(--saito-red);
+  animation: youtube-resume-flash 0.8s ease-in-out infinite;
+}
+
+.videocall-full .stun-toolbar-shell .onair.resuming i {
+  color: var(--saito-white);
+}
+
+@keyframes youtube-resume-flash {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
 .videocall-full .stun-toolbar-shell .record-container.recording {
   background-color: var(--saito-red);
 }

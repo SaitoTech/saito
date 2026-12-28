@@ -102,14 +102,14 @@ class WordblocksPlay {
 		}
 		let bag = this.mod.game?.deck?.[0]?.crypt?.length || 0;
 		let mine = this.myTurn();
-		let pending = this.cursor || document.querySelector('#gameboard .tempplacement');
+		let pending = mine && (this.cursor || document.querySelector('#gameboard .tempplacement'));
 		let html = '';
-		if (this.exchanging) {
+		if (mine && this.exchanging) {
 			html = `
         <button type="button" class="wb-action" id="wb-exchange">Confirm</button>
         <button type="button" class="wb-action" id="wb-exchange-cancel">Cancel</button>
       `;
-		} else if (pending || this.cursor) {
+		} else if (pending) {
 			html = `
         <button type="button" class="wb-action" id="wb-undo">Undo</button>
         <button type="button" class="wb-action" id="wb-rotate" hidden>Rotate</button>
@@ -566,10 +566,19 @@ class WordblocksPlay {
 		};
 	}
 
+	releaseTurn() {
+		this.exchanging = false;
+		this.stack = [];
+		this.typed = [];
+		this.selected = null;
+		this.clearCursor();
+	}
+
 	refreshMove(preset) {
 		let view = preset || (this.myTurn() ? this.evaluate() : { state: 'wait' });
+		let mine = this.myTurn();
 		let pending = !!(this.cursor || document.querySelector('#gameboard .tempplacement'));
-		let mode = this.exchanging ? 'exchange' : pending ? 'word' : 'idle';
+		let mode = mine && this.exchanging ? 'exchange' : mine && pending ? 'word' : 'idle';
 		if (mode !== this.controlMode) {
 			this.controlMode = mode;
 			this.paintControls();
@@ -625,7 +634,10 @@ class WordblocksPlay {
 		if (!ok) {
 			this.renderRack(true);
 			this.refreshMove();
+			return;
 		}
+		this.releaseTurn();
+		this.renderControls();
 	}
 
 	beginExchange() {
@@ -665,7 +677,7 @@ class WordblocksPlay {
 			this.say(letters ? 'You cannot exchange more tiles than are left.' : 'Select at least one tile to exchange.');
 			return;
 		}
-		this.exchanging = false;
+		this.releaseTurn();
 		this.mod.discardAndDrawTiles(letters);
 	}
 
@@ -680,8 +692,8 @@ class WordblocksPlay {
 		if (!confirmed) {
 			return;
 		}
+		this.releaseTurn();
 		this.mod.clearBoard();
-		this.stack = [];
 		this.mod.addMove('discard_tiles\t' + this.mod.game.player + '\t');
 		this.mod.endTurn();
 	}

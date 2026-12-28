@@ -28,7 +28,8 @@ class Crypto {
   }
 
   public verifySignature(buffer: Uint8Array, sig: string, publicKey: string): boolean {
-    return this.app.core.crypto.verifySignature(buffer, sig, publicKey);
+    const digest = Buffer.from(this.hash(buffer), 'hex');
+    return this.app.core.crypto.verifySignature(digest, sig, publicKey);
   }
 
   public signMessage(msg: string, privateKey: string): string {

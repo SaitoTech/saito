@@ -1080,10 +1080,7 @@ class PublishOverlay {
         return;
       }
       this.whoOverlay.close();
-      const prompt = new IdentityPrompt(this.app, this.mod);
-      prompt.render(signer.name || signer.email || '', {
-        onYes: () => this.beginSigningAs(signer)
-      });
+      this.beginSigningAs(signer);
     });
   }
 

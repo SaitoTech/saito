@@ -340,11 +340,10 @@ class Admin extends ModTemplate {
       const signer = tx.from?.[0]?.publicKey;
       if (!signer || !/^[a-fA-F0-9]{128}$/.test(tx.signature || '')) return null;
       tx.generateHashForSignature();
-      // verifySignature hashes its input; the transaction already supplies a digest.
-      const valid = require('secp256k1').verify(
+      const valid = this.app.core.crypto.verifySignature(
         Buffer.from(tx.getHashForSignature()),
-        Buffer.from(tx.signature, 'hex'),
-        Buffer.from(this.app.crypto.fromBase58(signer), 'hex')
+        tx.signature,
+        signer
       );
       return valid ? signer : null;
     } catch (err) {
@@ -672,7 +671,7 @@ ${formatList(lite)}
   listSqliteDatabases() {
     const fs = this.app.storage.returnFileSystem();
     const path = this.app.storage.returnPath();
-    const data_dir = this.app.storage.data_dir;
+    const data_dir = this.app.storage.database_dir;
     if (!fs || !path || !data_dir) {
       return [];
     }
@@ -700,7 +699,7 @@ ${formatList(lite)}
 
   sqliteFile(dbname) {
     const path = this.app.storage.returnPath();
-    const data_dir = this.app.storage.data_dir || '';
+    const data_dir = this.app.storage.database_dir || '';
     if (!path) {
       return `${dbname}.sq3`;
     }
@@ -710,7 +709,7 @@ ${formatList(lite)}
   async openSqlite(dbname) {
     if (!this.listSqliteDatabases().includes(dbname)) {
       throw new Error(
-        `Database "${dbname}" was not found in ${this.app.storage.data_dir || 'the data directory'}.`
+        `Database "${dbname}" was not found in ${this.app.storage.database_dir || 'the database directory'}.`
       );
     }
     const db = await this.app.storage.returnDatabaseByName(dbname);
@@ -741,7 +740,7 @@ ${formatList(lite)}
   sqliteError(dbname, err) {
     const filename = dbname
       ? this.sqliteFile(dbname)
-      : this.app.storage.data_dir || 'the data directory';
+      : this.app.storage.database_dir || 'the database directory';
     if (err?.code === 'EACCES' || err?.code === 'EPERM' || err?.code === 'SQLITE_READONLY') {
       return `We couldn't update ${filename} because this file is not writable by the Saito server. The user account that runs Saito needs write permission for that file. Give that account write access, then try again.`;
     }

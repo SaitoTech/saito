@@ -58,6 +58,26 @@
   color: var(--saito-primary-foreground);
 }
 
+.videocall-popup .swarmcast-control.resuming {
+  background: var(--saito-destructive);
+  color: var(--saito-primary-foreground);
+  animation: youtube-resume-flash 0.8s ease-in-out infinite;
+}
+
+.videocall-popup .swarmcast-control.resuming i {
+  color: var(--saito-primary-foreground);
+}
+
+@keyframes youtube-resume-flash {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
 @media (max-width: 420px) {
   .videocall-popup {
     gap: 3px;

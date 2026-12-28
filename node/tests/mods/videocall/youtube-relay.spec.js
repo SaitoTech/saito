@@ -70,6 +70,27 @@ describe('YouTube HLS relay', () => {
     expect(youtube.detail).toBe(RELAY_UNAVAILABLE);
   });
 
+  test('a resumed stream waits for the relay and reports when it cannot continue', () => {
+    jest.useFakeTimers();
+    const youtube = browserYouTube();
+    const tell = jest.fn();
+    global.siteMessage = tell;
+    global.navigator = { mediaDevices: { getDisplayMedia: jest.fn() } };
+
+    youtube.resumeAfterCall(TARGET);
+
+    expect(youtube.resuming).toBe(true);
+    expect(global.navigator.mediaDevices.getDisplayMedia).not.toHaveBeenCalled();
+    expect(youtube.state).not.toBe('error');
+
+    jest.advanceTimersByTime(20000);
+
+    expect(youtube.resuming).toBe(false);
+    expect(tell).toHaveBeenCalledWith('The YouTube stream could not be continued.', 4000);
+    expect(global.navigator.mediaDevices.getDisplayMedia).not.toHaveBeenCalled();
+    delete global.siteMessage;
+  });
+
   test('uploads go only to the selected peer and preserve the original bytes', async () => {
     const logged = [];
     for (const level of ['info', 'warn', 'error']) {
@@ -408,5 +429,61 @@ describe('YouTube HLS relay', () => {
     const result = await videocall.handlePeerTransaction(videocall.app, tx, peer(), callback);
     expect(result).toBe(1);
     expect(videocall.youtube.receiveRelay).toHaveBeenCalledWith(tx.returnMessage(), peer(), callback);
+  });
+
+  test('the youtube mix takes every live call audio track and not the display capture', () => {
+    const connected = [];
+    const local = { readyState: 'live' };
+    const remote = { readyState: 'live' };
+    const ended = { readyState: 'ended' };
+    const presentation = { readyState: 'live' };
+    const displayCapture = { readyState: 'live', stop: jest.fn() };
+    class FakeNode {
+      connect() {
+        connected.push(this.track);
+      }
+      disconnect() {}
+    }
+    global.MediaStream = class MediaStream {
+      constructor(tracks) {
+        this.tracks = tracks;
+      }
+      getAudioTracks() {
+        return this.tracks;
+      }
+    };
+    global.AudioContext = class {
+      createMediaStreamSource(stream) {
+        return Object.assign(new FakeNode(), { track: stream.tracks[0] });
+      }
+      createMediaStreamDestination() {
+        return { stream: new MediaStream([{ readyState: 'live', stop() {} }]) };
+      }
+      resume() {
+        return Promise.resolve();
+      }
+    };
+    const youtube = browserYouTube();
+    youtube.attemptId = 'mix';
+    youtube.mod.app.connection = { on: jest.fn(), removeListener: jest.fn() };
+    youtube.mod.streams = {
+      list() {
+        return [
+          { kind: 'camera', origin: 'local', session: 'call', mediaStream: { getAudioTracks: () => [local, ended] } },
+          { kind: 'camera', origin: 'remote', session: 'call', mediaStream: { getAudioTracks: () => [remote] } },
+          { kind: 'display', session: 'call', mediaStream: { getAudioTracks: () => [presentation] } },
+          { kind: 'composite', session: 'call', mediaStream: { getAudioTracks: () => [{ readyState: 'live' }] } }
+        ];
+      }
+    };
+
+    expect(youtube.callMixTracks()).toEqual([local, remote, presentation]);
+    const mixed = youtube.beginAudioMix();
+    expect(mixed).toBeTruthy();
+    expect(connected).toEqual([local, remote, presentation]);
+    expect(connected).not.toContain(displayCapture);
+    youtube.releaseAudioMix();
+    delete global.MediaStream;
+    delete global.AudioContext;
   });
 });

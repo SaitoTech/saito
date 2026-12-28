@@ -1668,8 +1668,9 @@ class GameTemplate extends ModTemplate {
   // non-participant (observer or a table joiner waiting for a seat).
   //
   syncBodyGameClasses() {
-
-    if (!this.browser_active || !document?.body) { return; }
+    if (!this.browser_active || !document?.body) {
+      return;
+    }
 
     document.body.classList.toggle('observer-mode', this.game?.player == 0);
     document.body.classList.toggle('pending-join', !!this.game?.pending_join);

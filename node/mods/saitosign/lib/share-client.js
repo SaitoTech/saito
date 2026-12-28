@@ -131,6 +131,55 @@ async function payloadForUpload(app, record, password) {
   };
 }
 
+async function requestCompletedArchive(app, record, timeoutMs = 120000) {
+  const prepare = await createPrepareTransaction(app, record);
+  const serialized = prepare.serialize_to_web(app);
+  const request = await app.wallet.createUnsignedTransaction();
+  request.msg = {
+    request: 'saitosign export completed',
+    data: { transaction: serialized }
+  };
+  if (typeof request.packData === 'function') {
+    request.packData();
+  }
+  if (typeof request.sign !== 'function') {
+    throw new Error('This completed document request could not be signed.');
+  }
+  await request.sign();
+  if (!String(request.signature || '').trim()) {
+    throw new Error('This completed document request could not be signed.');
+  }
+
+  const response = await new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(shareResponse(value));
+    };
+    const timer = setTimeout(() => finish({
+      success: false,
+      error: 'A SaitoSign server did not return the completed ZIP. Check your connection and try again.'
+    }), timeoutMs);
+    try {
+      app.network.sendTransactionWithCallback(request, (value) => finish(value));
+    } catch (err) {
+      finish({ success: false, error: err?.message || 'The completed ZIP request could not be sent.' });
+    }
+  });
+  if (!response?.success) {
+    throw new Error(response?.error || 'The SaitoSign server could not create the completed ZIP.');
+  }
+  if (response.document?.format !== 'saitosign-zip' || !response.document.archive) {
+    throw new Error('The SaitoSign server returned an unreadable completed ZIP.');
+  }
+  return {
+    bytes: base64ToBytes(response.document.archive),
+    filename: String(response.filename || 'Completed-Document.zip')
+  };
+}
+
 async function stagedArchive(app, record, preparedTransaction) {
   const tx = preparedTransaction || await createPrepareTransaction(app, record);
   return zipDocumentTransaction(app, record, tx);
@@ -160,6 +209,7 @@ function shareSource(record) {
 module.exports = {
   sendShare,
   payloadForUpload,
+  requestCompletedArchive,
   createShareTransaction,
   signShareTransaction,
   shareTransactionSerial,

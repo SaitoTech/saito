@@ -1483,7 +1483,7 @@ class Videocall extends ModTemplate {
 
   showSwarmcast() {
     const state = this.youtube?.state;
-    if (state === 'starting' || state === 'broadcasting' || state === 'stopping') {
+    if (state === 'starting' || state === 'broadcasting' || state === 'stopping' || this.youtube?.resuming) {
       const YoutubeOverlay = require('./lib/ui/overlays/youtube');
       if (!this.youtubeOverlay) this.youtubeOverlay = new YoutubeOverlay(this.app, this);
       this.youtubeOverlay.render();
@@ -1607,6 +1607,7 @@ class Videocall extends ModTemplate {
     };
 
     this.call_reconnect = true;
+    this.youtubeResumeUrl = typeof session.youtube === 'string' ? session.youtube.trim() : '';
     this.initializeCallInterface({
       ui: this.room_obj.ui,
       audio,
@@ -1632,6 +1633,7 @@ class Videocall extends ModTemplate {
     let accepted = true;
     if (typeof sconfirm === 'function') accepted = await sconfirm(message);
     if (!accepted) {
+      this.youtubeResumeUrl = '';
       this.playback_allowed = false;
       this.call_reconnect = false;
       if (this.streams?.active) await this.streams.leaveCall();
@@ -1640,6 +1642,9 @@ class Videocall extends ModTemplate {
     }
     this.playback_allowed = true;
     this.playRestoredMedia();
+    const youtubeUrl = this.youtubeResumeUrl;
+    this.youtubeResumeUrl = '';
+    if (youtubeUrl) this.youtube?.resumeAfterCall?.(youtubeUrl);
     return true;
   }
 
@@ -1690,6 +1695,7 @@ class Videocall extends ModTemplate {
       call_peers: Array.isArray(room.call_peers) ? room.call_peers.slice() : [],
       video: this.streams?.videoEnabled === true,
       audio: this.streams?.audioEnabled !== false,
+      youtube: this.liveYoutubeUrl(),
       status: 'live',
       heartbeat: now
     };
@@ -1701,11 +1707,18 @@ class Videocall extends ModTemplate {
       JSON.stringify(previous.call_peers || []) === JSON.stringify(next.call_peers) &&
       previous.video === next.video &&
       previous.audio === next.audio &&
+      (previous.youtube || '') === next.youtube &&
       previous.status === next.status;
     next.created_at = sameCall && Number(previous.created_at) ? previous.created_at : now;
     next.updated_at = sameContent ? previous.updated_at || next.created_at : now;
     this.app.options.videocall.session = next;
     this.app.storage?.saveOptions?.();
+  }
+
+  liveYoutubeUrl() {
+    const state = this.youtube?.state;
+    if (state !== 'starting' && state !== 'broadcasting') return '';
+    return String(this.youtube.ingestionUrl || '').trim();
   }
 
   touchCallSession() {

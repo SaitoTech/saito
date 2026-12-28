@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const sqlite3 = require('sqlite3');
+const wasm = require('saito-wasm/pkg/node');
 
 jest.mock('../../../lib/templates/modtemplate', () =>
   class ModTemplate {
@@ -392,18 +393,19 @@ describe('capture overlay and transaction signatures', () => {
     const Base58 = require('base-58');
     const privateKey = Buffer.alloc(32, 7);
     const hash = Buffer.alloc(32, 9);
-    const signature = secp256k1.sign(hash, privateKey).signature;
+    const signature = wasm.sign_hash(hash, privateKey.toString('hex'));
     const signer = Base58.encode(Buffer.from(secp256k1.publicKeyCreate(privateKey, true)));
+    const app = { core: { crypto: { verifySignature: wasm.verify_signature } } };
     const tx = {
       signature: Buffer.from(signature).toString('hex'),
       generateHashForSignature: jest.fn(),
       getHashForSignature: () => hash
     };
 
-    expect(verifyTransactionSignatureHash(tx, signer)).toBe(true);
+    expect(verifyTransactionSignatureHash(app, tx, signer)).toBe(true);
     expect(tx.generateHashForSignature).toHaveBeenCalledTimes(1);
     tx.signature = Buffer.alloc(64, 1).toString('hex');
-    expect(verifyTransactionSignatureHash(tx, signer)).toBe(false);
+    expect(verifyTransactionSignatureHash(app, tx, signer)).toBe(false);
   });
 });
 

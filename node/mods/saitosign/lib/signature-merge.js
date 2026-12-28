@@ -1,5 +1,4 @@
 const Base58 = require('base-58');
-const secp256k1 = require('secp256k1');
 const { copy } = require('./document');
 const {
   allActionsSigned,
@@ -325,7 +324,11 @@ function signedTransaction(app, hash, signature, publicKey) {
   const proof = transactionHashProof(hash, signature, publicKey);
   if (proof) {
     try {
-      return secp256k1.verify(proof.hash, proof.signature, proof.publicKey) === true;
+      return app.core.crypto.verifySignature(
+        proof.hash,
+        proof.signature.toString('hex'),
+        publicKey
+      ) === true;
     } catch (err) {
       return false;
     }

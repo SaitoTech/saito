@@ -4,6 +4,7 @@
 
 - Configuration Files
 - Common Configuration Issues
+  - SQLite database directory
   - Change Server Host/Port/Protocol
   - Adding Peers
   - Add / Remove Modules
@@ -19,6 +20,22 @@ This is a JSON file that contains all of the configuration information for your 
 This is a javascript file used during the Saito compilation process that specifies which modules get installed. Modules are sorted into two categories. _Core_ modules are those that are installed onto your server/node, while _Lite_ modules are those that are compiled into the javascript file your server will feed out to all visitors. Most modules are designed to run on both core and lite clients, but removing unnecessary modules from lite-clients can shrink the javascript and speed up the initial load times for new users grabbing Saito from your server.
 
 ### Common Configuration Issues
+
+#### SQLite database directory
+
+The server opens module databases in `node/data` by default. To use an existing
+directory elsewhere, add a top-level `database_dir` entry to `node/config/options`
+and restart the node. For example, use `"database_dir": "/srv/saito/db"`.
+Relative paths resolve from the node installation directory.
+
+Use the real directory containing the `.sq3` files. SQLite creates missing
+databases there, so point this setting at the existing database files when
+changing an installation. Archive stores large transaction files in an `archive/`
+subdirectory beside `archive.sq3`. When relocating an existing Archive database,
+copy its `archive/` directory along with it while the nodes are stopped. Blocks
+and issuance files continue to use `node/data`.
+Supply the same path with `--data-dir` when running the standalone
+`module-databases` or `upgrade-module-databases` commands.
 
 - Change Server Host/Port/Protocol
 

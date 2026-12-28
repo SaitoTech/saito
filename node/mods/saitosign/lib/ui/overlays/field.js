@@ -142,7 +142,7 @@ class FieldOverlay {
       if (!button || !view?.can_sign) {
         return;
       }
-      const type = type_select?.value;
+      const type = baseFieldType(type_select?.value);
       const chosen = signer_select.value;
       const sign =
         !view.already_signed &&
@@ -166,8 +166,9 @@ class FieldOverlay {
       }
       if (type_select && !ready) {
         type_select.value = '';
+      } else if (type_select && !type_select.value) {
+        type_select.value = 'signature';
       }
-      refreshDetails(form);
       refreshMode();
       preview();
     };
@@ -192,7 +193,6 @@ class FieldOverlay {
 
     type_select?.addEventListener('change', () => {
       showError(form, '');
-      refreshDetails(form);
       refreshMode();
       preview();
     });
@@ -264,22 +264,6 @@ function signerReady(form) {
   return chosen !== '' && chosen != null;
 }
 
-function refreshDetails(form) {
-  const details = form.querySelector('[data-field-details]');
-  const every = form.querySelector('[data-every-page]');
-  const type = form.querySelector('[data-field-type]')?.value;
-  const typeSelect = form.querySelector('[data-field-type]');
-  const what = form.querySelector('.what');
-  const allow = Boolean(every) && !what?.hidden && (type === 'signature' || type === 'initial');
-  if (!details) {
-    return;
-  }
-  details.hidden = !allow;
-  if (!allow && every) {
-    every.checked = false;
-  }
-}
-
 function validateFieldForm(form) {
   const chosen = form.querySelector('[data-field-signer]')?.value;
   if (chosen === 'new') {
@@ -300,11 +284,15 @@ function validateFieldForm(form) {
   if (!typeSelect || what?.hidden) {
     return 'Choose who this field is for before selecting a field type.';
   }
-  const type = typeSelect.value;
+  const type = baseFieldType(typeSelect.value);
   if (type !== 'signature' && type !== 'date' && type !== 'initial') {
     return 'Please choose what this user should do.';
   }
   return '';
+}
+
+function baseFieldType(type) {
+  return type === 'signature-all' ? 'signature' : type === 'initial-all' ? 'initial' : type;
 }
 
 function showError(form, message) {

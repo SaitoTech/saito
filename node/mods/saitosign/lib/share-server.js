@@ -224,7 +224,7 @@ async function mergeShare(mod, id, share, data, tx, password) {
   }
   let merged;
   try {
-    const { buildDocumentArchive, zipPackage } = require('./archive');
+    const { zipPackage } = require('./archive');
     const { encryptPackage } = require('./envelope');
     const { documentFromStored } = require('./share-client');
     merged = await commitCanonicalMerge({
@@ -258,7 +258,9 @@ async function mergeShare(mod, id, share, data, tx, password) {
         };
       },
       buildArchive: async (record) => {
-        const archive = await buildDocumentArchive(mod.app, record);
+        const serverExportModule = await import(/* webpackIgnore: true */ './server-export.js');
+        const serverExport = serverExportModule.default || serverExportModule;
+        const archive = await serverExport.buildServerDocumentArchive(mod.app, record);
         const packed = zipPackage(archive.bytes);
         if (!encrypted) {
           return packed;

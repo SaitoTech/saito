@@ -10,16 +10,13 @@ function fieldTemplate(view) {
   const chooseNew = Boolean(view.choose_new);
   const signerReady = view.signer_ready !== false;
   const type = String(view.type || '');
-  const allowEveryPage = Boolean(view.allow_every_page);
-  const showEveryPage = allowEveryPage && (type === 'signature' || type === 'initial');
-
   const types = [
-    ['', 'What should this user do?'],
     ['signature', 'Signature'],
+    ['signature-all', 'Signature – on all pages'],
     ['initial', 'Initial'],
-    ['date', 'Date / Time']
+    ['initial-all', 'Initial – on all pages'],
+    ['date', 'Timestamp']
   ]
-    .filter(([value]) => value !== '' || !view.existing)
     .map(([value, label]) => {
       const selected = type === value ? ' selected' : '';
       const disabled = value === '' ? ' disabled' : '';
@@ -59,14 +56,6 @@ function fieldTemplate(view) {
       </div>
       <div class="what"${signerReady ? '' : ' hidden'}>
         <select data-field-type aria-label="What should this user do?"${disabled}>${types}</select>
-        <div class="field-details" data-field-details${showEveryPage ? '' : ' hidden'}>
-          ${allowEveryPage
-            ? `<label class="check">
-            <input type="checkbox" data-every-page${view.every_page ? ' checked' : ''}${disabled} />
-            <span>add to every page</span>
-          </label>`
-            : ''}
-        </div>
       </div>
       <p class="form-error" data-form-error hidden></p>
       <div class="actions">
