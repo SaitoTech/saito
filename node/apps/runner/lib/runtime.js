@@ -70,6 +70,11 @@ async function createRuntime(config, { offline = false, send, monitor = false, c
   app.blockchain = await S.getInstance().getBlockchain();
   app.blockchain.app = app;
   app.core = S.getInstance().getCore();
+  // The cores shipped with wbbot and staging hash the message internally.
+  // Passing a digest to these versions would double-hash game invitations.
+  if (['0.3.16', '0.3.18'].includes(require('saito-js/package.json').version)) {
+    app.crypto.verifySignature = app.core.crypto.verifySignature;
+  }
   await app.wallet.initialize();
   await app.keychain.initialize();
   app.options.wallet.publicKey = await app.wallet.getPublicKey();

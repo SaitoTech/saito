@@ -8,7 +8,7 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 runner_checkout=/opt/saito
-runner_branch=2611/wbbot
+runner_branch=runner
 runner_repo=https://github.com/SaitoTech/saito.git
 
 # System dependencies, including tools needed to build native npm packages.

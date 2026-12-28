@@ -1436,6 +1436,10 @@ class Chat extends ModTemplate {
     }
   }
 
+  async signDirectMessage(tx, recipient) {
+    return this.app.wallet.signAndEncryptTransaction(tx, recipient, true);
+  }
+
   async createChatTransaction(group_id, msg = '', to_keys = []) {
     let newtx = await this.app.wallet.createUnsignedTransaction(
       this.publicKey,
@@ -1523,10 +1527,7 @@ class Chat extends ModTemplate {
         this.app.keychain.addKey(secret_holder);
       }
 
-      //
-      // Only encrypts if we have swapped keys and haveSharedKey, otherwise just signs
-      //
-      newtx = await this.app.wallet.signAndEncryptTransaction(newtx, secret_holder, true); // force encrypt
+      newtx = await this.signDirectMessage(newtx, secret_holder);
     } else {
       await newtx.sign();
     }

@@ -17,7 +17,7 @@ For a short explanation of context, decisions, and move submission, see
 
 Copy `apps/runner/scripts/install-vm.sh` to the VM and run `bash install-vm.sh` as root or
 a user with sudo access. The script works without an existing checkout: it clones
-`SaitoTech/saito` branch `2611/wbbot` into `/opt/saito`, then installs Node 22,
+`SaitoTech/saito` branch `runner` into `/opt/saito`, then installs Node 22,
 build dependencies, Codex CLI, PM2 and locked npm dependencies in `/opt/saito/node`.
 Reruns update a matching checkout with a fast-forward-only pull. It prints the
 manual login and runner startup commands after installation. Active runner configs
@@ -41,6 +41,30 @@ New configs keep wallet data under `node/runner-data/`, outside `config/`.
 
 A field reference and update workflow is in [the configuration guide](config-src/README.md).
 Setup also installs it as `config/README.md` without replacing an existing copy.
+
+## Update an existing runner
+
+For a VM already running the December 1 `2611/wbbot` release, switch once.
+The installer uses a single-branch clone, so add the new branch to its fetch
+configuration. If the checkout still tracks private config or wallet files,
+complete the legacy migration below first.
+
+```bash
+cd /opt/saito &&
+  git remote set-branches --add origin runner &&
+  git fetch origin &&
+  git switch --track origin/runner &&
+  pm2 restart saito-runner
+```
+
+For subsequent updates with unchanged runtime dependencies, run:
+
+```bash
+cd /opt/saito && git pull --ff-only && pm2 restart saito-runner
+```
+
+Use `pm2 logs saito-runner --lines 50` to check startup. Test consent with a
+new invite. Switching branches preserves the PM2 command and wallet location.
 
 ## Three-game Jev daemon
 
@@ -315,7 +339,15 @@ host sent after the question in that channel count. Chat history establishes
 presence only, since the server returns summaries rather than original signed
 transactions. The daemon checks both history and new messages for host activity.
 Set `community: false` for direct messages only. Invitation responses are fixed; waiting and consent parsing use no AI
-model calls. In-game conversation is described below. Direct messages use Saito Chat's normal encryption and relay APIs.
+model calls. In-game conversation is described below. Direct messages use the Chat relay
+and the `EM1:` encrypted format expected by current Saito clients. This branch
+uses Node's AES-256-GCM with Saito's wallet-derived shared secret because its
+pinned keychain predates that format. Older clients that only support legacy
+encryption cannot read these questions.
+
+The `consent-requested` event records a local send attempt. Delivery and
+decryption happen separately. To test an updated runner, create a fresh
+invite because the daemon remembers which invites it has already asked about.
 
 Timers, declines, expired requests and the current match persist in the wallet's
 options. Restarting with `daemon` resumes an unfinished supported game before

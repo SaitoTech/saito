@@ -2,10 +2,11 @@ const ModTemplate = require('../../../lib/templates/modtemplate');
 const Chat = require('../../../mods/chat/chat');
 const Transaction = require('../../../lib/saito/transaction').default;
 const AUTO_MARKER = '<!--saito-runner-auto-->';
+const { createCipheriv, createDecipheriv, randomBytes } = require('node:crypto');
 const secp256k1 = require('secp256k1');
 
-// A Chat client in a native SPV process. Reuse Chat's group IDs, encryption and
-// signed sends, but do not initialize its browser UI or advertise a chat server.
+// A Chat client in a native SPV process. Reuse Chat's groups and transport
+// without initializing the browser UI or advertising a chat server.
 class RunnerChat extends ModTemplate {
   constructor(app) {
     super(app);
@@ -49,6 +50,38 @@ class RunnerChat extends ModTemplate {
     if (Number(conf) === 0) await this.receive(tx);
   }
 
+  // This branch predates the EM1 keychain. Use the same
+  // wallet-derived secret and wire format as current Chat until we upgrade.
+  async directKey(peer) {
+    const privateKey = await this.app.wallet.getPrivateKey();
+    return Buffer.from(this.app.crypto.generateSharedSecret(privateKey, peer), 'hex');
+  }
+
+  async signDirectMessage(tx, recipient) {
+    const nonce = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', await this.directKey(recipient), nonce);
+    const ciphertext = cipher.update(JSON.stringify(tx.msg), 'utf8');
+    const payload = Buffer.concat([nonce, ciphertext, cipher.final(), cipher.getAuthTag()]);
+    tx.msg = 'EM1:' + payload.toString('base64');
+    await tx.sign();
+    return tx;
+  }
+
+  async readMessage(tx, sender) {
+    const msg = tx.returnMessage();
+    if (typeof msg !== 'string' || !msg.startsWith('EM1:')) {
+      await tx.decryptMessage(this.app);
+      return tx.returnMessage();
+    }
+    if (!tx.isTo(this.publicKey)) return null;
+    const payload = Buffer.from(msg.slice(4), 'base64');
+    if (payload.length < 12 + 16) return null;
+    const decipher = createDecipheriv('aes-256-gcm', await this.directKey(sender), payload.subarray(0, 12));
+    decipher.setAuthTag(payload.subarray(-16));
+    const plaintext = Buffer.concat([decipher.update(payload.subarray(12, -16)), decipher.final()]);
+    return JSON.parse(plaintext.toString('utf8'));
+  }
+
   async receive(tx) {
     try {
       const sender = tx.from[0]?.publicKey;
@@ -58,9 +91,8 @@ class RunnerChat extends ModTemplate {
         Buffer.from(this.app.crypto.fromBase58(sender), 'hex'))) return;
       // Read signed bytes, not an unsigned JSON object's cached msg/dmsg fields.
       tx.msg = {}; tx.dmsg = ''; tx.unpackData();
-      await tx.decryptMessage(this.app);
-      const m = tx.returnMessage();
-      if (m.module !== 'Chat' || m.request !== 'chat message' || typeof m.message !== 'string') return;
+      const m = await this.readMessage(tx, sender);
+      if (m?.module !== 'Chat' || m.request !== 'chat message' || typeof m.message !== 'string') return;
       const community = m.group_id === this.communityGroup?.id;
       const direct = tx.isTo(this.publicKey) && m.group_id === this.createGroupIdFromMembers([sender, this.publicKey]);
       if (!community && !direct) return;
