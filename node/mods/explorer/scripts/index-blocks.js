@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { open } = require('sqlite');
 const sqlite3 = require('sqlite3');
-const { hash } = require('blake3');
+const { hash } = require('saito-wasm/pkg/node');
 const { ChainDatabase } = require('../lib/chain-database');
 const { blockFiles, readBlockMetadata } = require('../lib/chain-files');
 
@@ -72,7 +72,9 @@ Import paths must remain accessible on the serving node for full-block retrieval
           const stat = await fs.promises.stat(filename);
           if (await index.fileSeen(filename, stat)) skipped++;
           else {
-            await index.put(await readBlockMetadata(filename, hash));
+            await index.put(
+              await readBlockMetadata(filename, (bytes) => Buffer.from(hash(bytes), 'hex'))
+            );
             await index.rememberFile(filename, stat);
             imported++;
           }

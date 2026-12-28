@@ -23,7 +23,9 @@ jobs:
                   node-version: '20'
 
             - name: Install dependencies
-              run: npm install
+              working-directory: node
+              run: npm ci --ignore-scripts
 
             - name: Run ESLint
-              run: npx eslint . --config .eslintrc.js
+              working-directory: node
+              run: npx eslint .

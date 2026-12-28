@@ -32,8 +32,10 @@ Use the real directory containing the `.sq3` files. SQLite creates missing
 databases there, so point this setting at the existing database files when
 changing an installation. Archive stores large transaction files in an `archive/`
 subdirectory beside `archive.sq3`. When relocating an existing Archive database,
-copy its `archive/` directory along with it while the nodes are stopped. Blocks
-and issuance files continue to use `node/data`.
+copy its `archive/` directory along with it while the nodes are stopped. Both
+the configured database directory and its `archive/` subdirectory must be real
+directories. The server rejects symlinks at either location and does not move
+existing files automatically. Blocks and issuance files continue to use `node/data`.
 Supply the same path with `--data-dir` when running the standalone
 `module-databases` or `upgrade-module-databases` commands.
 

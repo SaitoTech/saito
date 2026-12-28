@@ -142,7 +142,7 @@
   }
 
   #opponent {
-    top: 40px;
+    top: calc(40px + 0.833rem);
   }
 
   .animation_helper {

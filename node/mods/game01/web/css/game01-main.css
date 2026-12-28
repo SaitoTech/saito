@@ -1,0 +1,125 @@
+.game01 {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 20px 40px;
+  font-family: "Avenir Next", "Nunito Sans", "Trebuchet MS", sans-serif;
+}
+
+.game01 .hero {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  align-items: end;
+  margin-bottom: 22px;
+}
+
+.game01 .brand {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.game01 .mark {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #ffe08a, #ff9f43);
+  color: #5a2208;
+  font-weight: 800;
+  font-size: 22px;
+  box-shadow: 0 8px 0 #c45b16, 0 14px 24px rgba(0, 0, 0, 0.28);
+}
+
+.game01 .eyebrow {
+  margin: 0 0 4px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-size: 12px;
+  color: #ffd37a;
+}
+
+.game01 h1 {
+  margin: 0;
+  font-size: 42px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.game01 .lede {
+  max-width: 360px;
+  margin: 0;
+  color: #f3d9ff;
+  line-height: 1.45;
+}
+
+.game01 .layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 20px;
+  min-width: 0;
+}
+
+.game01 .controls,
+.game01 .microphone {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 22px;
+  padding: 18px;
+  box-shadow: 0 16px 40px rgba(8, 6, 24, 0.28);
+}
+
+.game01 .controls h2,
+.game01 .microphone h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.game01 .controls ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.game01 .controls li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  color: #ffeeda;
+}
+
+.game01 kbd {
+  display: inline-flex;
+  min-width: 28px;
+  justify-content: center;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: #120d2c;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+}
+
+.game01 .tip,
+.game01 .microphone .hint {
+  margin: 14px 0 0;
+  color: #d9c7ff;
+  line-height: 1.45;
+  font-size: 14px;
+}
+
+@media (max-width: 860px) {
+  .game01 .hero,
+  .game01 .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .game01 .lede {
+    max-width: none;
+  }
+}

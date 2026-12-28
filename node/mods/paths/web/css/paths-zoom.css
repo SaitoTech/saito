@@ -136,7 +136,7 @@
     justify-content: center;
     padding: 0.833rem;
     cursor: pointer;
-    border-top: 1px solid var(--saito-gray-200);
+    border-top: 1px solid #c9c9c9;
   }
 
   .zoom-overlay .controls .option:first-child {

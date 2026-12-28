@@ -1,19 +1,6 @@
 const { escapeHTML } = require('./publish.escape');
-const { SHARE_RETENTION_MS } = require('../../share-protocol');
+const { SHARE_RETENTION_MS, retentionPhrase } = require('../../share-protocol');
 
-function retentionPhrase(ms) {
-  const value = Number(ms);
-  const day = 24 * 60 * 60 * 1000;
-  if (!Number.isFinite(value) || value <= 0) {
-    return 'a short time';
-  }
-  const days = Math.round(value / day);
-  if (days >= 1) {
-    return days === 1 ? '1 day' : `${days} days`;
-  }
-  const hours = Math.max(1, Math.round(value / (60 * 60 * 1000)));
-  return hours === 1 ? '1 hour' : `${hours} hours`;
-}
 
 function choice(action, title, note, prominent) {
   return `
@@ -48,6 +35,24 @@ function recipientsHTML(view) {
       </table>
     </div>
   `;
+}
+
+// QA 22 Dec: people who set a document up for someone else were asked whether
+// they are a signer, with no way to say no. Every version now has a way out.
+function afterSending(view) {
+  const choices = view.signChoices || [];
+  const sign = (signer, label) => `<button type="button" class="saito-button-primary" data-publish-action="sign-after-send" data-signer-index="${Number(signer.index)}">${escapeHTML(label)}</button>`;
+  const leave = (kind, label) => `<button type="button" class="saito-button-${kind}" data-publish-action="return-home">${label}</button>`;
+  if (view.signNow === 'maybe') {
+    return `<p class="share-instruction">Do you also need to sign?</p>
+            ${leave('primary', "No, I'm done")}
+            ${choices.map((signer) => sign(signer, `Yes, sign as ${signer.name}`).replace('button-primary', 'button-secondary')).join('')}`;
+  }
+  if (view.signNow) {
+    return `${sign(choices[0] || {}, 'Sign it now')}
+            ${leave('secondary', "I'll sign later")}`;
+  }
+  return leave('primary', 'Done');
 }
 
 function shareFlowSlide(state) {
@@ -121,6 +126,10 @@ function shareFlowSlide(state) {
       body: `
         <div class="share-step">
           ${recipientsHTML(view)}
+          <div class="verify-field share-sender">
+            <label for="saitosign-sender-email">Your email, so we can send you the signed copy</label>
+            <input id="saitosign-sender-email" type="email" data-sender-email value="${escapeHTML(view.senderEmail || '')}" autocomplete="email" placeholder="you@example.com">
+          </div>
           ${error}
         </div>
       `
@@ -151,6 +160,8 @@ function shareFlowSlide(state) {
   }
   if (step === 'share-sent') {
     const sent = view.outcome === 'success';
+    // QA 23 Dec: a mistyped address went unnoticed, so list where it went.
+    const invited = sent ? (view.recipients || []).filter((recipient) => !recipient.signed) : [];
     const link = view.link
       ? `
         <div class="share-link-field">
@@ -167,12 +178,17 @@ function shareFlowSlide(state) {
         <div class="share-step share-result">
           <div class="share-confirm">
             <i class="fa-solid fa-circle-check share-mark" aria-hidden="true"></i>
-            <p class="share-status">Your document is safely uploaded and ready to share.</p>
+            <p class="share-status">${sent ? 'Your document has been sent' : 'Your document is ready to share'}</p>
             <p class="share-instruction">${escapeHTML(sent
-              ? 'Invitation emails have been sent to your recipients.'
-              : 'SaitoSign could not send the invitation emails. You can still share the document using the link below.')}</p>
+              ? (invited.length ? 'Invitation emails have been sent to:' : 'Invitation emails have been sent to your recipients.')
+              : 'SaitoSign could not send the invitation emails.')}</p>
+            ${invited.length ? `${recipientsHTML({ recipients: invited })}
+            <p class="share-instruction">Is an address wrong? That person will not get the email. Start again with the right address.</p>` : ''}
             ${link}
-            <p class="share-instruction">The server copy will be available for ${escapeHTML(retentionPhrase(SHARE_RETENTION_MS))}, then deleted.</p>
+            <p class="share-instruction">${sent
+              ? `You may also send others the above link (valid for ${retentionPhrase()}).`
+              : `Share this link instead (valid for ${retentionPhrase()})`}</p>
+            ${afterSending(view)}
           </div>
         </div>
       `

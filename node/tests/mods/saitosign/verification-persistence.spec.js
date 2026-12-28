@@ -263,7 +263,7 @@ test('repainting after photo verification leaves a valid email proof verified', 
   assert.equal(photo.status, 'verified');
 
   const pending = verifySlide(painted);
-  assert.match(pending.body, /Email address verified/);
+  assert.match(pending.body, /Email address confirmed/);
   assert.equal(pending.body.includes('data-publish-action="send-email"'), false);
 
   const waiting = verifySlide({
@@ -273,13 +273,13 @@ test('repainting after photo verification leaves a valid email proof verified', 
   });
   assert.match(waiting.body, /data-publish-action="send-email"/);
   assert.match(waiting.body, /data-publish-action="submit-signature"/);
-  assert.equal(waiting.body.includes('Email address verified'), false);
+  assert.equal(waiting.body.includes('Email address confirmed'), false);
 });
 
-const pendingTitle = 'Before you sign the document, please provide the required information.';
-const pendingSubtitle = 'Any information you provide will be included in the final document, and available to any party to whom you provide access.';
-const completeTitle = 'All information provided, please continue to sign document';
-const completeSubtitle = 'Any photos or media provided as part of the verification process will be compiled into the digital contract and provided to all counterparties once the contract is fully signed.';
+const pendingTitle = "Confirm it's you";
+const pendingSubtitle = 'Before you sign, we need to check your details. Anything you provide here is attached to the signed document and shared with the other signers.';
+const completeTitle = 'All done. Taking you to the document to sign.';
+const completeSubtitle = 'Any photos you provided will be attached to the signed document and shared with the other signers once everyone has signed.';
 
 function verificationState(cryptoApp, entries, ids) {
   return applyKnownVerifications(cryptoApp, user(entries), {
@@ -364,14 +364,14 @@ test('the identity screen uses the required-information heading and privacy subt
     verificationMethods: methods()
   };
   const slide = verifySlide(state);
-  assert.equal(slide.title, 'Before you sign the document, please provide the required information.');
-  assert.equal(slide.subtitle, 'Any information you provide will be included in the final document, and available to any party to whom you provide access.');
+  assert.equal(slide.title, pendingTitle);
+  assert.equal(slide.subtitle, pendingSubtitle);
   assert.equal(slide.disclosure, undefined);
   assert.equal(slide.subtitle.includes('Please complete the steps below to advance.'), false);
 
   const html = publishTemplate(state);
-  assert.match(html, /<h3 class="title">Before you sign the document, please provide the required information\.<\/h3>/);
-  assert.match(html, /<p class="subtitle">Any information you provide will be included in the final document, and available to any party to whom you provide access\.<\/p>/);
+  assert.match(html, /<h3 class="title">Confirm it's you<\/h3>/);
+  assert.match(html, /<p class="subtitle">Before you sign, we need to check your details\./);
   assert.equal(html.includes('class="disclosure"'), false);
   assert.equal(html.includes('Please complete the steps below to advance.'), false);
   assert.match(html, /data-publish-action="advance"/);

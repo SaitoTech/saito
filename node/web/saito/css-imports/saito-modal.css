@@ -11,7 +11,7 @@
   height: min-content;
   max-width: 80vw;
   max-height: 95vh;
-  padding: var(--border-padding-wide);
+  padding: var(--saito-space-xl);
   display: grid;
   grid-template-rows: min-content 1fr min-content;
 }
@@ -47,15 +47,6 @@
 /* Click events target the contact container, not nested user chrome */
 .saito-contact .saito-user {
   pointer-events: none;
-}
-
-.secure-contact-notice {
-  position: absolute;
-  left: 3rem;
-  top: 0;
-  z-index: 2;
-  color: var(--saito-muted-foreground);
-  text-shadow: 2px 2px 2px var(--saito-black);
 }
 
 .saito-modal-title + .saito-modal-content {
@@ -211,7 +202,7 @@
   .saito-contacts,
   .saito-share-link,
   .saito-user-menu {
-    padding: clamp(var(--saito-space-md), 3vw, var(--border-padding-wide));
+    padding: clamp(var(--saito-space-md), 3vw, var(--saito-space-xl));
   }
 }
 
@@ -247,7 +238,7 @@
   height: auto;
   max-width: 24rem;
   width: 24vh;
-  padding: var(--border-padding-normal);
+  padding: var(--saito-space-md);
   border: 2px solid var(--saito-primary);
   border-radius: var(--saito-radius);
   background: var(--saito-background);

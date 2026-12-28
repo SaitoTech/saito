@@ -6,6 +6,7 @@ module.exports = (view = {}) => {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
   const enabled = view.enabled === true;
+  const twitter_enabled = view.twitter_enabled === true;
 
   return `
     <div class="admin-videocall">
@@ -16,6 +17,11 @@ module.exports = (view = {}) => {
         <span>YouTube HLS Relay</span>
       </label>
       <p class="admin-store-copy">Allow this server to provide YouTube HLS upload relay services to connected Videocall clients.</p>
+      <label class="admin-store-toggle">
+        <input type="checkbox" data-action="toggle-twitter-relay" ${twitter_enabled ? 'checked' : ''} ${view.loading ? 'disabled' : ''} />
+        <span>Twitter HLS Relay</span>
+      </label>
+      <p class="admin-store-copy">Allow this server to provide Twitter HLS relay services to connected Videocall clients. Reconnect after changing this.</p>
     </div>
   `;
 };

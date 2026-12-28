@@ -37,8 +37,8 @@ module.exports = (manager_self) => {
   <div class="chat-manager">
     ${header}
     <div class="chat-manager-list hide-scrollbar saito-menu-select-heavy${
-      manager_self.mod.browser_active ? '' : ' saito-sidebar-element'
-    }${inSidebar ? ' scroll-hint' : ''}">
+      inSidebar ? ' scroll-hint' : ''
+    }">
     </div>
   </div>`;
 };

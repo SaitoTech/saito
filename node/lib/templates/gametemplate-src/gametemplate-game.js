@@ -532,7 +532,7 @@ class GameGame {
       //
       // special key for keystate encryption --> store in game
       //
-      this.game.sharekey = this.app.crypto.generateRandomNumber();
+      this.game.sharekey = this.app.crypto.hash(Math.random().toString(32));
 
       console.log('!!!!!!!!!!!!!!!!!!!!\n', '!!! GAME CREATED !!!\n', '!!!!!!!!!!!!!!!!!!!!');
       console.log('Game Id: ' + game_id);

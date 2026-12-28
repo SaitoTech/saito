@@ -1,5 +1,6 @@
 const SplashTemplate = require('./splash.template');
 const { isPdf } = require('../document');
+const { ACCEPT, prepareUpload } = require('../upload');
 const { looksLikeWebTransaction } = require('../transaction');
 const { isZipFile, looksLikeZip } = require('../zip');
 
@@ -44,7 +45,9 @@ class Splash {
 
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'application/pdf,.pdf,.saitosign,.zip,application/zip,.saito,.json,application/json';
+    input.accept = ACCEPT + ',.saitosign,.zip,application/zip,.saito,.json,application/json';
+    // QA: several PDFs can be picked at once; they are combined in order.
+    input.multiple = true;
     input.style.display = 'none';
     input.style.visibility = 'hidden';
     this.input = input;
@@ -59,11 +62,9 @@ class Splash {
     }
 
     input.onchange = () => {
-      const file = input.files && input.files[0];
+      const files = Array.from(input.files || []);
       input.value = '';
-      if (file) {
-        this.takeFile(file);
-      }
+      this.takeFiles(files);
     };
 
     zone.onclick = () => {
@@ -97,10 +98,8 @@ class Splash {
     zone.ondrop = (event) => {
       event.preventDefault();
       zone.classList.remove('over');
-      const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
-      if (file) {
-        this.takeFile(file);
-      }
+      const files = Array.from((event.dataTransfer && event.dataTransfer.files) || []);
+      this.takeFiles(files);
     };
 
     const learn = document.querySelector('.splash [data-faq]');
@@ -174,10 +173,50 @@ class Splash {
     });
   }
 
-  async takeFile(file) {
-    if (isPdf(file)) {
-      this.stagePdf(file);
+  // QA: picking or dropping PDFs on the empty start screen now goes
+  // straight to placing signature boxes. The old "Upload Complete ...
+  // click Continue" screen was an extra click for the usual single
+  // file. More pages can still be added later from the page toolbar (...).
+  async takeFiles(files) {
+    const list = (files || []).filter(Boolean);
+    if (!list.length) {
       return;
+    }
+    const fresh = this.staged.length === 0;
+    let staged = 0;
+    for (const file of list) {
+      const kind = await this.takeFile(file, { quiet: true });
+      if (kind === 'pdf') {
+        staged += 1;
+      } else if (kind === 'import' || kind === 'refused') {
+        return;
+      }
+    }
+    if (!staged) {
+      return;
+    }
+    if (fresh) {
+      await this.prepare();
+      return;
+    }
+    this.render({ celebrate: false, freshIndex: this.staged.length - 1 });
+  }
+
+  async takeFile(upload, options = {}) {
+    let file;
+    try {
+      file = await prepareUpload(upload);
+    } catch (err) {
+      this.main.fail(err?.code === 'upload' ? err.message : 'That file could not be read.');
+      return 'refused';
+    }
+    if (isPdf(file)) {
+      if (options.quiet) {
+        this.staged.push(file);
+        return 'pdf';
+      }
+      this.stagePdf(file);
+      return 'pdf';
     }
 
     let header = new Uint8Array();
@@ -196,12 +235,17 @@ class Splash {
         text = '';
       }
       if (!looksLikeWebTransaction(text) && text.slice(0, 1024).includes('%PDF')) {
+        if (options.quiet) {
+          this.staged.push(file);
+          return 'pdf';
+        }
         this.stagePdf(file);
-        return;
+        return 'pdf';
       }
     }
 
     this.mod.importFile(file);
+    return 'import';
   }
 
   stagePdf(file) {

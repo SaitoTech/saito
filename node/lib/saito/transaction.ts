@@ -131,7 +131,7 @@ export default class Transaction extends SaitoTransaction {
     let myPublicKey = await app.wallet.getPublicKey();
     const parsed_msg = this.returnMessage();
 
-    if (!app.crypto.isAesEncrypted(parsed_msg)) {
+    if (!app.crypto.isEncrypted(parsed_msg)) {
       return;
     }
 

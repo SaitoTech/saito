@@ -1,0 +1,1 @@
+{"files":[{"filename":"/decoder.onnx","start":0,"end":675349},{"filename":"/encoder.onnx","start":675349,"end":12827909},{"filename":"/joiner.onnx","start":12827909,"end":13081319},{"filename":"/tokens.txt","start":13081319,"end":13082946}],"remote_package_size":13082946}

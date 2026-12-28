@@ -6,7 +6,9 @@
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: var(--saito-space-md);
   align-items: start;
-  padding: var(--saito-space-md);
+  padding: var(--saito-space-md) var(--redsquare-feed-pad-x);
+  padding-top: calc(var(--saito-space-md) + 2px);
+  padding-bottom: calc(var(--saito-space-md) - 2px);
   border-bottom: 1px solid var(--saito-border);
   cursor: pointer;
 }
@@ -31,7 +33,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: var(--saito-space-md);
+  left: var(--redsquare-feed-pad-x);
   width: 3.5rem;
   pointer-events: none;
 }
@@ -49,12 +51,12 @@
 
 .tweet.chain-prev .chain::before {
   top: 0;
-  bottom: calc(100% - var(--saito-space-md));
+  bottom: calc(100% - (var(--saito-space-md) + 2px));
   opacity: 1;
 }
 
 .tweet.chain-next .chain::after {
-  top: calc(var(--saito-space-md) + 3.5rem);
+  top: calc(var(--saito-space-md) + 2px + 3.5rem);
   bottom: 0;
   opacity: 1;
 }
@@ -92,7 +94,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: var(--saito-space-xs);
-  row-gap: 0;
+  row-gap: 2px;
 }
 
 .tweet .header.compose {
@@ -428,6 +430,20 @@
 
 .tweet.focused {
   cursor: default;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: calc(var(--saito-space-md) + 4px);
+  padding-top: calc(var(--saito-space-md) + 10px);
+  padding-bottom: calc(0.65rem + 2px);
+}
+
+.tweet.focused .avatar {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.tweet.focused .content {
+  grid-column: 2;
+  grid-row: 1;
 }
 
 .tweet.focused:hover {
@@ -439,8 +455,15 @@
   line-height: 1.25;
 }
 
+.tweet.focused .header.expanded .time,
+.tweet.focused .header.expanded .sep {
+  font-size: 1.083rem;
+}
+
 .tweet.focused .header.expanded .handle {
-  font-size: 1.4rem;
+  font-size: 1.167rem;
+  line-height: 1.25;
+  color: var(--saito-muted-foreground);
 }
 
 .tweet.focused .body {
@@ -450,8 +473,9 @@
 }
 
 .tweet.focused .footer {
-  padding-top: var(--saito-space-sm);
-  border-top: 1px solid var(--saito-border);
+  margin-top: 0.85rem;
+  padding-top: 0;
+  border-top: none;
 }
 
 .tweet .gallery {
@@ -462,7 +486,7 @@
   display: grid;
   gap: 0.2rem;
   overflow: hidden;
-  border-radius: var(--saito-radius);
+  border-radius: var(--saito-radius-lg);
 }
 
 .tweet .item {
@@ -483,16 +507,20 @@
 }
 
 .tweet .gallery.count-1 .item {
-  max-height: 30rem;
+  max-height: 28rem;
 }
 
+/*
+ * min-width keeps the used width on the column when max-height binds.
+ * Without it, the replaced image shrinks to preserve its ratio and recenters.
+ */
 .tweet .gallery.count-1 .item img {
-  width: auto;
-  max-width: 100%;
+  width: 100%;
+  min-width: 100%;
   height: auto;
-  max-height: 30rem;
-  margin-inline: auto;
-  object-fit: contain;
+  max-height: 28rem;
+  object-fit: cover;
+  object-position: center;
 }
 
 .tweet .gallery.count-2 .grid {
@@ -511,10 +539,7 @@
   grid-row: 1 / 3;
 }
 
-.tweet.focused .gallery.count-1 .item {
-  max-height: 36rem;
-}
-
+.tweet.focused .gallery.count-1 .item,
 .tweet.focused .gallery.count-1 .item img {
   max-height: 36rem;
 }
@@ -547,22 +572,29 @@
   overflow: hidden;
 }
 
-.tweet.embedded .gallery.count-1 .item {
-  max-height: 18rem;
-}
-
+.tweet.embedded .gallery.count-1 .item,
 .tweet.embedded .gallery.count-1 .item img {
   max-height: 18rem;
 }
 
 @media (max-width: 600px) {
   .tweet {
-    padding: 0.9rem var(--saito-space-sm);
+    padding: 0.9rem var(--redsquare-feed-pad-x);
+    padding-top: calc(0.9rem + 2px);
+    padding-bottom: calc(0.9rem - 2px);
     column-gap: var(--saito-space-sm);
+  }
+
+  .tweet .chain {
+    left: var(--redsquare-feed-pad-x);
   }
 
   .tweet .body {
     line-height: 1.5;
+  }
+
+  .tweet.focused {
+    column-gap: calc(var(--saito-space-sm) + 4px);
   }
 
   .tweet.focused .body {
@@ -588,11 +620,16 @@
   }
 
   .tweet.chain-prev .chain::before {
-    bottom: calc(100% - 0.9rem);
+    bottom: calc(100% - (0.9rem + 2px));
   }
 
   .tweet.chain-next .chain::after {
-    top: calc(0.9rem + 3.5rem);
+    top: calc(0.9rem + 2px + 3.5rem);
+  }
+
+  .tweet .gallery.count-1 .item,
+  .tweet .gallery.count-1 .item img {
+    max-height: 22rem;
   }
 }
 

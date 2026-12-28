@@ -1,3 +1,5 @@
+const { looksDerived } = require('./known-signers');
+const { isProtectedPdf, describeProtectedPdf } = require('./protected-pdf');
 const { copyVerification } = require('./verification-records');
 
 const ACTION_TYPES = {
@@ -138,9 +140,37 @@ function resolveSigner(record, value, explicitName, exceptIndex = -1) {
 
   const existingName = String(record.users[index].name || '').trim();
   const conflict = explicitName != null
-    && !sameLabel(providedName, existingName)
+    && (!sameLabel(providedName, existingName)
+      // "Jane Seller" replaces "jane seller" made from the email.
+      || (looksDerived(existingName, emailKey) && !looksDerived(providedName, emailKey)))
     && !sameLabel(providedName, emailKey);
   return { action: 'existing', index, conflict };
+}
+
+// QA 20 Dec: the same email means the same person, so a different name typed
+// with an email already on the document corrects that person's name (only
+// before they have signed). It used to be refused, leaving "ashuchat" stuck.
+function adoptTypedName(record, index, name, actorKey) {
+  const user = record?.users?.[index];
+  const next = String(name || '').trim();
+  if (!user || !next || isEmailAddress(next) || record.finalized === true) {
+    return false;
+  }
+  if ((user.signatures || []).length || user.signed === true) {
+    return false;
+  }
+  if (!canEdit(record, actorKey)) {
+    return false;
+  }
+  if (next === String(user.name || '').trim()) {
+    return false;
+  }
+  if (looksDerived(next, user.email)) {
+    return false;
+  }
+  user.name = next;
+  record.edited = true;
+  return true;
 }
 
 function renameUser(record, index, name, actorKey) {
@@ -333,6 +363,9 @@ function copy(record) {
   if (record?.metadata && typeof record.metadata === 'object') {
     next.metadata = JSON.parse(JSON.stringify(record.metadata));
   }
+  if (Array.isArray(record?.signerCompletions)) {
+    next.signerCompletions = JSON.parse(JSON.stringify(record.signerCompletions));
+  }
   if (record?.serverFinalization && typeof record.serverFinalization === 'object') {
     next.serverFinalization = JSON.parse(JSON.stringify(record.serverFinalization));
   }
@@ -367,6 +400,9 @@ async function hydrate(saved) {
   record.edited = saved.edited === true || record.actions.length > 0;
   if (saved.metadata && typeof saved.metadata === 'object') {
     record.metadata = saved.metadata;
+  }
+  if (Array.isArray(saved.signerCompletions)) {
+    record.signerCompletions = JSON.parse(JSON.stringify(saved.signerCompletions));
   }
   if (saved.serverFinalization && typeof saved.serverFinalization === 'object') {
     record.serverFinalization = JSON.parse(JSON.stringify(saved.serverFinalization));
@@ -403,11 +439,12 @@ async function describe(bytes, name) {
     throw new Error('not a pdf');
   }
   const file = new File([bytes], name, { type: 'application/pdf' });
-  const [page_width, page_height] = pageSize(text);
+  const pages = isProtectedPdf(text) ? await describeProtectedPdf(bytes) : null;
+  const [page_width, page_height] = pages ? [pages.page_width, pages.page_height] : pageSize(text);
   return {
     name,
     pdf: Buffer.from(bytes).toString('base64'),
-    page_count: await readPageCount(text),
+    page_count: pages ? pages.page_count : await readPageCount(text),
     page_width,
     page_height,
     url:
@@ -918,6 +955,7 @@ function pageSize(text) {
 }
 
 module.exports = {
+  adoptTypedName,
   ACTION_TYPES,
   emptyDocument,
   isPdf,

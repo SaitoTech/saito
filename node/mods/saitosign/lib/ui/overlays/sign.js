@@ -129,7 +129,7 @@ class SignOverlay {
     }
     all.disabled = false;
     all.removeAttribute('aria-busy');
-    all.textContent = 'Sign All Pages';
+    all.textContent = all.dataset.signAllLabel || 'Sign All Pages';
   }
 
   close() {

@@ -1,4 +1,21 @@
-const SHARE_RETENTION_MS = 2 * 24 * 60 * 60 * 1000;
+// QA M9: two days was too short for real-world signing (weekends, travel,
+// slow counterparties). Thirty days matches what users expect from the
+// established e-signature services.
+const SHARE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+function retentionPhrase(ms = SHARE_RETENTION_MS) {
+  const value = Number(ms);
+  const day = 24 * 60 * 60 * 1000;
+  if (!Number.isFinite(value) || value <= 0) {
+    return 'a short time';
+  }
+  const days = Math.round(value / day);
+  if (days >= 1) {
+    return days === 1 ? '1 day' : `${days} days`;
+  }
+  const hours = Math.max(1, Math.round(value / (60 * 60 * 1000)));
+  return hours === 1 ? '1 hour' : `${hours} hours`;
+}
 
 function normalizeEmail(value) {
   return String(value || '').trim().toLowerCase();
@@ -125,6 +142,7 @@ function sameToken(left, right) {
 
 module.exports = {
   SHARE_RETENTION_MS,
+  retentionPhrase,
   normalizeEmail,
   isEmailAddress,
   recipientList,

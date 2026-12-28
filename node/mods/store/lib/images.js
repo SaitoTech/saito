@@ -1,5 +1,4 @@
 const SaitoNFT = require('../../../lib/saito/ui/saito-nft/saito-nft');
-const { loadTransactionFromArchive } = require('./archive');
 
 const ALLOWED_IMAGE_MIMES = new Set([
   'image/png',
@@ -53,29 +52,34 @@ async function initializeImageCache(mod) {
     return;
   }
 
-  for (const summary of Object.values(mod.summaries)) {
+  const summaries = (await mod.database.loadAllSummaries()) || [];
+  for (const summary of summaries) {
     const nft_id = summary?.nft_id;
     if (!nft_id || mod.image_cache[nft_id]) {
       continue;
     }
 
     try {
-      const listing = await mod.warehouse.db.returnActiveListingForBucket(
-        summary.nft_id,
-        summary.price
-      );
+      const listing = (
+        await mod.listings.load(
+          { bucket: true, nft_id: summary.nft_id, price: summary.price },
+          { internal: true }
+        )
+      )[0];
       if (!listing?.signature) {
         continue;
       }
 
-      const tx = await loadTransactionFromArchive(mod.app, listing.signature);
+      const tx = await mod.loadTransactionFromArchive(listing.signature);
       if (!tx) {
         continue;
       }
 
       const txmsg = tx.returnMessage?.() || {};
-      await mod.warehouse.persistSummaryMetadata(summary.nft_id, summary.price, txmsg);
-      await mod.warehouse.syncSummaryToCache(summary.nft_id, summary.price);
+      await mod.listings.updateSummaryTable(
+        { nft_id: summary.nft_id, price: summary.price },
+        txmsg
+      );
 
       const nft = new SaitoNFT(mod.app, mod, tx, null);
       const image = nft.returnImage?.() || '';

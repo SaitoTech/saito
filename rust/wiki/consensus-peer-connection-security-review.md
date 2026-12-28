@@ -21,7 +21,9 @@ review showed 16 network tests passing and `cargo check -p saito-rust` succeedin
 Those checks do not exercise the adversarial paths described below.
 
 F-01 has since been remediated in the current uncommitted working tree for every
-block whose parent is available. The counts below describe the audited revision.
+block whose parent is available. F-05 has since been remediated in the current
+uncommitted working tree by registering the native public-key-to-peer-ID mapping
+on handshake. The counts below describe the audited revision.
 An empty live node still intentionally treats the first peer-provided block as
 its local synchronization anchor, because this network does not require genesis
 history or an authenticated checkpoint for bootstrap.
@@ -32,7 +34,7 @@ history or an authenticated checkpoint for bootstrap.
 | F-02 | Critical | Merkle commitment is effectively unenforced | Full node and SPV | Pre-existing; present in `develop` |
 | F-03 | High | A malicious peer can fabricate SPV chain and wallet state | WASM/browser and native SPV | Refactor-era; present in `develop` |
 | F-04 | High | A malformed fetched block can terminate a native node | Native; WASM trap possible | Pre-existing; present in `develop` |
-| F-05 | High (liveness) | Native public-key sends are never routable after handshake | Native | Peer-refactor regression; present in `develop` |
+| F-05 | High (liveness) | Native public-key sends are never routable after handshake | Native | Peer-refactor regression; remediated locally |
 | F-06 | Medium | Non-handshake messages are dispatched before handshake verification | Shared core, native, and WASM | Peer-refactor regression; present in `develop` |
 | F-07 | High | Resource limits and global locking permit OOM or global transport blocking | Native | Mostly pre-existing; still unmitigated |
 | F-08 | High | Invalid old and side-fork blocks execute success side effects | Full node/core | Pre-existing; present in `develop` |
@@ -256,26 +258,25 @@ error.
 - **Confidence:** High
 - **Affected runtime:** Native only
 - **Required capability:** None; normal successful handshakes trigger the defect
+- **Status:** Remediated in the current uncommitted working tree
 
-Handshake processing verifies the challenge, stores the peer public key, and
-emits `OnPeerHandshakeComplete` in
-[`routing_thread.rs`](../saito-core/src/core/routing_thread.rs#L504-L537).
-The native implementation of
-[`send_interface_event`](../saito-rust/src/rust_io_handler.rs#L331-L333) is
-empty. Although `NetworkController` defines
-[`register_public_key_mapping`](../saito-rust/src/network_controller.rs#L101-L109),
-the repository contains no caller.
+In the audited revision, handshake processing verified the challenge, stored the
+peer public key, and emitted `OnPeerHandshakeComplete` in
+[`routing_thread.rs`](../saito-core/src/core/routing_thread.rs#L549-L582).
+The native implementation of `send_interface_event` was empty. Although
+`NetworkController` defined `register_public_key_mapping`, the repository
+contained no caller.
 
-Every native public-key send therefore reaches
-[`RustIOHandler::send_message`](../saito-rust/src/rust_io_handler.rs#L72-L86)
-with an empty mapping and returns `NotFound`. Transaction propagation selects
+Every native public-key send therefore reached
+[`RustIOHandler::send_message`](../saito-rust/src/rust_io_handler.rs#L82-L97)
+with an empty mapping and returned `NotFound`. Transaction propagation selects
 verified peers by public key and ignores these failures in
 [`Network::propagate_transaction`](../saito-core/src/core/network/network.rs#L86-L153).
-Ping and other public-key sends fail for the same reason. Peer-ID handshake,
-sync, service traffic, and broadcasts continue to work, which masks the defect.
+Ping and other public-key sends failed for the same reason. Peer-ID handshake,
+sync, service traffic, and broadcasts continued to work, which masked the defect.
 
 This is a historical peer-refactor regression already present in current
-`develop`. No integration test covers handshake completion, native identity
+`develop`. No integration test covered handshake completion, native identity
 registration, and transaction propagation.
 
 No malicious actor is required to trigger this defect, and peer-ID control
@@ -283,9 +284,18 @@ traffic and block broadcasts continue to function. Its High rating reflects the
 loss of native transaction and golden-ticket relay rather than a direct security
 boundary bypass.
 
-**Remediation direction:** Register and remove the public-key-to-peer-ID mapping
-atomically on handshake, identity replacement, and disconnect. Test duplicate
-identity replacement and surface propagation errors instead of discarding them.
+**Implemented remediation:** Native handshake now binds `public_key → peer_id`
+in [`RustIOHandler::send_interface_event`](../saito-rust/src/rust_io_handler.rs#L352-L389)
+before that handler returns. The mapping table is independently lockable so the
+synchronous handshake event can publish the route that later public-key sends
+read. [`NetworkController::disconnect`](../saito-rust/src/network_controller.rs#L441-L448)
+still removes mappings for the disconnected peer ID, and identity replacement
+rebinds the key to the new peer ID and closes the stale socket. Unit tests cover
+handshake registration, public-key send lookup, duplicate identity replacement,
+and disconnect cleanup.
+
+Propagation errors in core are still discarded. That follow-up is independent of
+restoring native transaction and golden-ticket relay.
 
 ### F-06: Non-Handshake Messages Are Dispatched Before Handshake Verification
 

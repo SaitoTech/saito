@@ -53,6 +53,8 @@ class Storage {
     }
     const response = await fetch('/options');
     let receivedOptions = await response.json();
+    // Old clients allowed a saved bundle URL to replace the browser client.
+    delete receivedOptions.bundle;
     const logPeers = (source: string) => {
       const peers = this.app.options?.peers;
       const n = Array.isArray(peers) ? peers.length : 0;
@@ -81,6 +83,7 @@ class Storage {
       const data = localStorage.getItem('options');
       if (data != 'null' && data != null) {
         this.app.options = JSON.parse(data);
+        delete this.app.options.bundle;
         this.app.options.consensus = receivedOptions.consensus;
         this.app.options.defaultModule = receivedOptions.defaultModule;
         // Cached wallet previously only refreshed consensus from the server; peers stayed
@@ -447,11 +450,23 @@ class Storage {
     }
 
     if (peer != null) {
-      this.app.network.sendRequestAsTransaction(message, data, function () {
-        if (mycallback != null) {
-          mycallback();
-        }
-      });
+      data.serial_transaction = tx.serialize_to_web(this.app);
+      // Same unsigned channel update uses for caller-supplied fields. The
+      // archive request stays `delete`; this lets the existing access-script
+      // check run. The server replaces request_tx with the signed peer request.
+      if (tx.optional?.access_script) {
+        data.access_script = tx.optional.access_script;
+      }
+      this.app.network.sendRequestAsTransaction(
+        message,
+        data,
+        function (res) {
+          if (mycallback != null) {
+            mycallback(res);
+          }
+        },
+        peer.publicKey
+      );
     }
   }
 

@@ -6,6 +6,8 @@ class Main {
 
   render() {
     this.attachEvents();
+    // TEMPORARY DIAGNOSTIC: print Mixin price details when the Buy Saito page loads.
+    this.mod.printBuySaitoPriceDiagnostics?.('Buy Saito page load');
   }
 
   attachEvents() {

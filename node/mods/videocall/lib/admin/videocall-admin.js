@@ -8,6 +8,7 @@ class VideocallAdmin {
     this.loading = false;
     this.error = '';
     this.enabled = true;
+    this.twitter_enabled = true;
   }
 
   admin() {
@@ -23,7 +24,12 @@ class VideocallAdmin {
 
   paint() {
     this.app.browser.replaceElementContentBySelector(
-      VideocallAdminTemplate({ loading: this.loading, error: this.error, enabled: this.enabled }),
+      VideocallAdminTemplate({
+      loading: this.loading,
+      error: this.error,
+      enabled: this.enabled,
+      twitter_enabled: this.twitter_enabled
+    }),
       this.container
     );
     this.attachEvents();
@@ -33,6 +39,9 @@ class VideocallAdmin {
     const root = document.querySelector(this.container);
     root?.querySelector('[data-action="toggle-youtube-relay"]')?.addEventListener('change', (event) => {
       void this.save(event.target.checked === true);
+    });
+    root?.querySelector('[data-action="toggle-twitter-relay"]')?.addEventListener('change', (event) => {
+      void this.saveTwitter(event.target.checked === true);
     });
   }
 
@@ -64,6 +73,7 @@ class VideocallAdmin {
       this.error = res.err;
     } else {
       this.enabled = res?.result?.youtube_relay_enabled === true;
+      this.twitter_enabled = res?.result?.twitter_relay_enabled === true;
       this.error = '';
     }
     this.paint();
@@ -82,6 +92,24 @@ class VideocallAdmin {
       this.error = res.err;
     } else {
       this.enabled = res?.result?.youtube_relay_enabled === true;
+      this.error = '';
+    }
+    this.paint();
+  }
+
+  async saveTwitter(enabled) {
+    this.loading = true;
+    this.error = '';
+    this.paint();
+    const res = await this.sendAdminRequest('update-admin-config', {
+      module_id: 'videocall',
+      data: { action: 'set-twitter-relay', twitter_relay_enabled: enabled }
+    });
+    this.loading = false;
+    if (res?.err) {
+      this.error = res.err;
+    } else {
+      this.twitter_enabled = res?.result?.twitter_relay_enabled === true;
       this.error = '';
     }
     this.paint();

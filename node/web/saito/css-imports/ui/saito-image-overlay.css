@@ -15,7 +15,7 @@
 .saito-image-overlay .saito-img-icon {
   font-size: 3rem;
   color: var(--saito-white);
-  background: var(--saito-gray-600);
+  background: #5d5d5d;
   padding: 1.5rem;
   border-radius: 50%;
   cursor: pointer;

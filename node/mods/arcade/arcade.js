@@ -343,7 +343,9 @@ class Arcade extends ModTemplate {
 
     if (this.browser_active) {
       document.body.classList.add('arcade-body');
-      await super.render();
+      if (mode !== 'lounge_overlay' || !document.querySelector('.saito-container')) {
+        await super.render();
+      }
     }
 
     if (mode === 'lounge_overlay') {

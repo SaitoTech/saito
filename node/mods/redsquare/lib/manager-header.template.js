@@ -5,8 +5,8 @@ module.exports = () => {
         <div class="start">
           <button
             type="button"
-            class="back saito-button-square"
-            aria-label="Back"
+            class="back"
+            aria-label="Go back"
             hidden
           >
             <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>

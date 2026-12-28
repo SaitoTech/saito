@@ -684,6 +684,7 @@ pub mod test {
                     self.wallet_lock.clone(),
                     parent_hash,
                     block.difficulty,
+                    block.id,
                 )
                 .await;
                 let mut gttx: Transaction;
@@ -740,6 +741,7 @@ pub mod test {
             wallet_lock: Arc<RwLock<Wallet>>,
             block_hash: SaitoHash,
             block_difficulty: u64,
+            block_id: u64,
         ) -> GoldenTicket {
             let public_key;
             {
@@ -751,7 +753,7 @@ pub mod test {
 
             let mut gt = GoldenTicket::create(block_hash, random_bytes, public_key);
 
-            while !gt.validate(block_difficulty) {
+            while !gt.validate(block_difficulty, block_id) {
                 random_bytes = hash(&generate_random_bytes(32).await);
                 gt = GoldenTicket::create(block_hash, random_bytes, public_key);
             }

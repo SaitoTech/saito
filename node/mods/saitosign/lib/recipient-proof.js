@@ -56,7 +56,8 @@ function applyEmailProof(record, proof, app) {
       status: 'mismatch',
       index,
       email,
-      name: String(user.name || '').trim()
+      name: String(user.name || '').trim(),
+      signed: (user.signatures || []).length > 0
     };
   }
   user.publickey = publickey;

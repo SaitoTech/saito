@@ -568,7 +568,7 @@ Vault assigns `archive_mod.access_hash = 1` before some queries. Archive does no
 
 Vault protects file payloads that live in Archive, not slips locked by the file's access script.
 
-Add file (`node/mods/vault/lib/transactions/add-file.js`):
+Add file (`node/mods/archive/lib/transactions/add-file.js`):
 
 - The default access script is CHECKOWNNFT (`lib/contracts/default.js`). `build()` can fill `nftid` and the three witness UTXO keys. The opcode ignores `nftid` and reads the witness keys.
 - `app.core.scripting.hash(access_script)` becomes `access_hash`.
@@ -863,9 +863,9 @@ Enforcer: Vault and Archive. The child script is chosen by hash during an applic
 | `createListingScript` / `createPurchaseScript` / `signAccessScriptWitness` | `node/mods/store/lib/scripting.js` | Store CHECKMULTISIG |
 | `listRustP2shInputIndexes` | `node/mods/store/lib/helpers.js` | Mirrors consensus P2SH input discovery |
 | `getAccessScriptForIntent` / `embedWitnessInScript` | `node/mods/stack/lib/access/access-scripts.js` | Stack templates and named witness embed |
-| `buildDefaultAccessScript` | `node/mods/vault/lib/contracts/default.js` | CHECKOWNNFT |
-| `buildRentalAccessScript` | `node/mods/vault/lib/contracts/rental.js` | Rental master script |
-| `buildLoanScript` / `instantiateLoanScript` | `node/mods/vault/lib/contracts/loan.js` | Loan script template |
+| `buildDefaultAccessScript` | `node/mods/archive/lib/contracts/default.js` | CHECKOWNNFT |
+| `buildRentalAccessScript` | `node/mods/archive/lib/contracts/rental.js` | Rental master script |
+| `buildLoanScript` / `instantiateLoanScript` | `node/mods/archive/lib/contracts/loan.js` | Loan script template |
 | Rustscript `autoValidateTestScript` | `node/mods/rustscript/lib/ui/main.js` | Editor evaluation against the Rust engine |
 
 ### Opcode index

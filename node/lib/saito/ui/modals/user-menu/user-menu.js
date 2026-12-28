@@ -80,6 +80,14 @@ class UserMenu {
       //This is not in a respondTo????
       //
 
+      if (this.user_publickey !== myPublicKey && this.options.contactAction !== 'delete') {
+        let id = `user_menu_item_${index}`;
+        let item = this.returnAddContactItem();
+        thisobj.callbacks[id] = item.callback;
+        thisobj.addMenuItem(item, id);
+        index++;
+      }
+
       if (this.user_publickey !== myPublicKey) {
         let id = `user_menu_item_${index}`;
         thisobj.callbacks[id] = function (app, publicKey) {
@@ -123,6 +131,27 @@ class UserMenu {
         thisobj.overlay.remove();
       });
     });
+  }
+
+  static addContact(app, publicKey) {
+    if (!app.crypto.isPublicKey(publicKey)) {
+      salert('Not a Network Address / Public Key');
+      return;
+    }
+
+    salert(`Adding ${publicKey} as Contact`);
+    app.keychain.addKey(publicKey, { added: true });
+    app.connection.emit('open-chat-with', { key: publicKey });
+  }
+
+  returnAddContactItem() {
+    return {
+      text: 'Add Contact',
+      icon: 'fa-solid fa-user-plus',
+      callback: (app, publicKey) => {
+        UserMenu.addContact(app, publicKey);
+      }
+    };
   }
 
   returnDeleteContactItem() {

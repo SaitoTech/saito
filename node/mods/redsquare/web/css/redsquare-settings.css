@@ -1,4 +1,5 @@
-/* Namespace: .settings — overlay content layout (shell owned by SaitoOverlay) */
+/* Namespace: .settings — page content. The mobile host still fills its panel.
+   In the feed column the same markup is a normal page, not a dialog. */
 
 .settings {
   display: flex;
@@ -78,8 +79,22 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2.2rem;
+  flex: 0 0 auto;
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: var(--saito-radius);
   color: var(--saito-muted-foreground);
+  background: var(--saito-muted);
+}
+
+.settings .row .icon.icon-allow {
+  color: var(--saito-primary);
+  background: color-mix(in srgb, var(--saito-primary) 14%, var(--saito-card));
+}
+
+.settings .row .icon.icon-block {
+  color: var(--saito-destructive);
+  background: color-mix(in srgb, var(--saito-destructive) 14%, var(--saito-card));
 }
 
 .settings .row .label {
@@ -89,6 +104,26 @@
 
 .settings .row .chevron {
   color: var(--saito-muted-foreground);
+}
+
+.manager > .body > .settings-page .settings {
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+}
+
+.manager > .body > .settings-page .settings > .header {
+  padding: var(--saito-space-md) var(--redsquare-feed-pad-x, 1.85rem);
+}
+
+.manager > .body > .settings-page .settings .body {
+  overflow: visible;
+  padding: var(--saito-space-lg) var(--redsquare-feed-pad-x, 1.85rem) var(--saito-space-xl);
+}
+
+.manager > .body > .settings-page .settings .description {
+  max-width: 42rem;
 }
 
 @media (max-width: 600px) {

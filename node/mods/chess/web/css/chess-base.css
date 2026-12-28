@@ -84,16 +84,40 @@
     position: absolute;
 
     display: grid;
-    grid-template-columns: min(86vh, 60vw, 700px) 280px;
+    grid-template-columns: minmax(0, min(86vh, 60vw, 700px)) minmax(0, 1fr);
     grid-template-rows: max-content;
-    column-gap: 5.833rem;
+    column-gap: 1.5rem;
     align-items: center;
-    justify-items: center;
+    justify-items: stretch;
     align-content: center;
-    justify-content: center;
+    justify-content: stretch;
 
     background: url('/chess/img/background.jpg');
     background-size: cover;
+  }
+
+  /* Same backdrop layer as Poker's .poker-main::before. Much weaker, and only
+     while it is the opponent's turn, so the wood darkens slightly and the
+     board, pieces, and playerboxes stay above it. */
+  .main::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background: rgb(0 0 0 / 0.1);
+    opacity: 1;
+    transition: opacity 0.35s ease;
+  }
+
+  .main.is-your-move::before {
+    opacity: 0;
+  }
+
+  .main > #board,
+  .main > .game-playerbox-manager {
+    position: relative;
+    z-index: 1;
   }
 
   .scrollable-page {
@@ -141,16 +165,15 @@
     flex-grow: 1;
   }
 
-  .last_move {
-    padding: 0.417rem;
-    cursor: pointer;
-    justify-self: center;
-    align-self: center;
+  .turn-status {
+    color: var(--saito-muted-foreground, #d5dee6);
+    font-size: 1.45rem;
+    line-height: 1.25;
     white-space: nowrap;
   }
 
-  .last_move:hover {
-    background-color: #b58863;
+  .turn-status:empty {
+    display: none;
   }
 
   .tool-cont i {
@@ -341,7 +364,7 @@
   @media only screen and (max-height: 525px) and (orientation: landscape) {
     .main {
       padding: 0 25px;
-      grid-template-columns: 150px min(86vh, 60vw, 500px);
+      grid-template-columns: minmax(16rem, 22rem) minmax(0, min(86vh, 60vw, 500px));
       grid-template-rows: max-content;
     }
 

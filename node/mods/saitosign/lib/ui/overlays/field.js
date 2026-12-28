@@ -1,4 +1,6 @@
 const SaitoOverlay = require('../../../../../lib/saito/ui/saito-overlay/saito-overlay');
+const { looksDerived, forgetContact } = require('../../known-signers');
+const { attachContactList } = require('../contact-list');
 const FieldTemplate = require('./field.template');
 const DeletePrompt = require('./delete');
 const { pdfEntries } = require('../../document');
@@ -77,6 +79,12 @@ class FieldOverlay {
         return;
       }
 
+      if (typeof target?.contactListKey === 'function' && target.contactListKey(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+
       if (event.key === 'Delete') {
         if (isTypingTarget(target) || !this.view?.existing || !this.view?.editable || !this.hooks.onRemove) {
           return;
@@ -133,6 +141,7 @@ class FieldOverlay {
       return;
     }
 
+    form.knownSigners = this.view?.known_signers || [];
     const signer_select = form.querySelector('[data-field-signer]');
     const type_select = form.querySelector('[data-field-type]');
     const extra = form.querySelector('.new-signer');
@@ -148,7 +157,7 @@ class FieldOverlay {
         !view.already_signed &&
         (type === 'signature' || type === 'initial') &&
         chosen === String(view.sign_index);
-      button.textContent = sign ? 'Sign' : 'Confirm';
+      button.textContent = sign ? 'Sign' : (view.existing ? 'Save' : 'Add box');
       button.dataset.mode = sign ? 'sign' : 'confirm';
     };
 
@@ -182,13 +191,34 @@ class FieldOverlay {
       }
     });
 
-    form.querySelector('[data-signer-name]')?.addEventListener('input', () => {
+    form.querySelector('[data-signer-name]')?.addEventListener('input', (event) => {
+      fillCompanion(form, event.target);
       showError(form, '');
       refreshDisclosure();
     });
-    form.querySelector('[data-signer-email]')?.addEventListener('input', () => {
+    form.querySelector('[data-signer-email]')?.addEventListener('input', (event) => {
+      fillCompanion(form, event.target);
       showError(form, '');
       refreshDisclosure();
+    });
+
+    const name_input = form.querySelector('[data-signer-name]');
+    const email_input = form.querySelector('[data-signer-email]');
+    attachContactList({
+      list: form.querySelector('#saitosign-contacts'),
+      inputs: [name_input, email_input].filter(Boolean),
+      people: form.knownSigners,
+      onForget: (person) => forgetContact(this.app, person.email),
+      onChoose: (person) => {
+        email_input.value = person.email;
+        const named = !looksDerived(person.name, person.email);
+        name_input.value = named ? person.name : '';
+        showError(form, '');
+        refreshDisclosure();
+        if (!named) {
+          name_input.focus();
+        }
+      }
     });
 
     type_select?.addEventListener('change', () => {
@@ -251,6 +281,41 @@ class FieldOverlay {
     if (place) {
       place.addEventListener('click', commit);
     }
+  }
+}
+
+function fillCompanion(form, source) {
+  const known = form?.knownSigners;
+  if (!Array.isArray(known) || !source) {
+    return;
+  }
+  const value = source.value.trim();
+  if (!value) {
+    return;
+  }
+  const email = isEmailAddress(value) ? value.toLowerCase() : '';
+  let match = null;
+  if (email) {
+    match = known.find((person) => person.email === email) || null;
+  } else {
+    const named = known.filter((person) => person.name.toLowerCase() === value.toLowerCase());
+    match = named.length === 1 ? named[0] : null;
+  }
+  if (!match) {
+    return;
+  }
+  const nameInput = form.querySelector('[data-signer-name]');
+  const emailInput = form.querySelector('[data-signer-email]');
+  if (source === nameInput && emailInput && !emailInput.value.trim()) {
+    emailInput.value = match.email;
+  }
+  // QA M5: never overwrite a name the user already typed. Overwriting it
+  // turned "Cal" + Arnold's email into a second "Arnold" box, which the
+  // duplicate-email check then merged silently. With the typed name kept,
+  // that check now warns instead.
+  // QA 21 Dec: and never fill in a name that was only made from the email.
+  if (source === emailInput && nameInput && !nameInput.value.trim() && !looksDerived(match.name, match.email)) {
+    nameInput.value = match.name;
   }
 }
 

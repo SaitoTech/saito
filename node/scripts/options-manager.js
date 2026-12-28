@@ -6,9 +6,9 @@
  * A command-line tool for managing Saito options files.
  *
  * The options file is plaintext JSON. Only the wallet private key is encrypted at rest,
- * and only when a password is set. Options files in the legacy format -- where the whole
- * file was encrypted -- are still readable here, and are migrated to the current format
- * by the encrypt/decrypt commands.
+ * and only when a password is set. New ciphertext uses the WK1 format. Options files in
+ * the legacy formats -- a CryptoJS wallet key, or a fully encrypted file -- are still
+ * readable here, and encrypt rewrites the wallet key as WK1.
  *
  * Usage:
  *   node options-manager.js [command] [options]
@@ -31,6 +31,7 @@
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
+const nodeCrypto = require('crypto');
 const node_cryptojs = require('node-cryptojs-aes');
 const base58 = require('base-58');
 
@@ -83,7 +84,7 @@ class OptionsManager {
   }
 
   /**
-   * Derive secret from password using the same method as Saito core
+   * Deprecated 2026-12-07: passphrase for the CryptoJS loads below. Remove with them.
    */
   deriveSecretFromPassword(password) {
     const saltPrefix = 'BYTHEPRICKINGOFMYTHUMBSSOMETHINGWICKEDTHISWAYCOMES';
@@ -94,7 +95,8 @@ class OptionsManager {
   }
 
   /**
-   * Decrypt options string
+   * Deprecated 2026-12-07: CryptoJS decrypt for a legacy wallet key or a fully
+   * encrypted options file. Read-only. Remove once those files are gone.
    */
   decryptOptionsString(encrypted, password) {
     const secret = this.deriveSecretFromPassword(password);
@@ -108,16 +110,35 @@ class OptionsManager {
   }
 
   /**
-   * Encrypt options string
+   * WK1 wallet keys use PBKDF2-HMAC-SHA256 and the WASM AES-256-GCM export.
    */
-  encryptOptionsString(plaintextJson, password) {
-    const secret = this.deriveSecretFromPassword(password);
-    try {
-      const encrypted = CryptoJS.AES.encrypt(plaintextJson, secret, { format: JsonFormatter });
-      return encrypted.toString();
-    } catch (err) {
-      throw new Error(`Encryption failed: ${err.message}`);
-    }
+  isWk1(stored) {
+    return typeof stored === 'string' && stored.startsWith('WK1:');
+  }
+
+  wk1Key(password) {
+    return nodeCrypto.pbkdf2Sync(String(password), 'saito-wallet-key-v1', 100000, 32, 'sha256');
+  }
+
+  wasmCrypto() {
+    const { createRequire } = require('module');
+    const requireFromSaitoJs = createRequire(require.resolve('saito-js/index.node'));
+    const wasm = requireFromSaitoJs('saito-wasm/pkg/node');
+    return wasm.default || wasm;
+  }
+
+  encryptWalletKey(privateKey, password) {
+    const encrypted = this.wasmCrypto().encrypt(
+      this.wk1Key(password),
+      Buffer.from(privateKey, 'utf8')
+    );
+    return 'WK1:' + Buffer.from(encrypted).toString('base64');
+  }
+
+  decryptWalletKey(stored, password) {
+    const raw = Buffer.from(String(stored).slice(4), 'base64');
+    const plain = this.wasmCrypto().decrypt(this.wk1Key(password), raw);
+    return Buffer.from(plain).toString('utf8');
   }
 
   /**
@@ -315,7 +336,7 @@ class OptionsManager {
     let plaintextContent = content;
     let legacy = false;
 
-    // legacy format : the whole file was encrypted
+    // Deprecated 2026-12-07: whole-file CryptoJS load. Read-only. Remove once those files are gone.
     if (this.isAesEncrypted(content)) {
       legacy = true;
       const password = await this.getPassword(args, 'Enter current password: ');
@@ -336,9 +357,13 @@ class OptionsManager {
     const field = this.returnEncryptedPrivateKeyField(options);
     if (field) {
       const password = await this.getPassword(args, 'Enter current password: ');
+      const stored = options.wallet[field];
       let decrypted = null;
       try {
-        decrypted = this.decryptOptionsString(options.wallet[field], password);
+        decrypted = this.isWk1(stored)
+          ? this.decryptWalletKey(stored, password)
+          // Deprecated 2026-12-07: CryptoJS wallet-key load. Read-only. Remove once those keys are WK1.
+          : this.decryptOptionsString(stored, password);
       } catch (err) {
         decrypted = null;
       }
@@ -368,7 +393,7 @@ class OptionsManager {
 
     for (const field of PRIVATE_KEY_FIELDS) {
       if (this.isValidPrivateKey(encrypted.wallet[field])) {
-        encrypted.wallet[field] = this.encryptOptionsString(encrypted.wallet[field], password);
+        encrypted.wallet[field] = this.encryptWalletKey(encrypted.wallet[field], password);
       }
     }
 
@@ -407,8 +432,10 @@ class OptionsManager {
       }
 
       const field = this.returnEncryptedPrivateKeyField(parsed);
-      if (field) {
-        console.log(`Status: Readable JSON, wallet ${field} is encrypted`);
+      if (field && this.isWk1(parsed.wallet[field])) {
+        console.log(`Status: Readable JSON, wallet ${field} is encrypted with WK1`);
+      } else if (field) {
+        console.log(`Status: Readable JSON, wallet ${field} is encrypted with legacy CryptoJS`);
       } else {
         console.log('Status: Readable JSON, private key is not encrypted');
       }
@@ -546,8 +573,8 @@ class OptionsManager {
 Saito Options File Manager
 
 The options file is plaintext JSON. Only the wallet private key is encrypted at rest.
-Options files in the legacy format -- where the whole file was encrypted -- are still
-readable, and are migrated to the current format by the encrypt/decrypt commands.
+encrypt writes that key as WK1. Legacy CryptoJS wallet keys and fully encrypted files
+are still readable. encrypt rewrites the wallet key as WK1.
 
 Usage:
   node options-manager.js [command] [options]
@@ -556,7 +583,7 @@ Usage:
 Commands:
   status     Report the format of the options file
   decrypt    Write out the options file with a plaintext private key
-  encrypt    Write out the options file with an encrypted private key
+  encrypt    Write out the options file with the wallet private key in WK1 format
 
 Options:
   --file, -f         Path to options file (default: config/options)

@@ -42,13 +42,13 @@ function selectSlide(state) {
           </div>
     `;
   return {
-    title: 'Select Verification Requirements',
+    title: 'Verification Requirements',
     body: `
       <div class="choice">
         <div class="options" role="tablist" aria-label="Account level">
           <button type="button" class="option${free ? ' active' : ''}" data-plan="free" role="tab" aria-selected="${free}"${disabled}>
             <span class="kicker">Basic</span>
-            <span class="label">Identity verification</span>
+            <span class="label">What forms of verification do signers need to provide?</span>
           </button>
           <button type="button" class="option${free ? '' : ' active'}" data-plan="premium" role="tab" aria-selected="${!free}"${disabled}>
             <span class="kicker">Advanced</span>

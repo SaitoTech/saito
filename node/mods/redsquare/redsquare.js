@@ -1,5 +1,5 @@
 const ModTemplate = require('../../lib/templates/modtemplate');
-const SaitoHeader = require('../../lib/saito/ui/saito-header/saito-header');
+const RedSquareHeader = require('./lib/ui/redsquare-header');
 const Transaction = require('../../lib/saito/transaction').default;
 const Main = require('./lib/main');
 const Manager = require('./lib/manager');
@@ -2229,7 +2229,7 @@ class RedSquare extends ModTemplate {
     }
 
     if (this.main == null) {
-      this.header = new SaitoHeader(this.app, this);
+      this.header = new RedSquareHeader(this.app, this);
       await this.header.initialize(this.app);
       this.main = new Main(this.app, this);
       this.addComponent(this.header);

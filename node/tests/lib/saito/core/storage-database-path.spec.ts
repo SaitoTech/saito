@@ -51,7 +51,7 @@ describe('StorageCore SQLite database paths', () => {
     const filename = path.join(databaseDir, 'arcade.sq3');
     fs.symlinkSync(filename, path.join(dataDir, 'arcade.sq3'));
 
-    const storage = new StorageCore({ options: {}, crypto: { isAesEncrypted: () => false } }, dataDir);
+    const storage = new StorageCore({ options: {}, crypto: { isEncrypted: () => false } }, dataDir);
     storage.config_dir = configDir;
     await storage.loadOptions();
     try {

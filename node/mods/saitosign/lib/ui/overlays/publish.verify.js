@@ -3,10 +3,11 @@ const { requiredComplete } = require('./publish.flow');
 const { escapeHTML } = require('./publish.escape');
 const passportTemplate = require('./passport.template');
 
-const pendingTitle = 'Before you sign the document, please provide the required information.';
-const pendingSubtitle = 'Any information you provide will be included in the final document, and available to any party to whom you provide access.';
-const completeTitle = 'All information provided, please continue to sign document';
-const completeSubtitle = 'Any photos or media provided as part of the verification process will be compiled into the digital contract and provided to all counterparties once the contract is fully signed.';
+// QA: shorter, plainer wording for lay signers.
+const pendingTitle = "Confirm it's you";
+const pendingSubtitle = 'Before you sign, we need to check your details. Anything you provide here is attached to the signed document and shared with the other signers.';
+const completeTitle = 'All done. Taking you to the document to sign.';
+const completeSubtitle = 'Any photos you provided will be attached to the signed document and shared with the other signers once everyone has signed.';
 
 function emailAddress(state) {
   return state.you && state.you.email ? state.you.email : '';
@@ -26,39 +27,42 @@ function emailPanel(state) {
       <div class="verify-success" role="status">
         <span class="verify-success-mark" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
         <div>
-          <h4>Email address verified</h4>
-          <p>Your email has been verified.</p>
+          <h4>Email address confirmed</h4>
+          <p>Thanks. Your email address is confirmed.</p>
         </div>
       </div>
     `;
   }
 
-  const ready = state.checking || (email && email.status === 'sent');
+  const sent = Boolean(email && email.status === 'sent');
+  const ready = state.checking || sent;
   const error = state.verifyError ? `<p class="note fail">${escapeHTML(state.verifyError)}</p>` : '';
   const dev = state.devCode
-    ? `<p class="dev-code">DEV MODE - Verification Code: <code>${escapeHTML(state.devCode)}</code></p>`
+    ? `<p class="dev-code">DEV MODE (no email sent) - code: <code>${escapeHTML(state.devCode)}</code></p>`
     : '';
   const submit = state.checking
     ? `<button type="button" class="verify-action accent" disabled aria-label="Checking"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i></button>`
-    : `<button type="button" class="verify-action accent" data-publish-action="submit-signature"${ready ? '' : ' disabled'}>Submit code</button>`;
+    : `<button type="button" class="verify-action accent" data-publish-action="submit-signature"${ready ? '' : ' disabled'}>Confirm</button>`;
 
   return `
-    <h4 class="verify-panel-title">Email Address Verification</h4>
-    <p class="verify-explain">Enter your email address in the box below. We'll send a one-time verification code to your email address with a secret cryptographic code. Enter the code in the space provided below to confirm you have access to this address.</p>
-    <p class="verify-explain">Our server will then issue a signature confirming your control of the cryptographic key you will be using to affix your signature to the document.</p>
+    <h4 class="verify-panel-title">Check your email</h4>
+    <p class="verify-explain">${sent
+      ? `We sent a 6-digit code to <strong>${escapeHTML(emailAddress(state))}</strong>. Type it below, or click the link in the email.`
+      : "We'll email you a 6-digit code to prove this address is yours."}</p>
+    <p class="verify-explain">Can't find it? Check your spam or junk folder, or send it again. It usually arrives within a minute.</p>
     ${dev}
     <div class="verify-form">
       <div class="verify-field">
         <label for="saitosign-verify-email">Email address</label>
         <div class="send-row">
           <input id="saitosign-verify-email" data-verify-email type="email" value="${escapeHTML(emailAddress(state))}" aria-label="Email address" autocomplete="email" />
-          <button type="button" class="verify-action accent" data-publish-action="send-email">Send verification email</button>
+          <button type="button" class="verify-action accent" data-publish-action="send-email">${sent ? 'Send again' : 'Email me a code'}</button>
         </div>
       </div>
       <div class="verify-field${ready ? '' : ' waiting'}">
-        <label for="saitosign-verify-code">Verification code</label>
+        <label for="saitosign-verify-code">6-digit code</label>
         <div class="send-row">
-          <input id="saitosign-verify-code" data-verify-signature type="text" value="${escapeHTML(state.pendingCode || '')}" aria-label="Verification code" autocomplete="off"${ready && !state.checking ? '' : ' disabled'} />
+          <input id="saitosign-verify-code" data-verify-signature type="text" inputmode="numeric" placeholder="123456" value="${escapeHTML(state.pendingCode || '')}" aria-label="6-digit code" autocomplete="one-time-code"${ready && !state.checking ? '' : ' disabled'} />
           ${submit}
         </div>
       </div>
@@ -75,7 +79,7 @@ function photoPanel(state) {
       ? `<img class="verified-photo" src="${escapeHTML(src)}" alt="Verification photograph">`
       : '';
     return `
-      <p class="heading">Your photo has been verified.</p>
+      <p class="heading">Your photo has been attached.</p>
       ${image}
     `;
   }

@@ -1,0 +1,1170 @@
+function archiveLogBindParams(params) {
+  const out = {};
+  if (!params || typeof params !== 'object') {
+    return params;
+  }
+  for (const k of Object.keys(params)) {
+    if (k === '$tx' || k === 'tx') {
+      const v = params[k];
+      out[k] = '<omitted tx blob, length ' + (v == null ? 0 : String(v).length) + '>';
+    } else {
+      out[k] = params[k];
+    }
+  }
+  return out;
+}
+
+class Database {
+  constructor(app, mod) {
+    this.app = app;
+    this.mod = mod;
+  }
+
+  async initialize() {
+    if (!this.mod.app.BROWSER) {
+      return;
+    }
+
+    //
+    // Create Local DB schema
+    //
+    let archives = {
+      name: 'archives',
+      columns: {
+        id: { primaryKey: true, autoIncrement: true },
+        user_id: { dataType: 'number', default: 0 },
+        publicKey: { dataType: 'string', default: '' },
+        owner: { dataType: 'string', default: '' },
+        sig: { dataType: 'string', default: '' },
+        field1: { dataType: 'string', default: '' },
+        field2: { dataType: 'string', default: '' },
+        field3: { dataType: 'string', default: '' },
+        field4: { dataType: 'string', default: '' },
+        field5: { dataType: 'string', default: '' },
+        block_id: { dataType: 'number', default: 0 },
+        block_hash: { dataType: 'string', default: '' },
+        created_at: { dataType: 'number', default: 0 },
+        updated_at: { dataType: 'number', default: 0 },
+        tx: { dataType: 'string', default: '' },
+        tx_size: { dataType: 'number', default: '' },
+        flagged: { dataType: 'number', default: 0 },
+        preserve: { dataType: 'number', default: 0 }
+      }
+    };
+
+    /*
+			Ideally one, of the 5 arbitrary fields should be number with an ability to search above/below...
+			without changing the db schemas, we will designate field5 as a string coded number 
+			(since no apps are using it yet) and pending further flexibility treat its inclusion as a >= search tag
+		*/
+
+    let db = {
+      name: 'archive_db',
+      tables: [archives]
+    };
+
+    var isDbCreated = await this.mod.localDB.initDb(db);
+  }
+
+  async saveTransaction(tx, obj = {}) {
+    let newObj = {};
+
+    //
+    // User_id should be the ID of the User table... for library ownership???
+    //
+    newObj.user_id = obj?.user_id || 0; //What is this supposed to be
+
+    newObj.publicKey = obj?.publicKey || tx.from[0].publicKey;
+    newObj.owner = obj?.owner || '';
+    // The transaction's own signature is the archive identity. Metadata in
+    // the peer request must never select a filesystem name or DB primary key.
+    newObj.sig = tx?.signature || '';
+    try {
+      this.mod.files.assertSignature(newObj.sig);
+    } catch (err) {
+      console.warn('Archive save rejected invalid transaction signature', err.code || err.message);
+      return 0;
+    }
+    //Field1-3 are set by default in app.storage
+    newObj.field1 = obj?.field1 || '';
+    newObj.field2 = obj?.field2 || '';
+    newObj.field3 = obj?.field3 || '';
+    newObj.field4 = obj?.field4 || '';
+    newObj.field5 = obj?.field5 || '';
+    newObj.block_id = obj?.block_id || 0;
+    newObj.block_hash = obj?.block_hash || '';
+    newObj.flagged = 0;
+    newObj.preserve = obj?.preserve || 0;
+    newObj.created_at = obj?.created_at || tx.timestamp;
+    newObj.updated_at = obj?.updated_at || tx.timestamp;
+
+    // For consistency, also need to store this on saveTransaction
+    if (!tx.optional) {
+      tx.optional = {};
+    }
+    tx.optional.updated_at = newObj.updated_at;
+
+    newObj.tx = tx.serialize_to_web(this.mod.app);
+    newObj.tx_size = newObj.tx.length;
+
+    if (this.mod.app.BROWSER) {
+      let numRows = await this.mod.localDB.insert({
+        into: 'archives',
+        values: [newObj]
+      });
+
+      if (numRows) {
+        console.debug('Local Archive index successfully inserted.');
+        //					'Local Archive index successfully inserted: ',
+        //					JSON.parse(JSON.stringify(newObj))
+        //				);
+      } else {
+        console.debug('Local Archive index not inserted...');
+      }
+    } else {
+      //
+      // insert index record
+      //
+      let sql = `INSERT
+                  OR IGNORE INTO archives (
+                    publickey, 
+                    owner, 
+                    sig, 
+                    field1, 
+                    field2, 
+                    field3, 
+                    field4, 
+                    field5, 
+                    block_id, 
+                    block_hash, 
+                    created_at, 
+                    updated_at, 
+                    tx,
+                    tx_size,
+                    flagged,
+                    preserve
+                  ) VALUES (
+                  $publickey,
+                  $owner,
+                  $sig,
+                  $field1,
+                  $field2,
+                  $field3,
+                  $field4,
+                  $field5,
+                  $block_id,
+                  $block_hash,
+                  $created_at,
+                  $updated_at,
+                  $tx,
+                  $tx_size,
+                  $flagged,
+                  $preserve
+                  )`;
+      let params = {
+        $publickey: newObj.publicKey,
+        $owner: newObj.owner,
+        $sig: newObj.sig,
+        $field1: newObj.field1,
+        $field2: newObj.field2,
+        $field3: newObj.field3,
+        $field4: newObj.field4,
+        $field5: newObj.field5,
+        $block_id: newObj.block_id,
+        $block_hash: newObj.block_hash,
+        $created_at: newObj.created_at,
+        $updated_at: newObj.updated_at,
+        $tx: newObj.tx,
+        $tx_size: newObj.tx_size,
+        $flagged: newObj.flagged,
+        $preserve: newObj.preserve
+      };
+
+      // Insert first. This preserves INSERT OR IGNORE duplicate semantics and
+      // ensures a duplicate/failed insert cannot replace a prior file. Keep
+      // the transaction in SQLite unless the file write and follow-up update
+      // both succeed, so disk errors do not lose the archived transaction.
+      const insertResult = await this.mod.app.storage.runDatabase(sql, params, 'archive');
+      if (newObj.tx_size > 50000 && insertResult?.changes > 0) {
+        const fs = this.mod.app?.storage?.returnFileSystem();
+        if (fs) {
+          try {
+            const nonce = (await this.mod.app.crypto.generateRandomBytes(12)).toString('hex');
+            this.mod.files.write(fs, newObj.sig, newObj.tx, nonce);
+            await this.mod.app.storage.runDatabase(
+              'UPDATE archives SET tx = $tx WHERE sig = $sig',
+              { $tx: '', $sig: newObj.sig },
+              'archive'
+            );
+          } catch (err) {
+            console.warn('Archive transaction file optimization skipped', err.code || err.message);
+          }
+        }
+      }
+    }
+  }
+
+  /////////////////////////////////////////////////////
+  // update  -- we can update any arbitrary set of the fields (though we usually just update the tx itself)
+  /////////////////////////////////////////////////////
+  async updateTransaction(tx, obj = {}, peer = null) {
+    //
+    // update records
+    //
+    let newObj = {};
+    let context = {};
+    context.db = {};
+    context.db.type = "UPDATE";
+
+    //
+    // Row identity (archives.sig) is immutable via this function.
+    // obj.sig / obj.signature are LOOKUP keys only (WHERE sig = ...).
+    // They must never appear in the SET clause, even though `sig` is in this.mod.schema.
+    //
+    // tx == null  → identity must come from obj.sig (or obj.signature)
+    // tx != null  → preserve prior resolution order: obj.signature || obj.sig || tx.signature
+    //
+    // Metadata-only updates may identify a row by its DB signature. When a
+    // transaction is present its canonical signature must match the lookup.
+    let tx_to_update = tx ? tx?.signature || '' : obj?.sig || obj?.signature || '';
+    try {
+      this.mod.files.assertSignature(tx_to_update);
+    } catch (err) {
+      console.warn('Archive update rejected invalid transaction signature', err.code || err.message);
+      return 0;
+    }
+
+    // fallback in case we didn't provide a timestamp (though should be handled by storage.ts)
+    if (!obj.updated_at) {
+      obj.updated_at = new Date().getTime();
+    }
+
+    //
+    // When tx is provided, rewrite archives.tx / tx_size from that transaction.
+    // When tx is null, leave the stored archives.tx blob unchanged and update
+    // metadata only (e.g. owner), using obj.sig as the row lookup key.
+    //
+    if (tx) {
+      if (!tx.optional) {
+        tx.optional = {};
+      }
+      tx.optional.updated_at = obj.updated_at;
+
+      newObj.tx = tx.serialize_to_web(this.mod.app);
+      newObj.tx_size = newObj.tx.length;
+    }
+
+    if (!tx_to_update) {
+      return 0;
+    }
+
+    //
+    // AUTHORIZATION: same access-script gate as deleteTransaction()
+    //
+    let select_sql = `SELECT sig, owner FROM archives WHERE archives.sig = $sig`;
+    let select_params = { $sig: tx_to_update };
+    let existing_rows = await this.mod.app.storage.queryDatabase(select_sql, select_params, 'archive');
+
+    if (this.mod.app.BROWSER && (!existing_rows || existing_rows.length === 0)) {
+      existing_rows = await this.mod.localDB.select({
+        from: 'archives',
+        where: { sig: tx_to_update },
+        limit: 1
+      });
+    }
+
+    // Missing rows and mismatched transaction identities fail closed before
+    // any filesystem or database mutation.
+    if (!existing_rows || existing_rows.length === 0) {
+      return 0;
+    }
+    if (tx && tx.signature !== tx_to_update) {
+      return 0;
+    }
+
+    //
+    // update index — build SET clause without always rewriting tx
+    //
+    let set_clauses = [];
+    // $sig is bound ONLY for WHERE sig = $sig — never for SET sig = ...
+    let params = {
+      $sig: tx_to_update
+    };
+
+    if (tx) {
+      set_clauses.push('tx = $tx');
+      set_clauses.push('tx_size = $tx_size');
+      params.$tx = newObj.tx;
+      params.$tx_size = newObj.tx_size;
+    }
+
+    //
+    // Metadata fields from obj.
+    // Explicitly exclude sig/signature even though `sig` is in this.mod.schema —
+    // callers must not be able to relocate an Archive row to a different signature.
+    //
+    for (let key in obj) {
+      if (key === 'tx' || key === 'sig' || key === 'signature') {
+        continue;
+      }
+      if (this.mod.schema.includes(key)) {
+        set_clauses.push(`${key} = $${key}`);
+        params[`$${key}`] = obj[key];
+        newObj[key] = obj[key];
+	context.db[key] = obj[key];
+      }
+    }
+
+    // Defense: browser JsStore set must never rewrite row identity.
+    delete newObj.sig;
+    delete newObj.signature;
+
+    if (set_clauses.length === 0) {
+      return 0;
+    }
+
+    //
+    // now figure out if we can update
+    //
+    if (existing_rows && existing_rows.length > 0) {
+      let existing_row = existing_rows[0];
+
+      if (existing_row.owner && existing_row.owner !== '') {
+        if (!obj.access_script) {
+          return 0;
+        }
+
+        let can_update = false;
+        let request_tx = obj.request_tx || tx || null;
+
+        if (this.mod.app.core.scripting.hash(obj.access_script) === existing_row.owner) {
+          if (await this.mod.app.core.scripting.evaluateWithTransaction(obj.access_script, request_tx, context)) {
+            can_update = true;
+          }
+        }
+
+        if (!can_update) {
+          return 0;
+        }
+      } else if (peer) {
+        // Peer requests may only update records that explicitly require and
+        // pass owner authorization. Local index maintenance remains allowed.
+        return 0;
+      }
+    }
+
+    let sql = `UPDATE archives SET ${set_clauses.join(', ')} WHERE sig = $sig`;
+
+    if (this.mod.app.BROWSER) {
+      await this.mod.localDB.update({
+        in: 'archives',
+        set: newObj,
+        where: {
+          sig: tx_to_update
+        }
+      });
+    } else {
+      if (tx && newObj.tx_size > 50000) {
+        const fs = this.mod.app?.storage?.returnFileSystem();
+        if (fs) {
+          try {
+            const nonce = (await this.mod.app.crypto.generateRandomBytes(12)).toString('hex');
+            this.mod.files.write(fs, tx_to_update, newObj.tx, nonce);
+          } catch (err) {
+            console.warn('Archive transaction file write rejected', err.code || err.message);
+            throw err;
+          }
+          params['$tx'] = '';
+        }
+      }
+
+      await this.mod.app.storage.runDatabase(sql, params, 'archive');
+    }
+
+    return 1;
+  }
+
+  //////////
+  // load //
+  //////////
+  async loadTransactionsWithCallback(obj = {}, callback = null) {
+    let txs = await this.loadTransactions(obj);
+    if (callback) {
+      return callback(txs);
+    } else {
+      return txs;
+    }
+  }
+
+  async loadTransactions(obj = {}) {
+    const originalQuery = { ...obj };
+    // Do not mutate callers' query objects (pagination queries are reused).
+    obj = { ...obj };
+    const cursor = obj.created_cursor;
+    if (cursor && (!Number.isSafeInteger(cursor.timestamp) || cursor.timestamp < 0 ||
+      typeof cursor.signature !== 'string' || !/^[a-f0-9]{0,128}$/i.test(cursor.signature))) {
+      throw new Error('Invalid archive creation cursor');
+    }
+    let limit = 10;
+    let timestamp_limiting_clause = '';
+
+    let order_clause = ' ORDER BY archives.id';
+    let sort = 'DESC';
+    let request_tx = obj.request_tx || null;
+
+    //For JS-Store
+    let order_obj = { by: 'id', type: 'desc' };
+    let where_obj = {};
+
+    if (obj.created_later_than || obj.hasOwnProperty('created_later_than')) {
+      timestamp_limiting_clause += ' AND created_at > ' + parseInt(obj.created_later_than);
+      where_obj = {
+        created_at: { '>': parseInt(obj.created_later_than) }
+      };
+      order_clause = ' ORDER BY archives.created_at';
+      order_obj.by = 'created_at';
+    }
+    if (obj.created_earlier_than || obj.hasOwnProperty('created_earlier_than')) {
+      timestamp_limiting_clause += ' AND created_at < ' + parseInt(obj.created_earlier_than);
+      where_obj = {
+        created_at: { '<': parseInt(obj.created_earlier_than) }
+      };
+      order_clause = ' ORDER BY archives.created_at';
+      order_obj.by = 'created_at';
+    }
+    if (obj.tx_size_greater_than) {
+      timestamp_limiting_clause += ' AND tx_size > ' + parseInt(obj.tx_size_greater_than);
+      where_obj = {
+        tx_size: { '>': parseInt(obj.tx_size_greater_than) }
+      };
+    }
+    if (obj.tx_size_less_than) {
+      timestamp_limiting_clause += ' AND tx_size < ' + parseInt(obj.tx_size_less_than);
+      where_obj = { tx_size: { '<': parseInt(obj.tx_size_less_than) } };
+    }
+    if (obj.updated_later_than || obj.hasOwnProperty('updated_later_than')) {
+      timestamp_limiting_clause += ' AND updated_at > ' + parseInt(obj.updated_later_than);
+      where_obj = {
+        updated_at: { '>': parseInt(obj.updated_later_than) }
+      };
+      order_clause = ' ORDER BY archives.updated_at';
+      order_obj.by = 'updated_at';
+    }
+    if (obj.updated_earlier_than || obj.hasOwnProperty('updated_earlier_than')) {
+      timestamp_limiting_clause += ' AND updated_at < ' + parseInt(obj.updated_earlier_than);
+      where_obj = {
+        updated_at: { '<': parseInt(obj.updated_earlier_than) }
+      };
+      order_clause = ' ORDER BY archives.updated_at';
+      order_obj.by = 'updated_at';
+    }
+    if (obj.flagged) {
+      timestamp_limiting_clause += ' AND flagged = ' + parseInt(obj.flagged);
+      where_obj['flagged'] = { '=': parseInt(obj.flagged) };
+    }
+    if (obj.flagged_ne != null || Object.prototype.hasOwnProperty.call(obj, 'flagged_ne')) {
+      timestamp_limiting_clause += ' AND flagged != ' + parseInt(obj.flagged_ne);
+      where_obj['flagged'] = { '!=': parseInt(obj.flagged_ne) };
+      delete obj.flagged_ne;
+    }
+
+    if (obj.ascending || obj.hasOwnProperty('ascending')) {
+      sort = 'ASC';
+      order_obj.type = 'asc';
+    }
+
+    //
+    // ACCEPT REASONABLE LIMITS -- [10, 100]
+    //
+    if (obj.limit) {
+      limit = Math.max(limit, obj.limit);
+      limit = Math.min(limit, 100);
+      delete obj.limit;
+    }
+
+    if (obj.signature) {
+      obj.sig = obj.signature;
+      delete obj.signature;
+    }
+
+    let param_count = 0;
+
+    let params = { $limit: limit };
+    if (cursor) {
+      timestamp_limiting_clause += ' AND (archives.created_at < $cursor_time OR (archives.created_at = $cursor_time AND archives.sig < $cursor_sig))';
+      params.$cursor_time = cursor.timestamp;
+      params.$cursor_sig = cursor.signature;
+      order_clause = ' ORDER BY archives.created_at DESC, archives.sig';
+      sort = 'DESC';
+    }
+
+    ///////////////////////////////////////////////////////////////////
+    // Try getting everything for convenience, but monitor performance
+    // Orig: tx, sig, updated_at, owner
+    //////////////////////////////////////////////
+    let sql = `SELECT * FROM archives WHERE`;
+
+    //
+    // Hardcode field5 as a flexible search term --
+    // arcade would prefer a general numeric field that is sortable
+    // but Redsquare doesn't
+    //
+    if (obj.field5 || obj.hasOwnProperty('field5')) {
+      if (obj.field5_sort) {
+        where_obj['field5'] = { '>=': obj.field5 };
+        sql += ' archives.field5 >= $field5 AND';
+        params['$field5'] = obj.field5;
+        order_clause = ' ORDER BY archives.field5';
+        order_obj.by = 'field5';
+        delete obj.field5;
+        delete obj.field5_sort;
+      }
+    }
+
+    for (let key in obj) {
+      if (this.mod.schema.includes(key)) {
+        sql += ` archives.${key} = $${key} AND`;
+        params[`$${key}`] = obj[key];
+        where_obj[key] = obj[key];
+      }
+    }
+
+    sql = sql.substring(0, sql.length - 4);
+
+    //
+    // should we be ordering by timestamp instead of id?
+    //
+    sql += timestamp_limiting_clause + order_clause + ` ${sort} LIMIT $limit`;
+
+    const vault_access_read = !!(obj.access_script || obj.request_tx);
+    if (vault_access_read) {
+      console.log(
+        '--------------------------------\nARCHIVE LOAD TRANSACTIONS (VAULT ACCESS SELECT)\n--------------------------------\nSQL:\n' +
+          sql +
+          '\nparameters:\n' +
+          JSON.stringify(archiveLogBindParams(params), null, 2) +
+          '\n$owner:\n' +
+          (params.$owner == null ? '(not bound)' : params.$owner) +
+          '\n$sig:\n' +
+          (params.$sig == null ? '(not bound)' : params.$sig) +
+          '\n--------------------------------'
+      );
+    }
+
+    //
+    // SEARCH BASED ON CRITERIA PROVIDED
+    // Run SQL queries for full nodes, with JS-Store fallback for browsers
+    //
+    let ts = Date.now();
+    let rows = await this.mod.app.storage.queryDatabase(sql, params, 'archive');
+
+    if (this.mod.app.BROWSER && !rows?.length) {
+      if (cursor) {
+        // Two bounded IndexedDB queries implement the same composite cursor as SQL.
+        const sameTime = await this.mod.localDB.select({
+          from: 'archives',
+          where: { ...where_obj, created_at: cursor.timestamp, sig: { '<': cursor.signature } },
+          order: { by: 'sig', type: 'desc' },
+          limit
+        });
+        const older = await this.mod.localDB.select({
+          from: 'archives',
+          where: { ...where_obj, created_at: { '<': cursor.timestamp } },
+          order: [{ by: 'created_at', type: 'desc' }, { by: 'sig', type: 'desc' }],
+          limit
+        });
+        rows = [...sameTime, ...older].slice(0, limit);
+      } else {
+        rows = await this.mod.localDB.select({
+          from: 'archives',
+          where: where_obj,
+          order: order_obj,
+          limit
+        });
+      }
+    } else {
+      const fs = this.mod.app?.storage?.returnFileSystem();
+      if (!fs) {
+        console.warn('!!!!!!!! NO FILESYSTEM !!!!!!!!!');
+      } else {
+        for (let r of rows) {
+          if (!r.tx) {
+            try {
+              r.tx = this.mod.files.read(fs, r.sig);
+            } catch (err) {
+              if (err.code !== 'ENOENT') {
+                console.warn('Invalid archive file reference skipped', err.code || err.message);
+              }
+            }
+          }
+        }
+      }
+
+      let time_elapsed = Date.now() - ts;
+      if (time_elapsed > 0) {
+        if (!obj?.sig) {
+          console.debug(
+            `==> Archive SQL query time: ${time_elapsed}ms -- `,
+            sql,
+            params,
+            rows.length
+          );
+        }
+      }
+    }
+
+    const rawLast = rows?.[rows.length - 1];
+    const rawCount = rows?.length || 0;
+    if (vault_access_read) {
+      const row_summaries = (rows || []).map((r) => ({
+        sig: r.sig,
+        owner: r.owner
+      }));
+      console.log(
+        '--------------------------------\nARCHIVE LOAD TRANSACTIONS RESULT\n--------------------------------\nrows returned:\n' +
+          (rows ? rows.length : 0) +
+          '\nreturned row sig/owner:\n' +
+          JSON.stringify(row_summaries, null, 2) +
+          '\n--------------------------------'
+      );
+    }
+
+    //
+    // before we return the content, we potential parse any content that
+    // is protected by an access_hash that is not solved by an affixed
+    // access_script
+    //
+    if (this.mod.enforce_access_hash == 1) {
+      let altered_rows = [];
+
+      for (let r of rows) {
+        //
+        // there is some sort of cryptographically-enforced access limitation
+        // placed on this record, such as a request that requires ownership of
+        // a specific network item in order to access.
+        //
+        if (r.owner) {
+          let access_script = obj.access_script || null;
+          let access_witness = obj.access_witness || null;
+          //let access_hash = obj.access_hash || null;
+
+          //
+          // if there is no script provided there is no witness data
+          // provided either, so we should "continue"
+          //
+          if (!access_script && access_witness) {
+            console.log(
+              '--------------------------------\nARCHIVE ACCESS WITNESS\n--------------------------------\n\n' +
+                'signature:\n' +
+                r.sig +
+                '\n\n' +
+                'owner:\n' +
+                r.owner +
+                '\n\n' +
+                'access_witness:\n' +
+                JSON.stringify(
+                  (function () {
+                    try {
+                      return typeof access_witness === 'string'
+                        ? JSON.parse(access_witness)
+                        : access_witness;
+                    } catch (err) {
+                      return access_witness;
+                    }
+                  })(),
+                  null,
+                  2
+                ) +
+                '\n\n--------------------------------'
+            );
+
+            try {
+              let tx = new Transaction();
+              tx.deserialize_from_web(this.mod.app, r.tx);
+              let txmsg = tx.returnMessage();
+
+              if (txmsg.access_script) {
+                let locking_script = txmsg.access_script;
+                try {
+                  if (typeof locking_script === 'string') {
+                    locking_script = JSON.parse(locking_script);
+                  }
+                } catch (err) {
+                  // leave as-is for logging
+                }
+
+                console.log(
+                  '--------------------------------\nARCHIVE LOCKING SCRIPT\n--------------------------------\n\n' +
+                    JSON.stringify(locking_script, null, 2) +
+                    '\n\n--------------------------------'
+                );
+
+                access_script = this.mod.app.core.scripting.mergeWitness(
+                  txmsg.access_script,
+                  obj.access_witness
+                );
+
+                console.log(
+                  '--------------------------------\nARCHIVE EXECUTABLE SCRIPT\n--------------------------------\n\n' +
+                    JSON.stringify(access_script, null, 2) +
+                    '\n\n--------------------------------'
+                );
+              }
+            } catch (err) {
+              console.log('Error processing access_witness in Archive...');
+            }
+          }
+
+          if (access_script) {
+            let computed_hash = this.mod.app.core.scripting.hash(access_script);
+            let hash_match = computed_hash === r.owner;
+            console.log(
+              '--------------------------------\nARCHIVE OWNER CHECK\n\nstored owner:\n' +
+                r.owner +
+                '\n\ncomputed hash:\n' +
+                computed_hash +
+                '\n\nhash match:\n' +
+                hash_match +
+                '\n\n--------------------------------'
+            );
+
+            if (this.mod.app.core.scripting.hash(access_script) === r.owner) {
+              let archive_ok = await this.mod.app.core.scripting.evaluateWithTransaction(
+                access_script,
+                request_tx
+              );
+              console.log(
+                '--------------------------------\nARCHIVE SCRIPT RESULT\n\n' +
+                  (archive_ok ? 'true' : 'false') +
+                  '\n\n--------------------------------'
+              );
+              if (archive_ok) {
+                altered_rows.push(r);
+              } else {
+                console.log(
+                  '--------------------------------\nARCHIVE REJECTED ROW\n\nsignature:\n' +
+                    r.sig +
+                    '\n\n--------------------------------'
+                );
+              }
+            } else {
+              console.log(
+                '--------------------------------\nARCHIVE REJECTED ROW\n\nsignature:\n' +
+                  r.sig +
+                  '\n\n--------------------------------'
+              );
+            }
+          }
+        } else {
+          altered_rows.push(r);
+        }
+      }
+
+      rows = altered_rows;
+    }
+
+    // Access checks may remove a full page. Continue until we have enough
+    // visible rows, so hidden posts cannot make a paginated feed appear finished.
+    if (cursor && rawCount === limit && rows.length < limit && rawLast) {
+      const more = await this.loadTransactions({
+        ...originalQuery,
+        created_cursor: { timestamp: rawLast.created_at, signature: rawLast.sig }
+      });
+      return [...rows, ...more].slice(0, limit);
+    }
+    return rows;
+  }
+
+  ////////////
+  // delete //
+  ////////////
+  //
+  // Our Requests:
+  //
+  // - users can delete any transactions they OWN
+  // - server operator can delete any transactions anytime
+  // - server operator respectfully avoid deleting transactions with preserve=1
+  //
+  async deleteTransaction(tx, obj = {}, peer = null) {
+    let sql = '';
+    let params = {};
+    let rows = [];
+    let timestamp_limiting_clause = '';
+    let where_obj = {};
+
+    let sig;
+    if (tx?.signature) {
+      sig = tx.signature;
+    } else if (typeof tx === 'string') {
+      sig = tx;
+    } else {
+      console.error('Not a valid tx/signature');
+      return false;
+    }
+
+    try {
+      this.mod.files.assertSignature(sig);
+    } catch (err) {
+      console.warn('Archive delete rejected invalid signature', err.code || err.message);
+      return false;
+    }
+
+    //
+    // FIRST: SELECT the transaction to check its owner field
+    //
+    let select_sql = `SELECT sig, owner, publickey FROM archives WHERE archives.sig = $sig`;
+    let select_params = { $sig: sig };
+    let existing_rows = await this.mod.app.storage.queryDatabase(select_sql, select_params, 'archive');
+
+    // Also check browser localDB if needed
+    if (this.mod.app.BROWSER && (!existing_rows || existing_rows.length === 0)) {
+      existing_rows = await this.mod.localDB.select({
+        from: 'archives',
+        where: { sig: sig },
+        limit: 1
+      });
+    }
+
+    // Check if transaction exists
+    if (!existing_rows || existing_rows.length === 0) {
+      return false;
+    }
+
+    let existing_row = existing_rows[0];
+
+    //
+    // SECOND: Check if owner is specified and verify ownership
+    //
+    if (existing_row.owner && existing_row.owner !== '') {
+      //
+      // Owner is specified, need to verify access
+      //
+      console.log('*****************');
+      console.log('DELETE ACCESS HASH CHECK');
+      console.log('*****************');
+
+      // Prefer the request field. Fall back to the unsigned optional on the
+      // serialized transaction, which is how storage.deleteTransaction carries it.
+      let access_script = obj.access_script || tx?.optional?.access_script || null;
+
+      // Check if access credentials are provided
+      if (!access_script) {
+        console.log('DELETE DENIED: No access_script or access_witness provided');
+        return false;
+      }
+
+      let can_delete = false;
+      let request_tx = obj.request_tx || tx || null;
+
+      if (this.mod.app.core.scripting.hash(access_script) === existing_row.owner) {
+        if (await this.mod.app.core.scripting.evaluateWithTransaction(access_script, request_tx)) {
+          can_delete = true;
+          console.log('DELETE ACCESS GRANTED: Script evaluation passed');
+        } else {
+          console.log('DELETE DENIED: Script evaluation failed');
+        }
+      } else {
+        console.log('DELETE DENIED: access_hash does not match supplied script');
+      }
+
+      if (!can_delete) {
+        return false;
+      }
+    } else if (peer) {
+      // A public row has no access script. Only the key recorded when it was
+      // stored may delete it remotely. Any other peer is refused.
+      const signer =
+        obj.request_tx?.from?.[0]?.publicKey || obj.request_tx?.from?.[0]?.public_key || '';
+      const storedKey = existing_row.publickey || existing_row.publicKey || '';
+      if (!signer || signer !== storedKey) {
+        console.log('DELETE DENIED: peer is not the recorded public key');
+        return false;
+      }
+    } else {
+      //
+      // No owner specified, proceed with deletion (existing behavior)
+      //
+      console.log('No owner specified for transaction, proceeding with deletion');
+    }
+
+    //
+    // THIRD: Proceed with deletion if ownership verified or no owner
+    //
+    sql = `DELETE FROM archives WHERE archives.sig = $sig`;
+    params = { $sig: sig };
+    await this.mod.app.storage.runDatabase(sql, params, 'archive');
+
+    //
+    // browsers handle with localDB search
+    //
+    where_obj['sig'] = sig;
+    if (this.mod.app.BROWSER) {
+      rows = await this.mod.localDB.remove({
+        from: 'archives',
+        where: where_obj
+      });
+      if (rows) {
+        console.log('DELETED FROM localDB! ');
+      } else {
+        console.log('Record not found in localDB to delete');
+      }
+    } else {
+      const fs = this.mod.app.storage.returnFileSystem();
+      if (fs) {
+        try {
+          this.mod.files.delete(fs, sig);
+        } catch (err) {
+          console.warn('Archive file delete rejected', err.code || err.message);
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
+  ////////////
+  // delete //
+  ////////////
+  //
+  // Our Rules:
+  //
+  // - users can delete any transactions they OWN
+  // - server operator can delete any transactions anytime
+  // - server operator respectfully avoid deleting transactions with preserve=1
+  //
+  async deleteTransactions(obj = {}, peer = null) {
+    // Bulk peer deletion has no per-record authorization model. Keep it for
+    // trusted local maintenance only.
+    if (peer) return 0;
+    let rows = [];
+
+    let timestamp_limiting_clause = ' archives.preserve = 0';
+    let where_obj1 = {};
+
+    if (obj.created_later_than) {
+      timestamp_limiting_clause += ' AND archives.created_at > ' + parseInt(obj.created_later_than);
+      where_obj1 = {
+        created_at: { '>': parseInt(obj.created_later_than) }
+      };
+    }
+    if (obj.created_earlier_than) {
+      timestamp_limiting_clause +=
+        ' AND archives.created_at < ' + parseInt(obj.created_earlier_than);
+      where_obj1 = {
+        created_at: { '<': parseInt(obj.created_earlier_than) }
+      };
+    }
+    if (obj.updated_later_than) {
+      timestamp_limiting_clause += ' AND archives.updated_at > ' + parseInt(obj.updated_later_than);
+      where_obj1 = {
+        updated_at: { '>': parseInt(obj.updated_later_than) }
+      };
+    }
+    if (obj.updated_earlier_than) {
+      timestamp_limiting_clause +=
+        ' AND archives.updated_at < ' + parseInt(obj.updated_earlier_than);
+      where_obj1 = {
+        updated_at: { '<': parseInt(obj.updated_earlier_than) }
+      };
+    }
+
+    where_obj1['preserve'] = 0;
+
+    //
+    // SEARCH BASED ON CRITERIA PROVIDED
+    //
+    let sql = `DELETE FROM archives WHERE `;
+    let sql_substring = '';
+    let params = {};
+    let where_obj2 = {};
+    let param_ct = 0;
+
+    for (let key in obj) {
+      if (this.mod.schema.includes(key)) {
+        sql_substring += `archives.${key} = $${key} OR `;
+        params[`$${key}`] = obj[key];
+        if (param_ct++ > 0) {
+          if (where_obj2['or']) {
+            where_obj2.or[key] = obj[key];
+          } else {
+            where_obj2['or'] = {};
+            where_obj2.or[key] = obj[key];
+          }
+        } else {
+          where_obj2[key] = obj[key];
+        }
+      }
+    }
+
+    sql_substring = sql_substring.substring(0, sql_substring.length - 4);
+
+    if (param_ct > 1) {
+      sql += `(${sql_substring})`;
+    } else {
+      sql += sql_substring;
+    }
+
+    let where_obj;
+    if (param_ct > 1) {
+      where_obj = [where_obj1, where_obj2];
+      sql += ' AND' + timestamp_limiting_clause;
+    } else if (param_ct == 1) {
+      where_obj = Object.assign(where_obj1, where_obj2);
+    } else {
+      where_obj = where_obj1;
+      sql += timestamp_limiting_clause;
+    }
+
+    rows = await this.mod.app.storage.runDatabase(sql, params, 'archive');
+
+    //
+    // browsers handle with localDB search
+    //
+    if (this.mod.app.BROWSER) {
+      rows = await this.mod.localDB.remove({
+        from: 'archives',
+        where: where_obj
+      });
+    }
+
+    return;
+  }
+
+  //
+  // Pruning
+  //
+  // the Archive module stores two types of transactions:
+  //
+  // - blockchain transactions (no owner)
+  // - saved user transactions (owner)
+  //
+  // we want to keep a copy of all blockchain transactions for about a month and then
+  // prune them automatically since they can be restored by parsing the chain as needed
+  // but should not be needed.
+  //
+  // users will submit requests to save-and-update copies of the transactions that affect
+  // them, and this has the potential to place a greater load on the server. for this
+  // reason, we have a harder limit for these transactions, and will delete them after
+  // 2,000 transactions or once they are older than 3 weeks.
+  //
+  // modules that save data can decide which transactions to keep and which ones to
+  // delete based on internal transaction logic. we will respectfully avoid deleting any
+  // transactions that users have marked as prune = false, although this may change in
+  // the future if it is abused.
+  //
+  async pruneArchive() {
+    console.log('$');
+    console.log('$');
+    console.log('$ PURGING ARCHIVE');
+    console.log('$');
+    console.log('$');
+
+    // SQL
+    let now = new Date().getTime();
+
+    let ts = now - this.mod.prune_public_ts;
+
+    //
+    // Browsers drop preserve=0 rows older than prune_public_ts.
+    //
+    if (this.mod.app.BROWSER) {
+      let removed = await this.mod.localDB.remove({
+        from: 'archives',
+        where: {
+          preserve: 0,
+          updated_at: { '<': ts }
+        }
+      });
+      console.log(removed, 'automatically pruned from local archive');
+    } else {
+      //
+      // Servers clean up SQL / file storage
+      //
+      let pruned_ct = 0;
+      //
+      // delete flagged transactions
+      //
+      let sql = `DELETE FROM archives WHERE flagged = 1 AND tx != ''`;
+      let params = {};
+      let results = await this.mod.app.storage.runDatabase(sql, params, 'archive');
+      if (results?.changes) {
+        pruned_ct += results?.changes;
+      }
+
+      //
+      // delete public blockchain transactions
+      //
+      sql = `DELETE FROM archives WHERE owner = "" AND updated_at < $ts AND preserve = 0 AND tx != ''`;
+      params = { $ts: now - this.mod.prune_public_ts };
+      results = await this.mod.app.storage.runDatabase(sql, params, 'archive');
+      if (results?.changes) {
+        pruned_ct += results?.changes;
+      }
+
+      //
+      // delete private transactions
+      //
+      sql = `DELETE FROM archives WHERE owner != "" AND updated_at < $ts AND preserve = 0 AND tx != ''`;
+      params = { $ts: now - this.mod.prune_private_ts };
+      results = await this.mod.app.storage.runDatabase(sql, params, 'archive');
+      if (results?.changes) {
+        pruned_ct += results?.changes;
+      }
+
+      //
+      // delete invalid antiquated transactions 1 year ago
+      //
+      sql = `DELETE FROM archives WHERE ( tx_size = 0 or field1 = 'RedSquare') and updated_at < $ts`;
+      params = { $ts: now - 50 * this.mod.prune_public_ts };
+      results = await this.mod.app.storage.runDatabase(sql, params, 'archive');
+      if (results?.changes) {
+        pruned_ct += results?.changes;
+      }
+
+      console.log(`Deleted ${pruned_ct} txs from archive`);
+
+      //
+      // Need to add something to delete the super big transactions as well...
+      //
+      params = { $ts: now - this.mod.prune_public_ts };
+      sql = `SELECT sig FROM archives WHERE updated_at < $ts AND (preserve = 0 OR flagged = 1) AND tx = ''`;
+      let rows = await this.mod.app.storage.queryDatabase(sql, params, 'archive');
+      for (let r of rows) {
+        await this.deleteTransaction(r.sig);
+      }
+    }
+
+    this.mod.archive.last_prune = now;
+    this.mod.save();
+  }
+  async returnSummary() {
+    if (this.mod.app.BROWSER) {
+      return { err: 'summary_unavailable' };
+    }
+    const rows = await this.mod.app.storage.queryDatabase(
+      `SELECT
+        COUNT(*) AS tx_count,
+        SUM(CASE WHEN preserve = 1 THEN 1 ELSE 0 END) AS preserved_count,
+        SUM(CASE WHEN owner != '' THEN 1 ELSE 0 END) AS private_count,
+        COALESCE(SUM(tx_size), 0) AS payload_bytes,
+        SUM(CASE WHEN flagged = 1 THEN 1 ELSE 0 END) AS flagged_count
+      FROM archives`,
+      {},
+      'archive'
+    );
+    const row = rows?.[0] || {};
+    const days = Math.round(this.mod.prune_public_ts / (24 * 60 * 60 * 1000));
+    return {
+      tx_count: Number(row.tx_count) || 0,
+      preserved_count: Number(row.preserved_count) || 0,
+      private_count: Number(row.private_count) || 0,
+      payload_bytes: Number(row.payload_bytes) || 0,
+      flagged_count: Number(row.flagged_count) || 0,
+      prune_public_days: days > 0 ? days : 1,
+      prune_private_ms: this.mod.prune_private_ts
+    };
+  }
+}
+
+module.exports = Database;

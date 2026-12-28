@@ -1,5 +1,6 @@
 const Transaction = require('../../../lib/saito/transaction').default;
-const { MIXIN_REQUEST_FREQUENCE_MILLISECONDS } = require('./mixinmodule');
+const MixinModule = require('./mixinmodule');
+const { MIXIN_REQUEST_FREQUENCE_MILLISECONDS } = MixinModule;
 
 // A submitted amount may differ from the cached quote by this fraction.
 // One basis point of floating-point noise is inside this band; a different rate is not.
@@ -71,8 +72,23 @@ class BuySaitoService {
     ) {
       throw new Error('BuySaito: the exchange rate is set by the server');
     }
-    const ercPrice = Number(erc?.price_usd);
-    const usdPrice = Number(crypto.price_usd);
+    const effectivePriceUsd = (asset) => {
+      if (typeof this.mod.effectiveAssetPriceUsd === 'function') {
+        return Number(this.mod.effectiveAssetPriceUsd(asset));
+      }
+      if (typeof asset?.effectivePriceUsd === 'function') {
+        return Number(asset.effectivePriceUsd());
+      }
+      return Number(
+        MixinModule.prototype.effectivePriceUsd.call({
+          mixin: this.mod,
+          ticker: asset?.ticker,
+          price_usd: asset?.price_usd
+        })
+      );
+    };
+    const ercPrice = effectivePriceUsd(erc);
+    const usdPrice = effectivePriceUsd(crypto);
     const priceFresh = (item) =>
       item?.last_update && Date.now() - item.last_update <= MIXIN_REQUEST_FREQUENCE_MILLISECONDS;
     if (

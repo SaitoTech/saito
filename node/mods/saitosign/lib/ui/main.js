@@ -1,6 +1,7 @@
 const Splash = require('./splash');
 const Faq = require('./faq');
 const Workspace = require('./workspace');
+const Help = require('./help');
 const { hasPdf } = require('../document');
 
 class Main {
@@ -14,6 +15,11 @@ class Main {
   }
 
   render() {
+    // QA: floating "?" help on every SaitoSign screen.
+    if (!this.help) {
+      this.help = new Help();
+    }
+    this.help.install();
     if (this.mod.retired) {
       this.showRetired();
       return;
@@ -84,11 +90,15 @@ class Main {
       return;
     }
     container.classList.add('saitosign');
+    // QA: plain wording for whichever reason this tab handed over.
+    const email = this.mod.retiredReason !== 'tab';
     container.innerHTML = `
       <section class="saitosign-recovery">
-        <h1>Continue in the other tab</h1>
-        <p>Email verification is complete. This window is no longer the signing session.</p>
-        <p>Use the tab that opened from the verification email.</p>
+        <h1>${email ? 'Continue in the other tab' : 'SaitoSign is open in your newer tab'}</h1>
+        <p>${email
+          ? 'Email verification is complete. Please carry on in the tab that opened from the verification email.'
+          : 'You opened SaitoSign in another tab, so we moved your session there. Nothing is lost.'}</p>
+        <p>You can close this tab.</p>
       </section>
     `;
   }

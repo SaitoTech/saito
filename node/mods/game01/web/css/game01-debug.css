@@ -1,0 +1,36 @@
+.game01-stage .physics-debug {
+  position: relative;
+  z-index: 3;
+  width: min(100%, 280px);
+  margin: 12px auto 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(8, 10, 24, 0.78);
+  color: #d7ffe9;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.game01-stage .physics-debug .header {
+  margin-bottom: 6px;
+  color: #ffe08a;
+  font-weight: 700;
+}
+
+.game01-stage .physics-debug dl {
+  margin: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.game01-stage .physics-debug dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.game01-stage .physics-debug dt,
+.game01-stage .physics-debug dd {
+  margin: 0;
+}

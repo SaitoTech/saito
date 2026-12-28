@@ -7,8 +7,10 @@ npm run preflight
 ```
 
 Or run `node /path/to/node/scripts/preflight.mjs` from any directory.
-Use Node.js 18 or later with the application's dependencies installed (including
-dev dependencies). The command uses installed tools; it does not install packages.
+Install the application's development dependencies before running the command.
+ESLint 10 requires Node.js 20.19+ on the 20.x line, 22.13+ on the 22.x line,
+or 24 or later. For the full application, use Node.js 22.13+ or 24+ because
+`sanitize-html` declares a minimum of Node.js 22.12.
 
 The script reports the current branch and commit, checks the working tree including
 local edits and untracked files, and rejects detached HEAD. It accepts any named
@@ -32,7 +34,7 @@ Checks run sequentially and failures are collected in a final summary:
 - Prettier on supported tracked and non-ignored untracked files in this application,
   respecting `.prettierignore` and `.prettierrc`.
 - ESLint on JavaScript and TypeScript files from the same inventory, respecting
-  `.eslintignore` and `.eslintrc.js`. Errors and warnings fail.
+  the rules and ignore patterns in `eslint.config.cjs`. Errors and warnings fail.
 
 Exit status is **0 only when every check passes**, otherwise **1**. Existing
 formatting debt or failing tests will fail the command; nothing is automatically

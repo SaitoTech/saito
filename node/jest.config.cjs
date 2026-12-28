@@ -7,6 +7,10 @@ const legacySpecIgnores = [
   '<rootDir>/tests/lib/saito/core/storage-core.spec.ts'
 ];
 
+// Jest 27 needs CommonJS for the ESM packages shared by the HTML parsers.
+const htmlPackages =
+  '(?:sanitize-html/node_modules|dom-serializer|domelementtype|domhandler|domutils|entities)';
+
 module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/tests'],
@@ -17,10 +21,9 @@ module.exports = {
   testPathIgnorePatterns: ['/node_modules/', '<rootDir>/dist/', ...legacySpecIgnores],
   transform: {
     '^.+\\.tsx?$': 'ts-jest',
-    '/sanitize-html/node_modules/.+\\.js$': ['babel-jest', { presets: ['@babel/preset-env'] }]
+    [`/node_modules/${htmlPackages}/.+\\.js$`]: ['babel-jest', { presets: ['@babel/preset-env'] }]
   },
-  // Jest 27 needs CommonJS for sanitize-html's ESM parser dependencies.
-  transformIgnorePatterns: ['<rootDir>/node_modules/(?!sanitize-html/node_modules/)'],
+  transformIgnorePatterns: [`<rootDir>/node_modules/(?!${htmlPackages}/)`],
   // ts-jest 27 reads its options from globals.
   globals: {
     'ts-jest': {

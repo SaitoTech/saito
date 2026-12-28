@@ -12,7 +12,7 @@ function stepsHTML() {
       <ol>
         <li>
           <p class="title">Upload Document</p>
-          <p>Provide a PDF file or SaitoSign doc prepared for your signature.</p>
+          <p>Provide a PDF, a photo or scan, or a SaitoSign doc prepared for your signature.</p>
         </li>
         <li>
           <p class="title">Add Signatures</p>
@@ -118,7 +118,7 @@ module.exports = function splashTemplate(view = {}) {
         <section class="start" aria-label="Start with a PDF or a SaitoSign Doc">
           <div class="dropzone" role="button" tabindex="0">
             <i class="fa-solid fa-file-pdf mark" aria-hidden="true"></i>
-            <p class="prompt">upload pdf or saitosign doc</p>
+            <p class="prompt">upload a pdf, photo or scan</p>
             <p class="hint">or click to choose a file</p>
             ${notice}
           </div>
