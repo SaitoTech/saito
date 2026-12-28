@@ -25,6 +25,7 @@ logs/*
 config/modules*
 config/options
 config/options.*
+/runner-data/
 config/modules.config.js
 config/runtime.config.js
 config/mixin-credentials.js
