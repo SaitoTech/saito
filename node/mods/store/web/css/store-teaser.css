@@ -46,7 +46,8 @@
   border-radius: var(--saito-radius-lg);
   background: var(--saito-card);
   color: var(--saito-foreground);
-  box-shadow: none;
+  box-shadow: var(--saito-elevation-1);
+  transition: border-color 0.15s, box-shadow 0.15s;
   text-align: left;
   text-transform: none;
   cursor: pointer;
@@ -61,7 +62,7 @@
 @media (hover: hover) and (pointer: fine) {
   .store .teasers .teaser:hover {
     border-color: color-mix(in srgb, var(--saito-primary) 45%, var(--saito-border));
-    transform: none;
+    box-shadow: var(--saito-elevation-2);
   }
 }
 
@@ -112,8 +113,9 @@
   margin: 0;
   padding: 0.2rem 0.55rem;
   border-radius: var(--saito-radius-full);
-  background: color-mix(in srgb, var(--saito-background) 82%, transparent);
-  color: var(--saito-primary);
+  background: var(--saito-card);
+  box-shadow: var(--saito-elevation-1);
+  color: light-dark(var(--saito-primary), var(--saito-sidebar-primary));
   font-family: var(--saito-font-medium);
   font-size: var(--font-size-tiny);
   line-height: 1.2;
@@ -151,7 +153,7 @@
   min-height: 0;
   max-height: none;
   margin: 0;
-  padding: calc(var(--saito-space-md) - 2px) var(--saito-space-md) calc(var(--saito-space-lg) - 0.25rem);
+  padding: 1.15rem 1.25rem;
   gap: 0.25rem;
   overflow: visible;
   background: transparent;
@@ -186,10 +188,7 @@
 
 .store .teasers .teaser .title {
   display: block;
-  font-family: var(--saito-font-medium);
-  font-size: var(--font-size-medium);
-  font-weight: 500;
-  line-height: 1.3;
+  font: 600 max(1.42rem, 16px)/1.3 Georgia, 'Times New Roman', serif;
   color: var(--saito-foreground);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -226,8 +225,7 @@
   align-items: center;
   gap: var(--saito-space-sm);
   width: 100%;
-  height: auto;
-  min-height: 0;
+  min-height: 2.25rem;
   margin: 0.15rem 0 0;
   padding: 0;
   overflow: visible;
@@ -239,9 +237,10 @@
   padding: 0;
   font-family: var(--saito-font-medium);
   font-size: var(--font-size-medium);
-  font-weight: 500;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   line-height: 1.3;
-  color: var(--saito-primary);
+  color: light-dark(var(--saito-primary), var(--saito-sidebar-primary));
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -253,11 +252,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.6rem;
-  height: 2.6rem;
+  width: 2.25rem;
+  height: 2.25rem;
   flex: 0 0 auto;
   border-radius: var(--saito-radius);
-  background: color-mix(in srgb, var(--saito-foreground) 7%, var(--saito-card));
+  background: var(--saito-muted);
   border: 1px solid var(--saito-border);
   color: var(--saito-foreground);
   font-size: var(--font-size-medium);
@@ -283,4 +282,15 @@
   box-sizing: border-box;
   width: 100%;
   max-width: var(--store-card-width);
+}
+
+@media (max-width: 600px) {
+  .store.user-store .teasers {
+    gap: var(--saito-space-md);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  }
+
+  .store.user-store .teasers .teaser {
+    max-width: none;
+  }
 }

@@ -87,7 +87,7 @@
   aspect-ratio: 3 / 2;
   overflow: hidden;
   border-radius: 0.6rem;
-  background: color-mix(in srgb, var(--saito-red, #f71f3d) 8%, #ffffff);
+  background: color-mix(in srgb, var(--saito-primary) 8%, var(--saito-card));
 }
 
 .listing-choice-media img {
@@ -99,7 +99,7 @@
 
 .listing-choice-card:hover,
 .listing-choice-card:focus-visible {
-  border-color: var(--saito-red, #f71f3d);
+  border-color: var(--saito-primary);
   outline: none;
 }
 
@@ -126,7 +126,7 @@
   align-items: center;
   gap: 0.45rem;
   margin-top: auto;
-  color: var(--saito-red, #f71f3d);
+  color: light-dark(var(--saito-primary), var(--saito-sidebar-primary));
   font-size: 1.4rem;
   font-family: var(--saito-font-medium, inherit);
 }

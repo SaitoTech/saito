@@ -30,12 +30,11 @@
   flex: 1 0 auto;
   width: 100%;
   box-sizing: border-box;
-  padding: 0.75rem var(--saito-space-lg) var(--saito-space-xl);
+  padding: var(--saito-space-lg) var(--saito-space-lg) var(--saito-space-xl);
 }
 
 .saito-container.store-container > .store:not(.admin-store) > .store-catalog-nav {
   box-sizing: border-box;
-  padding-top: 1rem;
   padding-left: var(--saito-space-lg);
   padding-right: var(--saito-space-lg);
 }
@@ -54,10 +53,10 @@
   border: 0;
   border-radius: 0;
   border-top: 1px solid var(--saito-border);
-  background: color-mix(in srgb, var(--saito-foreground) 4%, var(--saito-background));
+  background: var(--saito-card);
   color: var(--saito-muted-foreground);
   font-family: var(--saito-font);
-  font-size: 1.35rem;
+  font-size: var(--font-size-medium);
   line-height: 1.4;
   text-align: center;
 }
@@ -75,11 +74,9 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--saito-foreground);
   font: inherit;
-  line-height: inherit;
   text-decoration-line: underline;
-  text-decoration-style: dashed;
+  color: light-dark(var(--saito-primary), var(--saito-sidebar-primary));
   text-decoration-thickness: 1.5px;
   text-underline-offset: 0.22em;
   cursor: pointer;
@@ -237,12 +234,12 @@
 .store .catalog-pagination .page-btn {
   appearance: none;
   border: 1px solid var(--saito-border);
-  background: transparent;
-  color: var(--saito-muted-foreground);
+  background: var(--saito-card);
+  color: var(--saito-foreground);
   font: inherit;
   font-size: var(--font-size-small);
   line-height: 1;
-  min-height: 2.25rem;
+  min-height: max(2.75rem, 34px);
   padding: 0.55rem 0.85rem;
   border-radius: var(--saito-radius);
   cursor: pointer;
@@ -250,7 +247,8 @@
 
 .store .catalog-pagination .page-btn.is-active {
   border-color: var(--saito-primary);
-  color: var(--saito-foreground);
+  background: var(--saito-primary);
+  color: var(--saito-primary-foreground);
   font-family: var(--saito-font-medium);
 }
 
@@ -389,19 +387,17 @@
 .store .store-empty-state h3 {
   max-width: none;
   margin: 0 0 1.15rem;
-  font-size: 4rem;
-  line-height: 1.12;
-  font-family: var(--saito-font-medium);
+  font: 600 2.25rem/1.2 Georgia, 'Times New Roman', serif;
   color: var(--saito-foreground);
 }
 
 .store .store-empty-state p {
   max-width: none;
   margin: 0;
-  font-size: 1.75rem;
+  font-size: var(--font-size-medium);
   line-height: 1.45;
   color: var(--saito-muted-foreground);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .nft-picker .empty p {
@@ -416,16 +412,6 @@
 }
 
 @media (max-width: 900px) {
-  .store .store-empty-state h2,
-  .store .store-empty-state h3 {
-    font-size: 2.7rem;
-  }
-
-  .store .store-empty-state p {
-    font-size: 1.5rem;
-    white-space: normal;
-  }
-
   .store .store-empty-state,
   .store .teasers > .storefront-visitor-empty .empty {
     width: 100%;

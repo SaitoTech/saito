@@ -6,7 +6,17 @@ body.store-body #saito-header.store {
   padding-inline: var(--saito-space-lg);
 }
 
+.store-container > .store,
+.saito-overlay > :is(.listing-detail, .purchase, .store-web3-payment) {
+  --font-size-medium: max(1.167rem, 14px);
+  --font-size-small: max(1.083rem, 13px);
+  --font-size-tiny: max(1rem, 12px);
+  --saito-font: var(--saito-font-medium);
+  font: var(--font-size-medium)/1.5 var(--saito-font);
+}
+
 .saito-container.store-container {
+  background: light-dark(var(--saito-muted), var(--saito-background));
   display: flex;
   flex-direction: column;
   position: absolute;
@@ -21,6 +31,46 @@ body.store-body #saito-header.store {
   grid-template-columns: unset;
   column-gap: unset;
   -webkit-overflow-scrolling: touch;
+}
+
+.saito-overlay:has(> :is(.listing-detail, .purchase, .store-web3-payment)) > .saito-overlay-closebox {
+  top: max(var(--saito-space-md), env(safe-area-inset-top, 0px));
+  right: max(var(--saito-space-md), env(safe-area-inset-right, 0px));
+  width: max(2.5rem, 32px);
+  height: max(2.5rem, 32px);
+  border-radius: var(--saito-radius);
+  border: 1px solid var(--saito-border);
+  background: var(--saito-muted);
+  color: var(--saito-foreground);
+  box-shadow: none;
+}
+
+.saito-overlay:has(> :is(.listing-detail, .purchase, .store-web3-payment)) > .saito-overlay-closebox:hover {
+  background: var(--saito-primary);
+  color: var(--saito-primary-foreground);
+}
+
+.saito-overlay:has(> :is(.listing-detail, .purchase, .store-web3-payment)) > .saito-overlay-closebox::before,
+.saito-overlay:has(> :is(.listing-detail, .purchase, .store-web3-payment)) > .saito-overlay-closebox::after {
+  background: currentColor;
+  width: 1.1rem;
+}
+
+.saito-overlay > :is(.listing-detail, .purchase, .store-web3-payment) .saito-button-primary {
+  min-width: 0;
+  min-height: max(3rem, 40px);
+  padding: 0.6rem 1rem;
+  font-size: var(--font-size-medium);
+  box-shadow: var(--saito-elevation-1);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.store-container .store-catalog-nav button:focus-visible,
+.store-search-pages button:focus-visible,
+.listing-detail.view button:focus-visible {
+  outline: 2px solid var(--saito-ring);
+  outline-offset: 2px;
 }
 
 /* Listing detail — wide product sheet (NFT picker sizes itself in store-nft-picker.css) */

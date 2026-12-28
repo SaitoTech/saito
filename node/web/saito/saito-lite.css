@@ -1,7 +1,7 @@
 /*
  * Saito Lite
  *
- * Standalone light theme for the shared Saito component library.
+ * Light-by-default theme for the shared Saito component library.
  * Load it after /saito/saito.css. Do not concatenate it into saito.css:
  * the dark theme stays the default wherever this file is not linked.
  *
@@ -11,113 +11,106 @@
  */
 
 :root {
-  --saito-background: #fbfaf7;
-  --saito-foreground: #2a2a2a;
+  color-scheme: light;
+  --saito-background: oklch(1 0 0);
+  --saito-foreground: oklch(0.148 0.004 228.8);
+  --saito-card: var(--saito-background);
+  --saito-card-foreground: var(--saito-foreground);
+  --saito-popover: var(--saito-card);
+  --saito-popover-foreground: var(--saito-foreground);
 
-  --saito-card: #ffffff;
-  --saito-popover: #ffffff;
-  --saito-popover-foreground: #2a2a2a;
+  --saito-primary: oklch(0.52 0.105 223.128);
+  --saito-primary-foreground: oklch(0.984 0.019 200.873);
+  --saito-secondary: oklch(0.967 0.001 286.375);
+  --saito-secondary-foreground: oklch(0.21 0.006 285.885);
+  --saito-muted: oklch(0.963 0.002 197.1);
+  --saito-muted-foreground: oklch(0.56 0.021 213.5);
+  --saito-accent: var(--saito-muted);
+  --saito-accent-foreground: oklch(0.218 0.008 223.9);
+  --saito-destructive: oklch(0.577 0.245 27.325);
+  --saito-border: oklch(0.925 0.005 214.3);
+  --saito-input: var(--saito-border);
+  --saito-ring: oklch(0.723 0.014 214.4);
+  --saito-radius: 0.45rem;
 
-  --saito-primary: #8f1d1d;
-  --saito-primary-foreground: #ffffff;
+  --saito-chart-1: oklch(0.872 0.007 219.6);
+  --saito-chart-2: oklch(0.56 0.021 213.5);
+  --saito-chart-3: oklch(0.45 0.017 213.2);
+  --saito-chart-4: oklch(0.378 0.015 216);
+  --saito-chart-5: oklch(0.275 0.011 216.9);
 
-  --saito-secondary: #f7f4ef;
-  --saito-secondary-foreground: #2a2a2a;
+  --saito-sidebar: oklch(0.987 0.002 197.1);
+  --saito-sidebar-foreground: var(--saito-foreground);
+  --saito-sidebar-primary: oklch(0.609 0.126 221.723);
+  --saito-sidebar-primary-foreground: var(--saito-primary-foreground);
+  --saito-sidebar-accent: var(--saito-accent);
+  --saito-sidebar-accent-foreground: var(--saito-accent-foreground);
+  --saito-sidebar-border: var(--saito-border);
+  --saito-sidebar-ring: var(--saito-ring);
 
-  --saito-muted: #f3efe8;
-  --saito-muted-foreground: #5a534c;
+  --saito-highlight: color-mix(in srgb, var(--saito-foreground) 6%, transparent);
+  --saito-focus-ring: 0 0 0 3px color-mix(in srgb, var(--saito-ring) 40%, transparent);
+  --saito-overlay-backdrop: rgb(0 0 0 / 32%);
+  --saito-overlay-backdrop-stacked: rgb(0 0 0 / 18%);
+  --saito-elevation-1: 0 1px 2px rgb(0 0 0 / 5%);
+  --saito-elevation-2: 0 4px 12px rgb(0 0 0 / 8%);
+  --saito-elevation-3: 0 12px 32px rgb(0 0 0 / 12%);
 
-  /* Accent is a surface in Saito, not the brand colour. */
-  --saito-accent: #f3efe8;
-  --saito-accent-foreground: #2a2a2a;
-
-  --saito-destructive: #b42318;
-
-  --saito-border: #7f6f60;
-  --saito-ring: #8f1d1d;
-
-  --saito-chart-1: #e7c3c3;
-  --saito-chart-2: #8f1d1d;
-  --saito-chart-4: #9c1c1c;
-
-  --saito-highlight: color-mix(in srgb, #2a2a2a 6%, transparent);
-  --saito-focus-ring: 0 0 0 2px color-mix(in srgb, #8f1d1d 35%, transparent);
-
-  --saito-overlay-backdrop: color-mix(in srgb, #2a2a2a 32%, transparent);
-  --saito-overlay-backdrop-stacked: color-mix(in srgb, #2a2a2a 18%, transparent);
-
-  --saito-elevation-0: none;
-  --saito-elevation-1: 0 1px 2px rgba(44, 44, 44, 0.06);
-  --saito-elevation-2: 0 8px 18px rgba(44, 44, 44, 0.08);
-  --saito-elevation-3: 0 16px 40px rgba(44, 44, 44, 0.12);
-
-  --saito-notification-background: #8f1d1d;
-  --saito-notification-foreground: #ffffff;
+  --saito-notification-background: var(--saito-primary);
   --saito-notification-online-background: #1f7a4d;
-  --saito-notification-busy-background: #5a534c;
+  --saito-card-wash: var(--saito-card);
+  --saito-popover-wash: var(--saito-popover);
+  --saito-canvas-wash: var(--saito-background);
 
-  --saito-card-wash: #f7f4ef;
-  --saito-popover-wash: linear-gradient(180deg, #ffffff 0%, #fbfaf7 100%);
-  --saito-canvas-wash: #fbfaf7;
+  --saito-button-primary-background-hover: color-mix(in srgb, var(--saito-primary) 90%, black);
+  --saito-button-secondary-background: var(--saito-card);
+  --saito-button-disabled-background: var(--saito-muted);
+  --saito-button-disabled-foreground: var(--saito-muted-foreground);
 
-  --saito-button-primary-background: #8f1d1d;
-  --saito-button-primary-background-hover: #9c1c1c;
-  --saito-button-primary-foreground: #ffffff;
-  --saito-button-secondary-background: #ffffff;
-  --saito-button-secondary-background-hover: #f3efe8;
-  --saito-button-secondary-foreground: #2a2a2a;
-  --saito-button-disabled-background: #e4dbd1;
-  --saito-button-disabled-foreground: #5a534c;
-
-  --saito-chat-background: #ffffff;
+  --saito-chat-background: var(--saito-card);
   --saito-chat-background-image: none;
-  --saito-chat-shell-background: #fbfaf7;
-  --saito-bubble-background: #ffffff;
-  --saito-bubble-shadow: 0 1px 2px rgba(44, 44, 44, 0.06);
-  --saito-chat-active-background: #f3efe8;
+  --saito-chat-shell-background: var(--saito-background);
+  --saito-bubble-background: var(--saito-card);
+  --saito-bubble-shadow: var(--saito-elevation-1);
+  --saito-chat-active-background: var(--saito-muted);
   --saito-chat-notification-gradient: linear-gradient(
     90deg,
     transparent,
-    color-mix(in srgb, #8f1d1d 28%, transparent),
+    color-mix(in srgb, var(--saito-primary) 28%, transparent),
     transparent
   );
 
-  --saito-floating-action-background: #8f1d1d;
-  --saito-floating-action-foreground: #ffffff;
+  --saito-floating-action-background: var(--saito-primary);
+  --saito-floating-action-foreground: var(--saito-primary-foreground);
   --saito-floating-action-shadow: var(--saito-elevation-2);
-  --saito-floating-menu-background: #ffffff;
+  --saito-floating-menu-background: var(--saito-popover);
   --saito-floating-menu-border: var(--saito-border);
 
-  --saito-cta-logo: #8f1d1d;
-  --saito-cta-action-background: #8f1d1d;
-  --saito-cta-action-shadow: 0 8px 24px rgba(143, 29, 29, 0.18);
+  --saito-cta-logo: var(--saito-primary);
+  --saito-cta-action-background: var(--saito-primary);
+  --saito-cta-action-shadow: var(--saito-elevation-2);
 }
 
-html {
-  color-scheme: light;
-  scrollbar-color: #cfc6bb #fbfaf7;
-}
-
-html select option {
-  background-color: #ffffff;
-  color: #2a2a2a;
-}
-
-html ::selection {
-  background: #8f1d1d;
-  color: #ffffff;
-}
-
-html ::-webkit-scrollbar-track {
-  background: #fbfaf7;
-}
-
-html ::-webkit-scrollbar-thumb {
-  background: #cfc6bb;
-}
-
-html ::-webkit-scrollbar-thumb:hover {
-  background: #8f1d1d;
+/* Store's HTML already carries data-theme="dark" even in Lite mode. */
+:root.dark {
+  color-scheme: dark;
+  --saito-background: oklch(0.148 0.004 228.8);
+  --saito-foreground: oklch(0.987 0.002 197.1);
+  --saito-card: oklch(0.218 0.008 223.9);
+  --saito-primary: oklch(0.45 0.085 224.283);
+  --saito-secondary: oklch(0.274 0.006 286.033);
+  --saito-secondary-foreground: oklch(0.985 0 0);
+  --saito-muted: oklch(0.275 0.011 216.9);
+  --saito-muted-foreground: oklch(0.723 0.014 214.4);
+  --saito-accent-foreground: var(--saito-foreground);
+  --saito-destructive: oklch(0.704 0.191 22.216);
+  --saito-border: oklch(1 0 0 / 10%);
+  --saito-input: oklch(1 0 0 / 15%);
+  --saito-ring: oklch(0.56 0.021 213.5);
+  --saito-sidebar: var(--saito-card);
+  --saito-sidebar-primary: oklch(0.715 0.143 215.221);
+  --saito-sidebar-primary-foreground: oklch(0.302 0.056 229.695);
+  --saito-button-primary-background-hover: color-mix(in srgb, var(--saito-primary) 90%, white);
 }
 
 html .saito-container {
@@ -133,11 +126,11 @@ html .saito-sidebar {
 html #saito-header {
   background: var(--saito-background);
   color: var(--saito-foreground);
-  border-bottom: 1px solid #e6dfd6;
+  border-bottom: 1px solid var(--saito-border);
   box-shadow: none;
 }
 
-html .saito-header-logo {
+html:not(.dark) .saito-header-logo {
   filter: brightness(0);
 }
 
@@ -150,6 +143,15 @@ html #saito-header-menu-toggle i {
 html .saito-menu > ul > li:hover {
   background-color: var(--saito-muted);
   color: var(--saito-foreground);
+}
+
+html .saito-button-primary {
+  border-color: transparent;
+}
+
+html :is(.saito-button-primary, .saito-button-secondary, input, textarea, select):focus-visible {
+  box-shadow: var(--saito-focus-ring);
+  outline: none;
 }
 
 /* Brightness filters assume a dark fill and wash light surfaces out. */
@@ -175,7 +177,7 @@ html .saito-button-square:active {
  * Slide-in menu icons are white-stroke SVGs drawn for the dark theme.
  * Font Awesome entries use a hairline stroke that disappears on white.
  */
-html .saito-header-menu-section .saito-module-menu-icon {
+html:not(.dark) .saito-header-menu-section .saito-module-menu-icon {
   filter: brightness(0) opacity(0.84);
 }
 
@@ -192,8 +194,8 @@ html .wallet-controls-separator {
   opacity: 1;
 }
 
-html select.saito-form-select {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%235a534c' d='M1.4 0.6L6 5.2 10.6 0.6 12 2 6 8 0 2z'/%3E%3C/svg%3E");
+html:not(.dark) select.saito-form-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23647579' d='M1.4 0.6L6 5.2 10.6 0.6 12 2 6 8 0 2z'/%3E%3C/svg%3E");
 }
 
 html .chat-container .chat-body {
@@ -202,7 +204,7 @@ html .chat-container .chat-body {
 }
 
 html #saito-alert-shim {
-  background-color: color-mix(in srgb, #2a2a2a 32%, transparent);
+  background-color: var(--saito-overlay-backdrop);
 }
 
 html #saito-alert-box {
@@ -210,10 +212,10 @@ html #saito-alert-box {
   color: var(--saito-foreground);
 }
 
-/*
- * Overlay titles sit on the burgundy gradient. An application heading
- * rule can otherwise paint them charcoal.
- */
+html .saito-overlay-form-header {
+  background: var(--saito-primary);
+}
+
 html .saito-overlay-form-header,
 html .saito-overlay-form-header .saito-overlay-form-header-title,
 html .saito-sync > .saito-overlay-form-header,
@@ -265,7 +267,7 @@ html .saito-nft-list > .saito-overlay-form-header .nft-list-type-button:focus-vi
   outline-color: var(--saito-primary);
 }
 
-html .saito-nft-list > .saito-overlay-form-header .nft-list-type-caret {
+html:not(.dark) .saito-nft-list > .saito-overlay-form-header .nft-list-type-caret {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%232a2a2a' d='M1.4 0.6L6 5.2 10.6 0.6 12 2 6 8 0 2z'/%3E%3C/svg%3E");
 }
 
@@ -281,14 +283,14 @@ html .saito-nft-list > .saito-overlay-form-header .nft-list-type-option {
 }
 
 html .saito-nft-list > .saito-overlay-form-header .nft-list-type-option:hover {
-  background: #f3e4e4;
+  background: var(--saito-accent);
   color: var(--saito-foreground);
 }
 
 html .saito-nft-list > .saito-overlay-form-header .nft-list-type-option[aria-selected='true'],
 html .saito-nft-list > .saito-overlay-form-header .nft-list-type-option[aria-selected='true']:hover {
   background: var(--saito-primary);
-  color: #ffffff;
+  color: var(--saito-primary-foreground);
 }
 
 /* Card title sits on the artwork. A black veil with charcoal type fails on a light page. */
@@ -349,7 +351,7 @@ html .saito-nft-text {
 html .saito-identicon,
 html .saito-identicon-box {
   background: #ffffff;
-  border: 1px solid #d9d0c6;
+  border: 1px solid var(--saito-border);
   box-sizing: border-box;
 }
 
@@ -362,12 +364,12 @@ html .saito-identicon-box .saito-identicon {
 html img.saito-identicon {
   padding: 2px;
   background: #ffffff;
-  border: 1px solid #d9d0c6;
+  border: 1px solid var(--saito-border);
 }
 
 /* Generic site toast. Success banners stay green in the app that owns them. */
 html #site-message-wrapper {
   background: var(--saito-primary);
-  color: #ffffff;
+  color: var(--saito-primary-foreground);
   border: 1px solid var(--saito-primary);
 }

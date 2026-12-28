@@ -18,9 +18,10 @@
   box-sizing: border-box;
   min-width: 0;
   margin: 0;
-  padding: 0.7rem 2.6rem 0.7rem 0.9rem;
-  border: 1px solid var(--saito-border);
-  border-radius: var(--saito-radius-sm);
+  height: 2.75rem;
+  padding: 0 2.75rem 0 0.9rem;
+  border: 1px solid var(--saito-input);
+  border-radius: var(--saito-radius);
   background: var(--saito-secondary);
   color: var(--saito-foreground);
   font-family: var(--saito-font);
@@ -49,11 +50,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2.6rem;
+  width: 2.75rem;
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 0 var(--saito-radius-sm) var(--saito-radius-sm) 0;
+  border-radius: 0 var(--saito-radius) var(--saito-radius) 0;
   background: transparent;
   color: var(--saito-muted-foreground);
   font-size: var(--font-size-medium);
@@ -66,16 +67,16 @@
   color: var(--saito-foreground);
 }
 
-.store.user-store .store-search input {
-  border-radius: var(--saito-radius);
-  background: var(--saito-card);
-  border-color: var(--saito-border);
-  color: var(--saito-foreground);
-}
+@media (max-width: 720px) {
+  .store-search input {
+    height: 4rem;
+    padding-right: 4rem;
+    font-size: 16px;
+  }
 
-.store.user-store .store-search button[type='submit'] {
-  border-radius: 0 var(--saito-radius) var(--saito-radius) 0;
-  color: var(--saito-muted-foreground);
+  .store-search button[type='submit'] {
+    width: 4rem;
+  }
 }
 
 .store > .main-column > .manager > [data-panel='search'].is-active {
@@ -99,7 +100,7 @@
 }
 
 .store-search-error {
-  color: var(--saito-red, #f71f3d);
+  color: var(--saito-destructive);
 }
 
 .store-search-pages {
@@ -109,10 +110,11 @@
 
 .store-search-pages button {
   margin: 0;
-  padding: 0.7rem 0.9rem;
-  border: 1px solid var(--saito-border);
-  border-radius: var(--saito-radius-sm);
-  background: var(--saito-secondary);
+  padding: 0.55rem 0.9rem;
+  min-height: max(2.75rem, 34px);
+  border: 1px solid var(--saito-input);
+  border-radius: var(--saito-radius);
+  background: var(--saito-card);
   color: var(--saito-foreground);
   font-family: var(--saito-font);
   font-size: var(--font-size-medium);

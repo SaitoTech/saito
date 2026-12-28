@@ -2,16 +2,12 @@
 
 .store.admin-store {
   display: grid;
+  accent-color: var(--saito-primary);
   grid-template-columns: 16rem minmax(0, 1fr);
-  gap: var(--saito-space-xxl);
+  gap: var(--saito-space-xl);
   align-content: start;
   align-items: start;
-  background: var(--saito-background);
   color: var(--saito-foreground);
-}
-
-.saito-container.store-container:has(> .store.admin-store) {
-  background: var(--saito-background);
 }
 
 .saito-container.store-container > .store.admin-store {
@@ -21,6 +17,32 @@
   align-items: start;
   box-sizing: border-box;
   padding: var(--saito-space-xl) var(--saito-space-xl) var(--saito-space-xxl);
+}
+
+.store.admin-store :is(.saito-button-primary, .saito-button-secondary, .store-settings-save) {
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  font: 500 var(--font-size-medium)/1.3 var(--saito-font);
+  box-shadow: var(--saito-elevation-1);
+}
+
+.store.admin-store .analytics-range .saito-button-secondary:not(:disabled),
+.store.admin-store .store-settings-save:not(:disabled, .is-error, .is-saved) {
+  border-color: transparent;
+  background: var(--saito-primary);
+  color: var(--saito-primary-foreground);
+}
+
+.store.admin-store .analytics-range .saito-button-secondary:not(:disabled):hover,
+.store.admin-store .store-settings-save:not(:disabled, .is-error, .is-saved):hover {
+  background: var(--saito-button-primary-background-hover);
+}
+
+.store.admin-store :is(button, a, input, textarea, select):focus-visible {
+  outline: none;
+  box-shadow: var(--saito-focus-ring);
 }
 
 .store .listing-success {
@@ -56,7 +78,7 @@
 .store .listing-success .title {
   margin: 0;
   font-size: var(--font-size-large);
-  font-family: var(--saito-font-heavy);
+  font-weight: 600;
   line-height: 1.3;
   color: var(--saito-foreground);
 }
@@ -101,8 +123,10 @@
 .store .store-admin-page-title {
   margin: 0;
   min-width: 0;
-  font-size: 2.6rem;
-  font-family: var(--saito-font-heavy);
+  font-size: 2.25rem;
+  font-family: Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.025em;
+  font-weight: 600;
   line-height: 1.15;
   color: var(--saito-foreground);
 }
@@ -158,13 +182,13 @@
   color: var(--saito-foreground);
   font-size: var(--font-size-medium);
   line-height: 1.4;
-  text-decoration: underline dashed;
+  text-decoration: underline;
   text-underline-offset: 0.15em;
 }
 
 .store .merchant-welcome-link:hover,
 .store .merchant-welcome-link:focus-visible {
-  color: var(--saito-primary);
+  color: light-dark(var(--saito-primary), var(--saito-sidebar-primary));
 }
 
 .store .merchant-lead {
@@ -173,13 +197,6 @@
   font-size: var(--font-size-medium);
   line-height: 1.5;
   color: var(--saito-muted-foreground);
-}
-
-@media (min-width: 901px) {
-  .store.admin-store .store-admin-page-header {
-    min-height: calc((0.85rem * 2) + (var(--font-size-medium) * 1.3));
-    margin-top: var(--saito-space-xs);
-  }
 }
 
 .store .merchant-share {
@@ -199,10 +216,10 @@
   padding: 0.65rem 0.8rem;
   border: 1px solid var(--saito-border);
   border-radius: var(--saito-radius);
-  background: var(--saito-background, var(--saito-card));
+  background: var(--saito-secondary);
   color: var(--saito-foreground);
   font-family: var(--saito-font-monospace);
-  font-size: 1.2rem;
+  font-size: var(--font-size-small);
   line-height: 1.4;
 }
 
@@ -217,7 +234,9 @@
 
 .store .merchant-checklist,
 .store .merchant-panel,
-.store .merchant-metric {
+.store .merchant-metric,
+.store .listings-table-wrap,
+.store .store-settings-editor > section {
   border: 1px solid var(--saito-border);
   border-radius: var(--saito-radius-lg);
   background: var(--saito-card);
@@ -228,7 +247,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--saito-space-lg);
-  padding: var(--saito-space-xl);
+  padding: var(--saito-space-lg);
 }
 
 .store .merchant-checklist.is-complete {
@@ -242,18 +261,21 @@
   min-width: 0;
 }
 
-.store .merchant-ready h3 {
+.store .merchant-ready h3,
+.store .merchant-checklist-head h3,
+.store .merchant-panel h3,
+.store .merchant-empty-title,
+.store .store-settings-editor h3,
+.store .withdrawals-panel-head h3 {
   margin: 0;
-  font-size: 1.8rem;
-  font-family: var(--saito-font-heavy);
-  line-height: 1.3;
+  font: 600 max(1.333rem, 16px)/1.3 Georgia, 'Times New Roman', serif;
   color: var(--saito-foreground);
 }
 
 .store .merchant-ready p {
   margin: 0;
   max-width: 46rem;
-  font-size: 1.4rem;
+  font-size: var(--font-size-medium);
   line-height: 1.5;
   color: var(--saito-muted-foreground);
 }
@@ -265,19 +287,10 @@
   gap: var(--saito-space-lg);
 }
 
-.store .merchant-checklist-head h3,
-.store .merchant-panel h3 {
-  margin: 0;
-  font-size: 1.8rem;
-  font-family: var(--saito-font-heavy);
-  line-height: 1.3;
-  color: var(--saito-foreground);
-}
-
 .store .merchant-checklist-head p,
 .store .merchant-checklist-note {
-  margin: 0.35rem 0 0;
-  font-size: 1.4rem;
+  margin: 0;
+  font-size: var(--font-size-medium);
   line-height: 1.45;
   color: var(--saito-muted-foreground);
 }
@@ -293,7 +306,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--saito-red);
+  background: var(--saito-primary);
 }
 
 .store .merchant-tasks,
@@ -330,20 +343,20 @@
   height: 1.5rem;
   border: 1.5px solid var(--saito-border);
   border-radius: var(--saito-radius-full);
-  color: #ffffff;
+  color: var(--saito-primary-foreground);
   font-size: 1rem;
   line-height: 1;
 }
 
 .store .merchant-task.is-done .merchant-task-mark {
-  border-color: var(--saito-foreground);
-  background: var(--saito-foreground);
+  border-color: var(--saito-primary);
+  background: var(--saito-primary);
 }
 
 .store .merchant-task-title {
   margin: 0;
-  font-size: 1.5rem;
-  font-family: var(--saito-font-heavy);
+  font-size: var(--font-size-medium);
+  font-weight: 600;
   line-height: 1.3;
   color: var(--saito-foreground);
 }
@@ -354,20 +367,20 @@
 
 .store .merchant-task-body {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: var(--font-size-small);
   font-weight: 400;
   line-height: 1.4;
   color: var(--saito-muted-foreground);
 }
 
 .store .merchant-task-done {
-  font-size: 1.3rem;
+  font-size: var(--font-size-small);
   color: var(--saito-muted-foreground);
 }
 
 .store .merchant-overview {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: var(--saito-space-md);
 }
 
@@ -382,8 +395,8 @@
 
 .store .merchant-metric-label {
   margin: 0;
-  font-size: 1.2rem;
-  font-family: var(--saito-font-medium);
+  font-size: var(--font-size-small);
+  font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--saito-muted-foreground);
@@ -392,7 +405,10 @@
 .store .merchant-metric-value {
   margin: 0.2rem 0 0;
   font-size: 2.4rem;
-  font-family: var(--saito-font-heavy);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+  font-weight: 600;
   line-height: 1.15;
   color: var(--saito-foreground);
 }
@@ -406,13 +422,13 @@
 
 .store .merchant-metric-lines .is-empty {
   font-size: 1.6rem;
-  font-family: var(--saito-font-medium);
+  font-weight: 500;
   color: var(--saito-muted-foreground);
 }
 
 .store .merchant-metric-hint {
   margin: 0;
-  font-size: 1.3rem;
+  font-size: var(--font-size-small);
   line-height: 1.4;
   color: var(--saito-muted-foreground);
 }
@@ -422,9 +438,9 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--saito-red);
+  color: light-dark(var(--saito-primary), var(--saito-sidebar-primary));
   font: inherit;
-  font-size: 1.3rem;
+  font-size: var(--font-size-small);
   cursor: pointer;
 }
 
@@ -436,8 +452,8 @@
 .store .merchant-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--saito-space-md);
-  padding: var(--saito-space-xl);
+  gap: var(--saito-space-sm);
+  padding: var(--saito-space-lg);
 }
 
 .store .merchant-activity-item {
@@ -454,15 +470,15 @@
 .store .merchant-activity-kind {
   grid-area: kind;
   align-self: center;
-  font-size: 1.3rem;
-  font-family: var(--saito-font-medium);
+  font-size: var(--font-size-small);
+  font-weight: 500;
   color: var(--saito-muted-foreground);
 }
 
 .store .merchant-activity-title {
   grid-area: title;
   min-width: 0;
-  font-size: 1.5rem;
+  font-size: var(--font-size-medium);
   line-height: 1.35;
   color: var(--saito-foreground);
 }
@@ -470,26 +486,19 @@
 .store .merchant-activity-meta {
   grid-area: meta;
   min-width: 0;
-  font-size: 1.3rem;
+  font-size: var(--font-size-small);
   line-height: 1.4;
   color: var(--saito-muted-foreground);
 }
 
 .store .merchant-empty {
-  padding: var(--saito-space-lg) 0 var(--saito-space-sm);
-}
-
-.store .merchant-empty-title {
-  margin: 0;
-  font-size: 1.6rem;
-  font-family: var(--saito-font-heavy);
-  color: var(--saito-foreground);
+  padding: var(--saito-space-sm) 0;
 }
 
 .store .merchant-empty p:last-child {
   margin: 0.4rem 0 0;
-  max-width: 36rem;
-  font-size: 1.4rem;
+  max-width: 60ch;
+  font-size: var(--font-size-medium);
   line-height: 1.5;
   color: var(--saito-muted-foreground);
 }
@@ -509,9 +518,9 @@
 .store .listings-table caption {
   caption-side: top;
   text-align: left;
-  margin: 0 0 var(--saito-space-md);
+  padding: 1rem;
   font-size: var(--font-size-large);
-  font-family: var(--saito-font-heavy);
+  font-weight: 600;
   line-height: 1.25;
   color: var(--saito-foreground);
 }
@@ -520,7 +529,7 @@
 .store .listings-table td {
   text-align: left;
   vertical-align: top;
-  padding: 0.85rem 0.75rem 0.85rem 0;
+  padding: 0.85rem 1rem;
   border-bottom: 1px solid var(--saito-border);
   font-size: var(--font-size-medium);
   line-height: 1.4;
@@ -531,7 +540,7 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   font-size: var(--font-size-small);
-  font-family: var(--saito-font-medium);
+  font-weight: 500;
   color: var(--saito-muted-foreground);
   white-space: nowrap;
 }
@@ -630,7 +639,7 @@
   padding: 0;
   margin: 0;
   font: inherit;
-  color: var(--saito-primary);
+  color: light-dark(var(--saito-primary), var(--saito-sidebar-primary));
   cursor: pointer;
   text-align: left;
 }
@@ -919,7 +928,7 @@
   padding: 0.15rem 0.55rem;
   border-radius: var(--saito-radius);
   background: color-mix(in srgb, var(--saito-primary) 16%, transparent);
-  color: var(--saito-primary);
+  color: light-dark(var(--saito-primary), var(--saito-sidebar-primary));
   font-family: var(--saito-font-heavy);
   font-size: var(--font-size-tiny);
   letter-spacing: 0.06em;
@@ -959,11 +968,20 @@
 @media (max-width: 800px) {
   .store .merchant-welcome,
   .store .merchant-checklist-head,
-  .store .merchant-task,
   .store .merchant-activity-item {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .store .merchant-task {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .store .merchant-task button,
+  .store .merchant-task-done {
+    grid-column: 2;
   }
 
   .store .store-admin-page-header,
@@ -981,12 +999,42 @@
 
 @media (max-width: 900px) {
   .store.admin-store {
-    grid-template-columns: 1fr;
-    gap: var(--saito-space-xl);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--saito-space-lg);
   }
 }
 
 @media (max-width: 600px) {
+  .store .listings-table th,
+  .store .listings-table td {
+    padding: 0.85rem 0.5rem;
+  }
+
+  .store .listings-table th {
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  .store .analytics-range label {
+    flex: 1 1 12rem;
+  }
+
+  .store .analytics-range input[type='date'] {
+    min-height: 4rem;
+  }
+
+  .store .analytics-range .saito-button-secondary {
+    width: 100%;
+  }
+
+  .store.admin-store :is(.saito-button-primary, .saito-button-secondary, .store-settings-save) {
+    min-height: 4rem;
+  }
+
+  .store .merchant-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .saito-container.store-container > .store.admin-store {
     padding-left: max(var(--saito-space-md), env(safe-area-inset-left, 0px));
     padding-right: max(var(--saito-space-md), env(safe-area-inset-right, 0px));
@@ -1025,10 +1073,14 @@
   gap: var(--saito-space-lg);
 }
 
+.store .analytics-page .store-admin-page-header {
+  margin-bottom: 0;
+}
+
 .store .analytics-lead,
 .store .analytics-crumb {
   margin: 0;
-  font-size: 1.4rem;
+  font-size: var(--font-size-medium);
   line-height: 1.45;
   color: var(--saito-muted-foreground);
 }
@@ -1051,14 +1103,15 @@
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  font-size: 1.3rem;
+  font-size: var(--font-size-small);
   color: var(--saito-muted-foreground);
 }
 
 .store .analytics-range input[type='date'] {
   min-width: 12rem;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--saito-border);
+  height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--saito-input);
   border-radius: var(--saito-radius);
   background: var(--saito-card);
   color: var(--saito-foreground);
@@ -1076,15 +1129,23 @@
 
 .store .analytics-table th,
 .store .analytics-table td {
-  padding: 0.7rem 0.6rem;
-  border-top: 1px solid var(--saito-border);
+  padding: 0.85rem 0.6rem;
+  font-variant-numeric: tabular-nums;
   text-align: left;
   vertical-align: top;
-  font-size: 1.4rem;
+  font-size: var(--font-size-medium);
+}
+
+.store .analytics-table tbody tr {
+  border-top: 1px solid var(--saito-border);
+}
+
+.store .analytics-table tbody tr:hover {
+  background: var(--saito-accent);
 }
 
 .store .analytics-table th {
-  font-family: var(--saito-font-medium);
+  font-weight: 500;
   color: var(--saito-muted-foreground);
 }
 
@@ -1092,7 +1153,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--saito-red);
+  color: light-dark(var(--saito-primary), var(--saito-sidebar-primary));
   font: inherit;
   cursor: pointer;
   text-align: left;
@@ -1106,6 +1167,6 @@
 .store .analytics-meta {
   display: block;
   margin-top: 0.2rem;
-  font-size: 1.2rem;
+  font-size: var(--font-size-small);
   color: var(--saito-muted-foreground);
 }

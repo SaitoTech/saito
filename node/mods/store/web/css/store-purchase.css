@@ -20,15 +20,14 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--saito-space-lg);
+  gap: var(--saito-space-md);
   text-align: center;
   min-width: 0;
 }
 
 .purchase .title {
   margin: 0;
-  font-size: 2rem;
-  font-family: var(--saito-font-medium);
+  font: 600 1.85rem/1.25 Georgia, 'Times New Roman', serif;
   letter-spacing: -0.01em;
 }
 
@@ -66,19 +65,16 @@
 }
 
 .purchase .stack > .saito-button-primary {
-  margin-top: var(--saito-space-lg);
-  min-width: 10rem;
-  min-height: 2.75rem;
+  margin: var(--saito-space-md) 0 0;
+  width: 100%;
 }
 
 .purchase .timer {
   width: 100%;
   max-width: 18rem;
-  /* Stack gap (lg) already sits above this element. Split the remaining
-     2*lg so the border is midway in the lead→label space (3*lg total). */
-  margin-top: calc(var(--saito-space-lg) / 2);
-  padding-top: calc(var(--saito-space-lg) * 1.5);
-  border-top: 1px solid var(--saito-border);
+  padding: var(--saito-space-md);
+  background: var(--saito-muted);
+  border-radius: var(--saito-radius);
 }
 
 .purchase .timer-label,
@@ -114,10 +110,5 @@
 
   .purchase .countdown {
     font-size: 2rem;
-  }
-
-  .purchase .stack > .saito-button-primary {
-    width: 100%;
-    min-width: 0;
   }
 }

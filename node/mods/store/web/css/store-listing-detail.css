@@ -77,9 +77,8 @@
   gap: 0.4rem;
   width: fit-content;
   max-width: 100%;
-  font-size: var(--font-size-large);
-  font-family: var(--saito-font-medium);
-  line-height: 1.2;
+  font: 600 1.85rem/1.2 Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.02em;
   overflow: visible;
 }
 
@@ -139,12 +138,12 @@
 .listing-detail.view:not(.delist) > header {
   align-items: flex-start;
   gap: var(--saito-space-md);
-  padding: var(--saito-space-xl) 5.25rem var(--saito-space-xl) var(--saito-space-xl);
+  padding: var(--saito-space-lg) 5.25rem var(--saito-space-lg) var(--saito-space-xl);
 }
 
 .listing-detail.view:not(.delist) > header .saito-identicon {
   --listing-header-identicon: calc(
-    (var(--font-size-large) * 1.15) + 0.06rem + (2 * 1.15rem * 1.25) + (2 * 0.08rem)
+    (1.85rem * 1.15) + 0.06rem + (2 * var(--font-size-small) * 1.25) + (2 * 0.08rem)
   );
   width: var(--listing-header-identicon);
   height: var(--listing-header-identicon);
@@ -171,7 +170,7 @@
   row-gap: 0;
   margin: 0;
   max-width: 100%;
-  font-size: 1.15rem;
+  font-size: var(--font-size-small);
   line-height: 1.25;
 }
 
@@ -198,7 +197,7 @@
 .listing-detail > .body {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(22rem, 0.95fr);
-  gap: var(--saito-space-xl);
+  gap: var(--saito-space-lg);
   flex: 1 1 auto;
   min-height: 0;
   /* Equal top/bottom + left/right — same token as header horizontal inset */
@@ -346,10 +345,11 @@
   flex-direction: row;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--saito-space-xl);
+  gap: var(--saito-space-md);
+  padding: var(--saito-space-md);
+  border-radius: var(--saito-radius-lg);
+  background: var(--saito-muted);
   flex-wrap: wrap;
-  position: static;
-  padding-right: 0;
 }
 
 .listing-detail .purchase-price,
@@ -379,8 +379,10 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 0.15rem;
-  font-size: 3.2rem;
-  line-height: 1.05;
+  font-size: 2.4rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
 }
 
 .listing-detail .unit-suffix {
@@ -414,6 +416,10 @@
   cursor: pointer;
 }
 
+.listing-detail .qty-stepper button:enabled:hover {
+  background: var(--saito-accent);
+}
+
 .listing-detail .qty-stepper button:disabled {
   opacity: 0.35;
   cursor: default;
@@ -436,10 +442,13 @@
 }
 
 .listing-detail header .share {
-  width: 2.2rem;
-  height: 2.2rem;
-  margin-left: auto;
-  font-size: 1rem;
+  width: max(2.25rem, 30px);
+  height: max(2.25rem, 30px);
+  margin-left: var(--saito-space-xs);
+  border-radius: var(--saito-radius);
+  background: var(--saito-muted);
+  color: light-dark(var(--saito-primary), var(--saito-sidebar-primary));
+  font-size: var(--font-size-small);
 }
 
 .listing-detail.edit .offer-row {
@@ -552,7 +561,10 @@
 }
 
 .listing-detail.view .note {
-  min-height: calc(6.5rem * 1.3);
+  min-height: 7rem;
+  padding: 0.8rem;
+  border-color: var(--saito-input);
+  font-size: var(--font-size-medium);
 }
 
 .listing-detail .checkout {
@@ -618,7 +630,8 @@
   }
 
   .listing-detail > .body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
     gap: var(--saito-space-lg);
     padding: var(--saito-space-lg);
     overflow: auto;
@@ -646,7 +659,7 @@
   }
 
   .listing-detail.view .purchase-price .amount {
-    font-size: 2.6rem;
+    font-size: 2.2rem;
   }
 
   .listing-detail .purchase-controls,
@@ -654,14 +667,9 @@
     align-items: flex-start;
   }
 
-  .listing-detail .purchase-controls .quantity,
   .listing-detail.edit .offer-available {
     align-items: flex-start;
     margin-left: 0;
-  }
-
-  .listing-detail .stock {
-    text-align: left;
   }
 
   .listing-detail .facts > div {
@@ -697,12 +705,12 @@
   }
 
   .listing-detail.view .meta-row {
-    font-size: 1.05rem;
+    font-size: var(--font-size-tiny);
     line-height: 1.2;
   }
 
   .listing-detail .title {
-    font-size: var(--font-size-medium);
+    font-size: 1.7rem;
   }
 
   .listing-detail .title .title-text,
@@ -718,6 +726,10 @@
     padding: var(--saito-space-md);
     padding-bottom: calc(var(--saito-space-md) + env(safe-area-inset-bottom, 0px));
     gap: var(--saito-space-md);
+  }
+
+  .listing-detail .gallery {
+    min-height: 0;
   }
 
   .listing-detail .media {
@@ -748,7 +760,18 @@
     );
   }
 
-  .listing-detail .note {
+  .listing-detail .qty-stepper button,
+  .listing-detail .qty-stepper input {
+    width: 3.8rem;
+    height: 4rem;
+  }
+
+  .listing-detail.view .note,
+  .listing-detail .qty-stepper input {
+    font-size: 16px;
+  }
+
+  .listing-detail.view .note {
     min-height: 9rem;
   }
 }

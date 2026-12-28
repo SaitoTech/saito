@@ -15,6 +15,34 @@
   color: var(--settings-fg);
 }
 
+.store .store-settings-editor {
+  gap: var(--saito-space-lg);
+}
+
+.store .store-settings-editor > section {
+  padding: var(--saito-space-lg);
+}
+
+.store .store-settings-check,
+.store .store-settings-logo-prompt {
+  font-size: var(--font-size-medium);
+}
+
+.store .store-settings-editor :is(input[type='text'], textarea) {
+  background: var(--saito-secondary);
+  border-color: var(--saito-input);
+  border-radius: var(--saito-radius);
+  font-size: var(--font-size-medium);
+}
+
+.store .store-settings-switch input:focus-visible + span {
+  box-shadow: var(--saito-focus-ring);
+}
+
+:root.dark .store-settings-logo-default {
+  filter: brightness(0) invert(1);
+}
+
 .store-settings-save {
   flex: 0 0 auto;
   margin: 0;
@@ -560,6 +588,15 @@
   .store-settings-menu {
     grid-column: 4;
   }
+
+  .store .store-settings-category:not(.is-featured) {
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    gap: var(--saito-space-xs);
+  }
+
+  .store .store-settings-menu {
+    grid-column: auto;
+  }
 }
 
 /* Saito Admin loads this stylesheet without saito.css.
@@ -575,7 +612,7 @@
 }
 
 .admin-store .admin-store-settings-head,
-.admin-store [data-store-settings] {
+.admin-store .admin-store-settings [data-store-settings] {
   zoom: 0.75;
 }
 
