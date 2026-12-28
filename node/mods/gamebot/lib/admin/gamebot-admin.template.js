@@ -31,7 +31,7 @@ module.exports = function GameBotAdminTemplate(state = {}) {
           </div>
           <div class="server-stat">
             <label for="gamebot-enabled">Enable Codex</label>
-            <input id="gamebot-enabled" type="checkbox"${config.enabled === true ? ' checked' : ''}>
+            <input id="gamebot-enabled" type="checkbox"${config.enabled === false ? '' : ' checked'}>
           </div>
           <div class="server-stat">
             <label for="gamebot-executable">Codex executable</label>

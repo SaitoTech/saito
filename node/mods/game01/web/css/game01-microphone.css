@@ -1,0 +1,78 @@
+.game01 .microphone {
+  margin-top: 16px;
+}
+
+.game01 .microphone .header {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.game01 .microphone .status {
+  font-size: 12px;
+  color: #4de0c2;
+}
+
+.game01 .microphone[data-state="denied"] .status,
+.game01 .microphone[data-state="error"] .status {
+  color: #ff8aa0;
+}
+
+.game01 .microphone .recognition,
+.game01 .microphone .heard {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: #ffe08a;
+}
+
+.game01 .microphone[data-recognition="listening"] .recognition {
+  color: #4de0c2;
+}
+
+.game01 .microphone[data-recognition="error"] .recognition {
+  color: #ff8aa0;
+}
+
+.game01 .microphone .commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.game01 .microphone .commands span {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+}
+
+.game01 .microphone .controls {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.game01 .microphone button {
+  border: 0;
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.game01 .microphone .enable {
+  background: #ff6b8a;
+  color: #3b0814;
+}
+
+.game01 .microphone .disable {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff7ea;
+}
+
+.game01 .microphone .disable:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

@@ -18,6 +18,56 @@ export enum LogLevel {
   Trace,
 }
 
+function truncateApiCallLogText(value: unknown, limit: number): string {
+  try {
+    if (typeof value === "string") {
+      return value.length > limit ? value.slice(0, limit) : value;
+    }
+    if (value == null || typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
+      return String(value);
+    }
+    if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(value)) {
+      return `${Object.prototype.toString.call(value)}(${value.byteLength} bytes)`;
+    }
+    return Object.prototype.toString.call(value);
+  } catch (_) {
+    return "unprintable";
+  }
+}
+
+function writeApiCallFailureLog(line: string): void {
+  const text = line.endsWith("\n") ? line : `${line}\n`;
+  try {
+    const stderr = typeof process !== "undefined" ? process.stderr : undefined;
+    if (stderr && typeof stderr.write === "function") {
+      stderr.write(text);
+      return;
+    }
+  } catch (_) {}
+  try {
+    console.info(text.trimEnd());
+  } catch (_) {}
+}
+
+function logApiCallFailure(error: any): string {
+  let summary = "API call failed";
+  try {
+    const name = truncateApiCallLogText(error?.name || typeof error, 200);
+    const message = truncateApiCallLogText(
+      typeof error?.message === "string" ? error.message : error,
+      2000
+    );
+    summary = `${name}: ${message}`;
+    writeApiCallFailureLog(`couldn't send api call: ${summary}`);
+    if (typeof error?.stack === "string") {
+      writeApiCallFailureLog(`API call stack: ${truncateApiCallLogText(error.stack, 5000)}`);
+    }
+  } catch (_) {
+    writeApiCallFailureLog("couldn't send api call: error formatting failed");
+  }
+  return summary;
+}
+
 export default class Saito {
   private static instance: Saito;
   private static libInstance: any;
@@ -420,9 +470,11 @@ export default class Saito {
           }
         })
         .catch((error: any) => {
-          console.info("couldn't send api call : ", error);
+          // Never pass the raw error object to console. Node's inspector can
+          // throw RangeError when formatting enormous stacks.
+          const err = logApiCallFailure(error);
           if (callback) {
-            return callback({ err: error.toString() });
+            return callback({ err });
           }
         });
     };

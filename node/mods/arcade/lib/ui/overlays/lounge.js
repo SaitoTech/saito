@@ -18,7 +18,6 @@ class LoungeOverlay {
     this.invite = invite;
     this.game_id = null;
     this.overlay = new SaitoOverlay(app, mod, false, true); //No close button, auto-delete overlay
-    this.overlay.clickBackdropToClose = false;
 
     app.connection.on('relay-is-online', async (pkey) => {
       if (this.invite && pkey == this.invite.originator) {

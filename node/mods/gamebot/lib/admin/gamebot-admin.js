@@ -91,7 +91,7 @@ class GameBotAdmin {
     const codex = config.codex || {};
     return {
       provider: config.provider || 'codex',
-      enabled: config.enabled === true,
+      enabled: config.enabled !== false,
       executable: codex.executable || 'codex',
       model: codex.model || '',
       timeout: Number(codex.timeout ?? 120000),
