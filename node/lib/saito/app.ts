@@ -113,6 +113,7 @@ class Saito {
     // browser sets active module
     await this.browser.initialize(this);
     if ((await this.modules.initialize()) === false) return false;
+    this.keychain.pruneKeys(true);
 
     // blockchain after modules create dbs
     await this.blockchain.initialize();
