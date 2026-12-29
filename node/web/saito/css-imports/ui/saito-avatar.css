@@ -1,0 +1,60 @@
+/*
+ * Small avatars keep a 40px circular background.
+ * The source canvases are larger than that circle, so each image is
+ * rendered above 40px by the measured fill ratio. Negative margins keep
+ * the original 3.5rem identicon slot, so tweet text does not shift.
+ *
+ * Fill diameter / canvas:
+ *   player1 1080/1254    player2 1072/1254    player3 1023/1254
+ *   player4 1056/1254    player5 1066/1254    player6 1055/1254
+ */
+
+.saito-identicon.saito-avatar {
+  box-sizing: border-box;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+  object-fit: fill;
+  object-position: center center;
+  object-view-box: none;
+}
+
+.saito-identicon.saito-avatar[src$='player1.png'] {
+  width: 46.444px;
+  height: 46.444px;
+  margin: calc((3.5rem - 46.444px) / 2);
+}
+
+.saito-identicon.saito-avatar[src$='player2.png'] {
+  width: 46.791px;
+  height: 46.791px;
+  margin: calc((3.5rem - 46.791px) / 2);
+}
+
+.saito-identicon.saito-avatar[src$='player3.png'] {
+  width: 49.032px;
+  height: 49.032px;
+  margin: calc((3.5rem - 49.032px) / 2);
+}
+
+.saito-identicon.saito-avatar[src$='player4.png'] {
+  width: 47.5px;
+  height: 47.5px;
+  margin: calc((3.5rem - 47.5px) / 2);
+}
+
+.saito-identicon.saito-avatar[src$='player5.png'] {
+  width: 47.054px;
+  height: 47.054px;
+  margin: calc((3.5rem - 47.054px) / 2);
+}
+
+.saito-identicon.saito-avatar[src$='player6.png'] {
+  width: 47.545px;
+  height: 47.545px;
+  margin: calc((3.5rem - 47.545px) / 2);
+}

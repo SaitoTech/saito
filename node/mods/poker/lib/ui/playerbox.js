@@ -1,4 +1,5 @@
 const PlayerboxTemplate = require('./playerbox.template');
+const { fitGameAvatars } = require('./../../../../lib/saito/ui/game-playerbox/fit-avatar');
 
 class Playerbox {
   constructor(app, mod, publicKey = '', player_number = 0) {
@@ -52,6 +53,7 @@ class Playerbox {
     }
 
     this.setRole(this.role);
+    fitGameAvatars(document.querySelector(`.game-playerbox-${this.player_number}`));
   }
 
   remove() {

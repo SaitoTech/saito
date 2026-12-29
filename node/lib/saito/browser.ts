@@ -2544,8 +2544,7 @@ class Browser {
               clearTimeout(mutationThrottle);
             }
             mutationThrottle = setTimeout(() => {
-              browser_self.treatElements(mutatedNodes);
-              browser_self.treatIdentifiers(mutatedNodes);
+              browser_self.onDomUpdated(mutatedNodes);
               mutatedNodes = [];
               mutationThrottle = null;
             }, 120);
@@ -2762,104 +2761,70 @@ class Browser {
     }
   }
 
-  treatElements(nodeList) {
-    for (let node of nodeList) {
-      if (node.files) {
-        this.treatFiles(node);
-      }
-
-      if (node.classList) {
-        if (node.classList.contains('saito-link')) {
-          //Mark link as treated
-          node.classList.add('saito-treated-link');
-          node.classList.remove('saito-link');
-
-          if (node.dataset.link) {
-            node.addEventListener('click', (e) => {
-              this.processLocalLink(e);
-              e.stopPropagation();
+  onDomUpdated(addedNodes) {
+    const treatBrowserNodes = (nodeList) => {
+      for (let node of nodeList) {
+        if (node.files) {
+          if (!node.classList.contains('treated')) {
+            node.addEventListener('change', function (e) {
+              let fileName = '';
+              if (this.files && this.files.length > 1) {
+                fileName = this.files.length + ' files selected.';
+              } else {
+                fileName = e.target.value.split('\\').pop();
+              }
+              if (fileName) {
+                filelabel.style.border = 'none';
+                filelabel.innerHTML = sanitize(fileName);
+              } else {
+                //
+                // What is labelVal supposed to be???
+                //
+                //filelabel.innerHTML = sanitize(labelVal);
+              }
             });
+            node.classList.add('treated');
+            let filelabel = document.createElement('label');
+            filelabel.classList.add('treated');
+            filelabel.innerHTML = 'Choose File';
+            filelabel.htmlFor = node.id;
+            filelabel.id = node.id + '-label';
+            let parent = node.parentNode;
+            parent.appendChild(filelabel);
           }
         }
-      }
 
-      // Recurse!
-      if (node.childNodes.length >= 1) {
-        this.treatElements(node.childNodes);
-      }
-    }
-  }
+        if (node.classList) {
+          if (node.classList.contains('saito-link')) {
+            //Mark link as treated
+            node.classList.add('saito-treated-link');
+            node.classList.remove('saito-link');
 
-  treatIdentifiers(nodeList) {
-    let unknown_keys = [];
-    let saito_app = this.app;
-
-    function treat(nodes) {
-      nodes.forEach((el) => {
-        if (el.classList) {
-          if (el.classList.contains('saito-address') && !el.classList.contains('treated')) {
-            el.classList.add('treated');
-            let key = el.dataset?.id;
-            if (key && saito_app.crypto.isPublicKey(key)) {
-              // Returns registered name from our keychain or empty string
-              let identifier = saito_app.keychain.returnIdentifierByPublicKey(key);
-
-              if (identifier) {
-                el.innerText = identifier;
-                saito_app.browser.updateAddressHTML(key, identifier);
-              } else {
-                // Prettify anon key
-                el.innerHTML = saito_app.keychain.returnUsername(key);
-
-                // Gather keys to query register
-                if (!unknown_keys.includes(key)) {
-                  unknown_keys.push(key);
-                }
-              }
+            if (node.dataset.link) {
+              node.addEventListener('click', (e) => {
+                this.processLocalLink(e);
+                e.stopPropagation();
+              });
             }
           }
         }
-        if (el.childNodes.length >= 1) {
-          treat(el.childNodes);
-        }
-      });
-    }
 
-    treat(nodeList);
-    if (unknown_keys.length > 0) {
-      this.app.connection.emit('registry-fetch-identifiers-and-update-dom', unknown_keys);
-    }
-  }
+        // Recurse!
+        if (node.childNodes.length >= 1) {
+          treatBrowserNodes(node.childNodes);
+        }
+      }
+    };
 
-  treatFiles(input) {
-    if (input.classList.contains('treated')) {
-      return;
-    } else {
-      input.addEventListener('change', function (e) {
-        let fileName = '';
-        if (this.files && this.files.length > 1) {
-          fileName = this.files.length + ' files selected.';
-        } else {
-          fileName = e.target.value.split('\\').pop();
-        }
-        if (fileName) {
-          filelabel.style.border = 'none';
-          filelabel.innerHTML = sanitize(fileName);
-        } else {
-          //
-          // What is labelVal supposed to be???
-          //
-          //filelabel.innerHTML = sanitize(labelVal);
-        }
-      });
-      input.classList.add('treated');
-      let filelabel = document.createElement('label');
-      filelabel.classList.add('treated');
-      filelabel.innerHTML = 'Choose File';
-      filelabel.htmlFor = input.id;
-      filelabel.id = input.id + '-label';
-      let parent = input.parentNode;
-      parent.appendChild(filelabel);
+    treatBrowserNodes(addedNodes);
+
+    const handlers = this.app.modules.getRespondTos('onDomUpdated');
+    for (const handler of handlers) {
+      try {
+        handler.onDomUpdated(addedNodes);
+      } catch (err) {
+        console.error('Browser [onDomUpdated] error: ', err);
+      }
     }
   }
 

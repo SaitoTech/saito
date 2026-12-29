@@ -169,11 +169,12 @@
 }
 
 .game.wordblocks .playerbox-character {
+	position: relative;
 	width: 12rem;
 	height: 12rem;
 	overflow: hidden;
-	border-radius: var(--saito-radius-full, 999px);
-	border: 2px solid color-mix(in srgb, var(--saito-foreground, #f3e6cf) 50%, transparent);
+	border: 0;
+	border-radius: 0;
 	background: transparent;
 }
 
@@ -181,14 +182,11 @@
 	display: block;
 	width: 100%;
 	height: 100%;
-	object-fit: cover;
+	object-fit: contain;
 	object-position: center center;
+	border: 0;
+	border-radius: 0;
 	background: transparent;
-}
-
-.game.wordblocks .playerbox-character-img.is-nft-avatar {
-	transform: scale(1.18);
-	transform-origin: center 42%;
 }
 
 .game.wordblocks .playerbox-info {

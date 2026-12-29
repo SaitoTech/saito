@@ -79,6 +79,39 @@
 .game-playerbox-head .saito-user>.saito-userline .player-stake {
   text-transform: uppercase;
 }
+
+/* Shared avatar frame: keep the player-box layout, drop the extra ring. */
+.game-playerbox .saito-identicon-box,
+.playerbox-character {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  box-sizing: border-box;
+}
+
+.playerbox-character {
+  border-radius: 0;
+}
+
+.game-playerbox .saito-identicon,
+.playerbox-character-img {
+  display: block;
+  border: 0;
+  background: transparent;
+  object-fit: contain;
+  object-position: center center;
+}
+
+.playerbox-character-img {
+  border-radius: 0;
+}
+
+.game-playerbox .saito-identicon.saito-avatar-fitted,
+.playerbox-character-img.saito-avatar-fitted {
+  max-width: none;
+  max-height: none;
+}
   
 
 .game-playerbox-seat-6 {
