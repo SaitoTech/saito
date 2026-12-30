@@ -8,22 +8,6 @@ const ANALYSIS_MAX_PX = 1000;
 const ALPHA_TRANSPARENT = 16;
 const CORNER_PATCH = 4;
 const NFT_TYPE = 'avatar-nft';
-const LOCAL_AVATARS = [
-  '/saito/img/avatars/player1.png',
-  '/saito/img/avatars/player2.png',
-  '/saito/img/avatars/player3.png',
-  '/saito/img/avatars/player4.png',
-  '/saito/img/avatars/player5.png',
-  '/saito/img/avatars/player6.png'
-];
-
-function avatarSrcForPublicKey(publicKey) {
-  let hash = 0;
-  for (let i = 0; i < publicKey.length; i++) {
-    hash = (hash * 33 + publicKey.charCodeAt(i)) >>> 0;
-  }
-  return LOCAL_AVATARS[hash % LOCAL_AVATARS.length];
-}
 
 let lastNormalizedUri = '';
 
@@ -462,13 +446,26 @@ class Avatar extends ModTemplate {
     treat(addedNodes);
   }
 
-  replaceIdenticon(el, publicKey) {
+  async replaceIdenticon(el, publicKey) {
     if (!el || el.tagName !== 'IMG') {
       return;
     }
 
-    el.src = avatarSrcForPublicKey(publicKey);
-    el.classList.add('saito-avatar');
+    try {
+      const avatar = await this.app.keychain.returnAvatar(publicKey);
+      if (!avatar) {
+        return;
+      }
+
+      if (!el.classList.contains('saito-identicon') || el.classList.contains('saito-avatar')) {
+        return;
+      }
+
+      el.src = avatar;
+      el.classList.add('saito-avatar');
+    } catch (err) {
+      console.error('Avatar [replaceIdenticon] error: ', err);
+    }
   }
 
   async prepareImage(file) {

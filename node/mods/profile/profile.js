@@ -65,6 +65,9 @@ class Profile extends ModTemplate {
         return;
       }
       this.applyLocalProfileUpdate(this.publicKey, { avatar: obj.nft_sig });
+      if (this.app.keychain.hasPublicKey(this.publicKey)) {
+        this.app.keychain.addKey(this.publicKey, { avatar: obj.nft_sig });
+      }
     });
 
     app.connection.on('saito-disable-nft', (obj) => {

@@ -158,7 +158,7 @@ class GameBot extends ModTemplate {
     const timeout = Number(codex.timeout);
     return {
       provider: String(options.provider || 'codex').toLowerCase(),
-      enabled: options.enabled !== false,
+      enabled: options.enabled === true,
       review: options.review !== false,
       expose: options.expose !== false,
       providers: {
@@ -217,7 +217,7 @@ class GameBot extends ModTemplate {
     }
     const options = this.gamebotOptions();
     options.provider = provider;
-    options.enabled = !(data.enabled === false || data.enabled === 'false');
+    options.enabled = data.enabled === true || data.enabled === 'true';
     options.review = data.review === false || data.review === 'false' ? false : true;
     options.expose = !(data.expose === false || data.expose === 'false');
     options.providers.codex = { executable, model, timeout };
@@ -231,8 +231,8 @@ class GameBot extends ModTemplate {
     if (this.app.BROWSER) {
       return [];
     }
-    // The browser shows Ask only after this advertisement arrives. Codex is
-    // on by default, and Expose is the remote switch.
+    // The browser shows Ask only after this advertisement arrives. Codex stays
+    // off until an administrator enables it, and Expose is the remote switch.
     if (this.gamebotOptions().enabled !== true || this.gamebotOptions().expose !== true) {
       return [];
     }
