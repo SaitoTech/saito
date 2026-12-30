@@ -1,5 +1,6 @@
 const GamePlayerboxTemplate = require('./playerbox.template');
 const SaitoUser = require('./../saito-user/saito-user');
+const { fitGameAvatars } = require('./fit-avatar');
 
 /**
  * Basic template:
@@ -45,6 +46,7 @@ class GamePlayerBox {
     // render user into playerbox head
     //
     this.saito_user.render();
+    fitGameAvatars(document.querySelector(`.game-playerbox-${this.player_number}`));
 
     //
     // attach events

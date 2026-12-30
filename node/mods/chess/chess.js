@@ -6,6 +6,7 @@ const ChessSingularGameOptions = require('./lib/chess-singular-game-options.temp
 const chess = require('./lib/chess.js');
 const chessboard = require('./lib/chessboard');
 const htmlTemplate = require('./lib/game-html.template');
+const { fitGameAvatars } = require('../../lib/saito/ui/game-playerbox/fit-avatar');
 
 //const SaitoUser = require("../../lib/saito/ui/saito-user/saito-user");
 
@@ -185,6 +186,8 @@ class Chessgame extends GameTemplate {
         }
       }
     }
+
+    fitGameAvatars(document.querySelector('.game-playerbox-manager'));
 
     this.refreshPlayerAvatars();
 

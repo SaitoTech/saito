@@ -312,8 +312,55 @@ class Registry extends ModTemplate {
     return batches;
   }
 
+  onDomUpdated(addedNodes) {
+    let unknown_keys = [];
+    let registry_app = this.app;
+
+    function treat(nodes) {
+      nodes.forEach((el) => {
+        if (el.classList) {
+          if (el.classList.contains('saito-address') && !el.classList.contains('treated')) {
+            el.classList.add('treated');
+            let key = el.dataset?.id;
+            if (key && registry_app.crypto.isPublicKey(key)) {
+              // Returns registered name from our keychain or empty string
+              let identifier = registry_app.keychain.returnIdentifierByPublicKey(key);
+
+              if (identifier) {
+                el.innerText = identifier;
+                registry_app.browser.updateAddressHTML(key, identifier);
+              } else {
+                // Prettify anon key
+                el.innerHTML = registry_app.keychain.returnUsername(key);
+
+                // Gather keys to query register
+                if (!unknown_keys.includes(key)) {
+                  unknown_keys.push(key);
+                }
+              }
+            }
+          }
+        }
+        if (el.childNodes.length >= 1) {
+          treat(el.childNodes);
+        }
+      });
+    }
+
+    treat(addedNodes);
+    if (unknown_keys.length > 0) {
+      this.app.connection.emit('registry-fetch-identifiers-and-update-dom', unknown_keys);
+    }
+  }
+
   respondTo(type = '') {
     let registry_self = this;
+
+    if (type === 'onDomUpdated') {
+      return {
+        onDomUpdated: (addedNodes) => this.onDomUpdated(addedNodes)
+      };
+    }
 
     if (type == 'saito-return-key') {
       return {

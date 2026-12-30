@@ -59,6 +59,23 @@ class Profile extends ModTemplate {
       this.updateDescription = new UpdateDescription(this.app, this, key);
       this.updateDescription.render(description);
     });
+
+    app.connection.on('saito-enable-nft', (obj) => {
+      if (obj?.nft_type !== 'avatar-nft') {
+        return;
+      }
+      this.applyLocalProfileUpdate(this.publicKey, { avatar: obj.nft_sig });
+      if (this.app.keychain.hasPublicKey(this.publicKey)) {
+        this.app.keychain.addKey(this.publicKey, { avatar: obj.nft_sig });
+      }
+    });
+
+    app.connection.on('saito-disable-nft', (obj) => {
+      if (obj?.nft_type !== 'avatar-nft') {
+        return;
+      }
+      this.applyLocalProfileUpdate(this.publicKey, { avatar: null });
+    });
   }
 
   async onConfirmation(blk, tx, conf) {

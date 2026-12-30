@@ -3232,9 +3232,13 @@ describe('GameBot Codex enable switch', () => {
     });
     const page = new JSDOM(html);
     const enabled = page.window.document.getElementById('gamebot-enabled');
+    const empty = new JSDOM(GameBotAdminTemplate({}));
+    const emptyEnabled = empty.window.document.getElementById('gamebot-enabled');
 
     expect(enabled).toBeTruthy();
     expect(enabled.checked).toBe(false);
+    expect(emptyEnabled).toBeTruthy();
+    expect(emptyEnabled.checked).toBe(false);
     expect(page.window.document.querySelector('label[for="gamebot-enabled"]').textContent).toBe(
       'Enable Codex'
     );

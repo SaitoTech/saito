@@ -68,10 +68,6 @@ body.game.poker {
   box-shadow: 0 1px 0 color-mix(in srgb, #000 28%, transparent);
 }
 
-.game.poker .poker-main.is-your-move .playerbox-character {
-  border-color: color-mix(in srgb, var(--saito-foreground) 58%, transparent);
-}
-
 .game.poker .poker-main.is-your-move .poker-pot {
   background: #f3ead2;
 }

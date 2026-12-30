@@ -127,7 +127,8 @@ class SaitoNFTCard {
     this.app.storage.saveOptions();
     this.app.connection.emit('saito-enable-nft', {
       nft_id: this.nft.id,
-      nft_sig: this.nft.tx_sig
+      nft_sig: this.nft.tx_sig,
+      nft_type: this.nft.returnType()
     });
     return true;
   }
@@ -202,7 +203,8 @@ class SaitoNFTCard {
               );
               this.app.connection.emit('saito-disable-nft', {
                 nft_id: this.nft.id,
-                nft_sig: this.nft.tx_sig
+                nft_sig: this.nft.tx_sig,
+                nft_type: this.nft.returnType()
               });
               salert('NFT Disabled for Next Reload');
               this.app.storage.saveOptions();

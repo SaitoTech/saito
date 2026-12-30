@@ -17,6 +17,7 @@ class Keychain {
   public lc: boolean;
   public hash: string;
   public naming_func: any;
+  public transactions_pending_deletion: string[];
 
   constructor(app: Saito) {
     this.app = app;
@@ -26,6 +27,7 @@ class Keychain {
     this.naming_func = null;
     this.modtemplate = new modtemplate(this.app);
     this.fetched_keys = new Map<string, number>();
+    this.transactions_pending_deletion = [];
   }
 
   async initialize() {
@@ -35,42 +37,7 @@ class Keychain {
 
     this.publicKey = await this.app.wallet.getPublicKey();
 
-    //
-    // saved keys
-    //
-    let ts = Date.now();
-    for (let key of this.app.options.keys) {
-      //Rename JSON saved variable
-      if (key.publickey && !key.publicKey) {
-        key.publicKey = key.publickey;
-        delete key.publickey;
-      }
-
-      //Formatting / Rectification code 2026/03/24
-      if (key.group) {
-        delete key.group;
-        key.type = 'group';
-      }
-
-      if (!key.last_update) {
-        key.last_update = ts;
-      }
-
-      delete key.identicon;
-
-      if (key.watched) {
-        // Only watch special keys
-        if (!(key.type == 'event' || key.type == 'group' || key.aes_secret)) {
-          delete key.watched;
-        }
-      }
-
-      // Only recover keys that have been touched in the last week
-      if (key.watched || key.added || ts - key.last_update < 7 * 24 * 60 * 60 * 1000) {
-        this.keys.push(key);
-        this.publickey_keys_hmap[key.publicKey] = 1;
-      }
-    }
+    this.pruneKeys();
 
     //
     // saved groups
@@ -110,6 +77,55 @@ class Keychain {
     // creates hash of important info so we know if values change
     //
     this.hash = this.returnHash();
+  }
+
+  pruneKeys(delete_pending_transactions = false) {
+    if (delete_pending_transactions) {
+      for (let sig of this.transactions_pending_deletion) {
+        this.app.storage.deleteTransaction(sig, null, 'localhost');
+      }
+      this.transactions_pending_deletion = [];
+      return;
+    }
+
+    //
+    // saved keys
+    //
+    let ts = Date.now();
+    for (let key of this.app.options.keys) {
+      //Rename JSON saved variable
+      if (key.publickey && !key.publicKey) {
+        key.publicKey = key.publickey;
+        delete key.publickey;
+      }
+
+      //Formatting / Rectification code 2026/03/24
+      if (key.group) {
+        delete key.group;
+        key.type = 'group';
+      }
+
+      if (!key.last_update) {
+        key.last_update = ts;
+      }
+
+      delete key.identicon;
+
+      if (key.watched) {
+        // Only watch special keys
+        if (!(key.type == 'event' || key.type == 'group' || key.aes_secret)) {
+          delete key.watched;
+        }
+      }
+
+      // Only recover keys that have been touched in the last week
+      if (key.watched || key.added || ts - key.last_update < 7 * 24 * 60 * 60 * 1000) {
+        this.keys.push(key);
+        this.publickey_keys_hmap[key.publicKey] = 1;
+      } else if (key.avatar) {
+        this.transactions_pending_deletion.push(key.avatar);
+      }
+    }
   }
 
   returnHash() {
@@ -356,9 +372,15 @@ class Keychain {
     }
     for (let x = this.keys.length - 1; x >= 0; x--) {
       if (this.keys[x].publicKey == publicKey) {
+        if (this.keys[x].avatar) {
+          this.transactions_pending_deletion.push(this.keys[x].avatar);
+        }
         this.keys.splice(x, 1);
         delete this.publickey_keys_hmap[publicKey];
         this.saveKeys();
+        if (this.app.modules.is_initialized) {
+          this.pruneKeys(true);
+        }
         return;
       }
     }
@@ -692,6 +714,104 @@ class Keychain {
     } else {
       console.warn(`PublicKey ${publicKey} not found.`);
     }
+  }
+
+  async returnAvatar(publicKey: string) {
+    const key = this.returnKey(publicKey, true);
+
+    if (!key || !key.avatar) {
+      return null;
+    }
+
+    const txs = await new Promise((resolve) => {
+      this.app.storage.loadTransactions(
+        { sig: key.avatar },
+        (txs) => resolve(txs),
+        'localhost'
+      );
+    });
+
+    return txs?.[0]?.returnMessage()?.data?.image || null;
+  }
+
+  async updateAvatar(publicKey: string, tx: any, save = true) {
+    const key = this.returnKey(publicKey, true);
+
+    if (!key) {
+      return false;
+    }
+
+    if (key.avatar) {
+      await this.deleteAvatar(publicKey, false);
+    }
+
+    // If tx is a transaction
+    if (tx?.signature) {
+      key.avatar = tx.signature;
+      this.app.storage.saveTransaction(tx, {}, 'localhost');
+
+    // If tx is a signature
+    } else if (typeof tx === 'string' && /^[a-f0-9]{128}$/i.test(tx)) {
+      let transaction = await new Promise<any>((resolve) => {
+        this.app.storage.loadTransactions(
+          { sig: tx },
+          (txs) => resolve(txs?.[0] || null),
+          'localhost'
+        );
+      });
+
+      if (!transaction) {
+        transaction = await new Promise<any>((resolve) => {
+          this.app.storage.loadTransactions(
+            { sig: tx },
+            (txs) => resolve(txs?.[0] || null)
+          );
+        });
+      }
+
+      if (!transaction) {
+        return false;
+      }
+
+      key.avatar = transaction.signature;
+      this.app.storage.saveTransaction(transaction, {}, 'localhost');
+
+    // If tx is image data
+    } else if (typeof tx === 'string' && tx.length > 0) {
+      const transaction = await this.app.wallet.createUnsignedTransaction();
+      transaction.msg = { data: { image: tx } };
+      await transaction.sign();
+
+      key.avatar = transaction.signature;
+      this.app.storage.saveTransaction(transaction, {}, 'localhost');
+
+    } else {
+      return false;
+    }
+
+    if (save) {
+      this.saveKeys();
+    }
+
+    return true;
+  }
+
+  async deleteAvatar(publicKey: string, save = true) {
+    const key = this.returnKey(publicKey, true);
+
+    if (!key || !key.avatar) {
+      return false;
+    }
+
+    this.app.storage.deleteTransaction(key.avatar, null, 'localhost');
+
+    key.avatar = '';
+
+    if (save) {
+      this.saveKeys();
+    }
+
+    return true;
   }
 }
 

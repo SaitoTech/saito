@@ -1,4 +1,5 @@
 const PORTRAITS = ['player1', 'player2', 'player3', 'player4', 'player5', 'player6'];
+const { fitGameAvatars } = require('./../../../../lib/saito/ui/game-playerbox/fit-avatar');
 
 class WordblocksPlayers {
 	constructor(app, mod) {
@@ -77,6 +78,7 @@ class WordblocksPlayers {
 		rail.innerHTML = html;
 		this.setActive(this.mod.game.target);
 		this.refreshStatus();
+		fitGameAvatars(rail);
 		this.mod.refreshPlayerAvatars?.();
 	}
 
