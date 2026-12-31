@@ -6,7 +6,7 @@
   --settings-muted: var(--saito-muted-foreground, var(--admin-muted, #57534e));
   --settings-border: var(--saito-border, var(--admin-border, #e6e1d8));
   --settings-card: var(--saito-card, var(--admin-surface, #ffffff));
-  --settings-accent: var(--saito-primary, var(--saito-red, #8f1d1d));
+  --settings-accent: var(--saito-primary, #8f1d1d);
   --settings-danger: var(--saito-destructive, var(--admin-danger, #b42318));
   display: flex;
   flex-direction: column;
@@ -18,31 +18,23 @@
 .store-settings-save {
   flex: 0 0 auto;
   margin: 0;
-  padding: 0.45rem 0.9rem;
-  border: 1px solid var(--saito-border, #e6e1d8);
-  border-radius: 0.55rem;
-  background: var(--saito-card, #ffffff);
-  color: var(--saito-foreground, #1c1917);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--saito-status-success);
   font: inherit;
   font-size: 1.35rem;
   line-height: 1.2;
-  cursor: pointer;
+  cursor: default;
+  pointer-events: none;
 }
 
 .store-settings-save.is-saved {
-  border-color: var(--saito-status-success, #10b981);
-  background: var(--saito-status-success, #10b981);
-  color: #ffffff;
+  color: var(--saito-status-success);
 }
 
 .store-settings-save.is-error {
-  border-color: var(--saito-destructive, #b42318);
-  color: var(--saito-destructive, #b42318);
-}
-
-.store-settings-save:disabled {
-  cursor: default;
-  opacity: 0.75;
+  color: var(--saito-destructive);
 }
 
 .store-settings-error {
@@ -51,9 +43,9 @@
 
 .store-settings-identity {
   display: grid;
-  grid-template-columns: 16rem minmax(0, 1fr);
+  grid-template-columns: 20rem minmax(0, 1fr);
   grid-template-rows: auto auto;
-  gap: 1.1rem 2rem;
+  gap: 1.2rem 2rem;
   align-items: stretch;
 }
 
@@ -61,7 +53,7 @@
 .store-settings-identity-extra {
   display: flex;
   flex-direction: column;
-  gap: 1.1rem;
+  gap: 1.2rem;
   min-width: 0;
 }
 
@@ -104,9 +96,22 @@
   font-size: 1.5rem;
 }
 
+.store-settings-field input,
+.store-settings-field textarea {
+  padding: 0.4rem 0.7rem;
+  font-size: 2rem;
+  line-height: 1.3;
+}
+
+.store-settings-field input::placeholder,
+.store-settings-field textarea::placeholder {
+  font-size: 2rem;
+  color: var(--settings-muted);
+}
+
 .store-settings-field textarea {
   resize: vertical;
-  min-height: 7.2rem;
+  min-height: 6.6rem;
 }
 
 .store-settings-logo-drop {
@@ -118,10 +123,10 @@
   align-items: center;
   justify-content: center;
   gap: 0.7rem;
-  width: 16rem;
+  width: 20rem;
   height: auto;
   min-height: 100%;
-  padding: 1rem;
+  padding: 1.1rem;
   box-sizing: border-box;
   overflow: hidden;
   border: 1.5px dashed var(--settings-border);
@@ -141,8 +146,8 @@
 
 .store-settings-logo-mark {
   display: block;
-  width: 5.2rem;
-  height: calc(5.2rem * 134 / 118);
+  width: 6.4rem;
+  height: calc(6.4rem * 134 / 118);
   overflow: hidden;
   flex: 0 0 auto;
 }
@@ -156,7 +161,7 @@
 }
 
 .store-settings-logo-prompt {
-  font-size: 1.4rem;
+  font-size: 1.8rem;
   line-height: 1.3;
   color: var(--settings-muted);
 }
@@ -179,7 +184,8 @@
 }
 
 .store-settings-categories-section,
-.store-settings-additional {
+.store-settings-additional,
+.store-settings-style {
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -193,7 +199,8 @@
 }
 
 .store-settings-categories-head h3,
-.store-settings-additional h3 {
+.store-settings-additional h3,
+.store-settings-style h3 {
   margin: 0;
   font-size: 1.8rem;
   font-family: var(--saito-font-heavy, inherit);
@@ -216,7 +223,7 @@
   border: 1px solid color-mix(in srgb, var(--settings-accent) 35%, var(--settings-border));
   border-radius: 0.45rem;
   background: var(--settings-accent);
-  color: #ffffff;
+  color: var(--saito-primary-foreground, #ffffff);
   font: inherit;
   font-size: 1.6rem;
   font-weight: 500;
@@ -290,7 +297,21 @@
 
 .store-settings-category-input {
   min-width: 0;
-  padding: 0.55rem 0.75rem;
+  width: 100%;
+  padding: 0.15rem 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 1.8rem;
+  line-height: 1.3;
+  cursor: text;
+}
+
+.store-settings-category-input:focus,
+.store-settings-category-input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .store-settings-switch {
@@ -325,7 +346,7 @@
   width: 1.2rem;
   height: 1.2rem;
   border-radius: 50%;
-  background: #fff;
+  background: var(--saito-card, #ffffff);
   transition: transform 0.15s ease;
 }
 
@@ -390,26 +411,73 @@
 }
 
 .store-settings-additional {
+  gap: 1.4rem;
   padding: 1.3rem 1.4rem 1.4rem;
   border: 1px solid var(--settings-border);
   border-radius: 0.8rem;
   background: var(--settings-card);
 }
 
+.store-settings-additional h3,
+.store-settings-style h3 {
+  font-size: 2.2rem;
+}
+
+.store-settings-style {
+  gap: 1.4rem;
+  padding: 1.3rem 1.4rem 1.4rem;
+  border: 1px solid var(--settings-border);
+  border-radius: 0.8rem;
+  background: var(--settings-card);
+}
+
+.store-settings-style-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem 1rem;
+  min-height: 2.6rem;
+  font-size: 2rem;
+  line-height: 1.4;
+  color: var(--settings-fg);
+}
+
+.store-settings-style-row > span:first-child {
+  min-width: 16rem;
+}
+
+.store-settings-style-row .store-settings-text-button {
+  min-height: 2.6rem;
+  font-size: 1.6rem;
+}
+
+.store-settings-style-row input[type='color'] {
+  width: 3.2rem;
+  height: 2.6rem;
+  padding: 0;
+  border: 1px solid var(--settings-border);
+  border-radius: 0.35rem;
+  background: transparent;
+  cursor: pointer;
+}
+
 .store-settings-check {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  font-size: 1.5rem;
+  gap: 1rem;
+  min-height: 2.6rem;
+  padding: 0.2rem 0;
+  font-size: 2rem;
   line-height: 1.4;
   color: var(--settings-fg);
   cursor: pointer;
 }
 
 .store-settings-check input {
-  width: 1.15rem;
-  height: 1.15rem;
+  width: 2.3rem;
+  height: 2.3rem;
   margin: 0;
+  flex: 0 0 auto;
   accent-color: var(--settings-accent);
 }
 
@@ -488,7 +556,7 @@
   width: 1.45rem;
   height: 2px;
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--saito-primary-foreground, #ffffff);
   transform-origin: center;
 }
 
@@ -534,9 +602,9 @@
   .store-settings-logo-drop {
     grid-column: 1;
     grid-row: 1;
-    width: min(100%, 16rem);
-    min-height: 12rem;
-    height: 12rem;
+    width: min(100%, 20rem);
+    min-height: 14rem;
+    height: 14rem;
   }
 
   .store-settings-identity-main {

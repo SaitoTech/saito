@@ -51,7 +51,7 @@
 
 #saito-header.store .store-header-name {
   overflow: hidden;
-  color: var(--saito-foreground);
+  color: var(--saito-primary);
   font-family: var(--saito-font-medium, var(--saito-font));
   font-size: 2rem;
   white-space: nowrap;
@@ -60,7 +60,7 @@
 
 #saito-header.store .store-header-key {
   overflow: hidden;
-  color: var(--saito-muted-foreground);
+  color: var(--saito-primary);
   font-size: 1.167rem;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -75,6 +75,7 @@
   min-width: 0;
   margin: 0;
   padding: 0.25rem 0 0.1rem;
+  background: var(--saito-background);
   border-bottom: 0;
 }
 

@@ -1,6 +1,14 @@
 const SaitoHeader = require('../../../../../lib/saito/ui/saito-header/saito-header');
 const { identityTemplate, catalogLinksTemplate } = require('./header.template');
 
+const STORE_STYLE_PROPERTIES = {
+  primary: '--saito-primary',
+  foreground: '--saito-foreground',
+  background: '--saito-background',
+  card: '--saito-card'
+};
+const STORE_STYLE_COLOUR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
 const WORDMARK_VIEWBOX = '0 0 381 134';
 const CUBE_VIEWBOX = '0 0 118 134';
 
@@ -18,7 +26,7 @@ class StoreHeader extends SaitoHeader {
     this.catalogCategories = [];
     this.catalogActive = 'featured';
     this.featuredVisible = true;
-    this.storeIdentity = { name: '', description: '', has_logo: false, logo_updated_at: 0 };
+    this.storeIdentity = { name: '', description: '', has_logo: false, logo_updated_at: 0, style: {} };
     this.searchBox = null;
     this.catalogNav = null;
   }
@@ -62,7 +70,8 @@ class StoreHeader extends SaitoHeader {
     const changed = key !== this.storeKey;
     this.storeKey = key;
     if (changed) {
-      this.storeIdentity = { name: '', description: '', has_logo: false, logo_updated_at: 0 };
+      this.storeIdentity = { name: '', description: '', has_logo: false, logo_updated_at: 0, style: {} };
+      this.applyStoreStyle({});
     }
     if (changed && this.searchBox) {
       this.searchBox.term = '';
@@ -78,13 +87,37 @@ class StoreHeader extends SaitoHeader {
   }
 
   setIdentity(identity = {}) {
+    const style = {};
+    for (const key of Object.keys(STORE_STYLE_PROPERTIES)) {
+      const colour = String(identity?.style?.[key] == null ? '' : identity.style[key]).trim();
+      if (STORE_STYLE_COLOUR.test(colour)) {
+        style[key] = colour;
+      }
+    }
     this.storeIdentity = {
       name: String(identity?.name || '').trim(),
       description: String(identity?.description || '').trim(),
       has_logo: identity?.has_logo === true,
-      logo_updated_at: Number(identity?.logo_updated_at || 0) || 0
+      logo_updated_at: Number(identity?.logo_updated_at || 0) || 0,
+      style
     };
+    this.applyStoreStyle(style);
     this.paintIdentity();
+  }
+
+  applyStoreStyle(style = {}) {
+    const root = document.documentElement;
+    if (!root) {
+      return;
+    }
+    for (const [key, property] of Object.entries(STORE_STYLE_PROPERTIES)) {
+      const colour = String(style?.[key] == null ? '' : style[key]).trim();
+      if (STORE_STYLE_COLOUR.test(colour)) {
+        root.style.setProperty(property, colour);
+      } else {
+        root.style.removeProperty(property);
+      }
+    }
   }
 
   async refreshIdentity() {
@@ -98,7 +131,8 @@ class StoreHeader extends SaitoHeader {
         name: identity.name,
         description: identity.description,
         has_logo: String(identity.logo || '').startsWith('data:image/'),
-        logo_updated_at: identity.updated_at
+        logo_updated_at: identity.updated_at,
+        style: identity.style
       });
     } catch (err) {
       console.warn('Store: identity refresh failed', err?.message || err);

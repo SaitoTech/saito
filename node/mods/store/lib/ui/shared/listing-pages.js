@@ -68,6 +68,7 @@ async function loadStoreIdentity(app, mod, { public_key = '', scope = '' } = {})
     name: String(response.name || ''),
     description: String(response.description || ''),
     logo: String(response.logo || ''),
+    style: response.style && typeof response.style === 'object' ? response.style : {},
     updated_at: Number(response.updated_at || 0) || 0
   };
 }

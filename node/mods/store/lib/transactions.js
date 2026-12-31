@@ -977,6 +977,9 @@ module.exports = {
     } else if (Object.prototype.hasOwnProperty.call(fields, 'logo')) {
       data.logo = fields.logo;
     }
+    if (Object.prototype.hasOwnProperty.call(fields, 'style')) {
+      data.style = fields.style;
+    }
     if (Object.prototype.hasOwnProperty.call(fields, 'categories')) {
       data.categories = fields.categories;
     }

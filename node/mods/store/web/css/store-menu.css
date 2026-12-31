@@ -25,11 +25,12 @@
 }
 
 .store > .menu .item {
+  position: relative;
   display: flex;
   align-items: center;
   min-height: 2.75rem;
   padding: 0.85rem 1.1rem;
-  border-radius: var(--saito-radius-full);
+  border-radius: 0;
   font-size: var(--font-size-medium);
   line-height: 1.3;
   color: var(--saito-muted-foreground);
@@ -40,13 +41,29 @@
   box-shadow: var(--saito-focus-ring);
 }
 
+.store.admin-store > .menu .item:hover {
+  background: transparent;
+  color: var(--saito-foreground);
+}
+
 .store > .menu .item.active {
   font-family: var(--saito-font-heavy);
 }
 
 .store.admin-store > .menu .item.active {
-  background: var(--saito-muted);
+  background: transparent;
   color: var(--saito-foreground);
+}
+
+.store.admin-store > .menu .item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 0.2rem;
+  height: 1.4rem;
+  background: var(--saito-primary);
+  transform: translateY(-50%);
 }
 
 .store > .menu.dashboard .item .label {

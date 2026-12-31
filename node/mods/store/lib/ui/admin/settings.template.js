@@ -65,6 +65,8 @@ module.exports = ({
   name = '',
   description = '',
   logo = '',
+  colours = {},
+  defaultColours = {},
   categories = [],
   featuredName = 'Featured Items',
   featuredVisible = true,
@@ -95,6 +97,43 @@ module.exports = ({
           <input type="checkbox" data-action="toggle-profile-link"${profileLinkChecked ? ' checked' : ''} />
           <span>Show this store on my RedSquare profile</span>
         </label>
+      </section>`
+      : '';
+
+  const styleFields = [
+    ['primary', 'Primary colour', '#8f1d1d'],
+    ['foreground', 'Text colour', '#2a2a2a'],
+    ['background', 'Background colour', '#fbfaf7'],
+    ['card', 'Surface colour', '#ffffff']
+  ];
+  const styleRows = styleFields
+    .map(([key, label, fallback]) => {
+      const custom = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(String(colours[key] || '').trim());
+      const selected = custom
+        ? String(colours[key]).trim()
+        : String(defaultColours[key] || fallback);
+      const pickerValue = /^#[0-9a-fA-F]{3}$/.test(selected)
+        ? `#${selected[1]}${selected[1]}${selected[2]}${selected[2]}${selected[3]}${selected[3]}`
+        : selected;
+      return `
+        <div class="store-settings-style-row">
+          <span>${escapeHtml(label)}</span>
+          <input type="color" data-style-key="${escapeHtml(key)}" value="${escapeHtml(pickerValue)}" aria-label="${escapeHtml(label)}" />
+          <span data-style-value="${escapeHtml(key)}">${escapeHtml(selected)}</span>
+          <button type="button" class="store-settings-text-button" data-action="reset-style" data-style-key="${escapeHtml(key)}"${custom ? '' : ' hidden'}>Reset</button>
+        </div>`;
+    })
+    .join('');
+  const anyCustom = styleFields.some(([key]) =>
+    /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(String(colours[key] || '').trim())
+  );
+  const styleCard =
+    context === 'merchant'
+      ? `
+      <section class="store-settings-section store-settings-style">
+        <h3>Store Style</h3>
+        ${styleRows}
+        <button type="button" class="store-settings-text-button" data-action="reset-style-all"${anyCustom ? '' : ' hidden'}>Reset all colours</button>
       </section>`
       : '';
 
@@ -131,6 +170,8 @@ module.exports = ({
       </section>
 
       ${additional}
+
+      ${styleCard}
 
       <dialog class="store-settings-dialog" aria-labelledby="store-settings-category-title">
         <button type="button" class="saito-overlay-closebox" data-action="close-category" aria-label="Close">

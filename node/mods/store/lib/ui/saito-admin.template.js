@@ -229,7 +229,7 @@ module.exports = (view = {}) => {
       }
       <div class="admin-store-settings">
         <div class="admin-store-settings-head">
-          <button type="button" class="store-settings-save" data-action="save-settings">Save</button>
+          <span class="store-settings-save" data-action="save-settings" aria-live="polite"></span>
         </div>
         <div data-store-settings></div>
       </div>

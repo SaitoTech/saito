@@ -54,7 +54,7 @@
   border: 0;
   border-radius: 0;
   border-top: 1px solid var(--saito-border);
-  background: color-mix(in srgb, var(--saito-foreground) 4%, var(--saito-background));
+  background: color-mix(in srgb, var(--saito-foreground) 3%, var(--saito-background));
   color: var(--saito-muted-foreground);
   font-family: var(--saito-font);
   font-size: 1.35rem;
@@ -75,7 +75,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--saito-foreground);
+  color: var(--saito-primary);
   font: inherit;
   line-height: inherit;
   text-decoration-line: underline;

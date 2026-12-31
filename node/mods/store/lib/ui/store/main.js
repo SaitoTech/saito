@@ -842,7 +842,7 @@ class Main {
         <div class="storefront-admin">
           <div class="store-admin-page-header">
             <h2 class="store-admin-page-title">Store Settings</h2>
-            <button type="button" class="store-settings-save" data-action="save-settings">Save</button>
+            <span class="store-settings-save" data-action="save-settings" aria-live="polite"></span>
           </div>
           <div class="store-settings">
             <div data-store-settings></div>

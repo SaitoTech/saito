@@ -4,6 +4,61 @@ const IDENTITY_MAX_NAME = 60;
 const IDENTITY_MAX_DESCRIPTION = 280;
 const IDENTITY_MAX_LOGO_BYTES = 200 * 1024;
 const IDENTITY_LOGO_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const STORE_STYLE_KEYS = ['primary', 'foreground', 'background', 'card'];
+const STORE_STYLE_COLOUR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+function storedStyleColours(style = {}) {
+  const next = {};
+  if (!style || typeof style !== 'object' || Array.isArray(style)) {
+    return next;
+  }
+  for (const key of STORE_STYLE_KEYS) {
+    const colour = String(style[key] == null ? '' : style[key]).trim();
+    if (STORE_STYLE_COLOUR.test(colour)) {
+      next[key] = colour;
+    }
+  }
+  return next;
+}
+
+function normalizeStoreStyle(value, current = {}) {
+  const base = storedStyleColours(current);
+  if (value == null || value === '') {
+    return {};
+  }
+  let style = value;
+  if (typeof style === 'string') {
+    try {
+      style = JSON.parse(style);
+    } catch (err) {
+      throw new Error('Invalid store style');
+    }
+  }
+  if (!style || typeof style !== 'object' || Array.isArray(style)) {
+    throw new Error('Invalid store style');
+  }
+  const keys = Object.keys(style);
+  if (!keys.length) {
+    return {};
+  }
+  if (keys.some((key) => !STORE_STYLE_KEYS.includes(key))) {
+    throw new Error('Unsupported store style');
+  }
+  const next = { ...base };
+  for (const key of keys) {
+    if (style[key] == null || String(style[key]).trim() === '') {
+      delete next[key];
+      continue;
+    }
+    const colour = String(style[key]).trim();
+    if (!STORE_STYLE_COLOUR.test(colour)) {
+      throw new Error('Store colour must be a hex colour');
+    }
+    next[key] = colour;
+  }
+  return next;
+}
+
 const FEATURED_LABEL_ID = 'featured';
 const DEFAULT_FEATURED_NAME = 'Featured Items';
 const MAX_CATEGORIES = 30;
@@ -53,6 +108,7 @@ class Merchant {
       response.updated_at = identity.updated_at;
       response.has_logo = logo.startsWith('data:image/');
       response.logo_updated_at = Number(identity.updated_at || 0) || 0;
+      response.style = identity.style && typeof identity.style === 'object' ? identity.style : {};
     }
 
     if (include.has('categories')) {
@@ -112,7 +168,8 @@ class Merchant {
       Object.prototype.hasOwnProperty.call(data, 'name') ||
       Object.prototype.hasOwnProperty.call(data, 'description') ||
       Object.prototype.hasOwnProperty.call(data, 'logo') ||
-      Object.prototype.hasOwnProperty.call(data, 'logo_unchanged');
+      Object.prototype.hasOwnProperty.call(data, 'logo_unchanged') ||
+      Object.prototype.hasOwnProperty.call(data, 'style');
     const wantsCategories =
       Object.prototype.hasOwnProperty.call(data, 'categories') ||
       Object.prototype.hasOwnProperty.call(data, 'featured_name') ||
@@ -146,6 +203,10 @@ class Merchant {
         }
       }
       let logo = current.logo;
+      let style = storedStyleColours(current.style);
+      if (Object.prototype.hasOwnProperty.call(data, 'style')) {
+        style = normalizeStoreStyle(data.style, style);
+      }
       if (data.logo_unchanged === true || data.logo_unchanged === 1) {
         logo = current.logo;
       } else if (Object.prototype.hasOwnProperty.call(data, 'logo')) {
@@ -192,12 +253,18 @@ class Merchant {
           logo = `data:${normalized};base64,${bytes.toString('base64')}`;
         }
       }
-      const saved = await this.mod.database.saveStoreIdentity(store_key, { name, description, logo });
+      const saved = await this.mod.database.saveStoreIdentity(store_key, {
+        name,
+        description,
+        logo,
+        style
+      });
       const savedLogo = String(saved.logo || '');
       response.name = String(saved.name || '');
       response.description = String(saved.description || '');
       response.has_logo = savedLogo.startsWith('data:image/');
       response.logo_updated_at = Number(saved.updated_at || 0) || 0;
+      response.style = saved.style && typeof saved.style === 'object' ? saved.style : {};
     }
 
     if (wantsCategories) {
@@ -379,3 +446,4 @@ class Merchant {
 }
 
 module.exports = Merchant;
+module.exports.normalizeStoreStyle = normalizeStoreStyle;

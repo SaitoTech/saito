@@ -243,6 +243,15 @@ class Database {
     } catch (err) {
       // column already exists
     }
+    try {
+      await this.app.storage.runDatabase(
+        "ALTER TABLE store_identity ADD COLUMN style TEXT NOT NULL DEFAULT ''",
+        {},
+        this.dbname
+      );
+    } catch (err) {
+      // column already exists
+    }
   }
 
   /**
@@ -3180,10 +3189,10 @@ class Database {
   }
 
   async returnStoreIdentity(storeKey = '') {
-    const empty = { name: '', description: '', logo: '', updated_at: 0 };
+    const empty = { name: '', description: '', logo: '', style: {}, updated_at: 0 };
     try {
       const rows = await this.app.storage.queryDatabase(
-        `SELECT name, description, logo, updated_at
+        `SELECT name, description, logo, style, updated_at
            FROM store_identity
           WHERE store_key = $store_key`,
         { $store_key: String(storeKey || '') },
@@ -3193,10 +3202,20 @@ class Database {
       if (!row) {
         return empty;
       }
+      let style = {};
+      try {
+        const parsed = JSON.parse(String(row.style || ''));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          style = parsed;
+        }
+      } catch (err) {
+        style = {};
+      }
       return {
         name: String(row.name || ''),
         description: String(row.description || ''),
         logo: String(row.logo || ''),
+        style,
         updated_at: Number(row.updated_at || 0) || 0
       };
     } catch (err) {
@@ -3204,12 +3223,20 @@ class Database {
     }
   }
 
-  async saveStoreIdentity(storeKey = '', { name = '', description = '', logo = '' } = {}) {
+  async saveStoreIdentity(storeKey = '', { name = '', description = '', logo = '', style = {} } = {}) {
     const updated_at = Date.now();
+    const stored = {};
+    for (const key of ['primary', 'foreground', 'background', 'card']) {
+      const colour = String(style?.[key] == null ? '' : style[key]).trim();
+      if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(colour)) {
+        stored[key] = colour;
+      }
+    }
     const row = {
       name: String(name || ''),
       description: String(description || ''),
       logo: String(logo || ''),
+      style: stored,
       updated_at
     };
     const db = await this.app.storage.returnDatabaseByName(this.dbname);
@@ -3217,18 +3244,20 @@ class Database {
       throw new Error('Store database unavailable');
     }
     await db.run(
-      `INSERT INTO store_identity (store_key, name, description, logo, updated_at)
-       VALUES ($store_key, $name, $description, $logo, $updated_at)
+      `INSERT INTO store_identity (store_key, name, description, logo, style, updated_at)
+       VALUES ($store_key, $name, $description, $logo, $style, $updated_at)
        ON CONFLICT(store_key) DO UPDATE SET
          name = excluded.name,
          description = excluded.description,
          logo = excluded.logo,
+         style = excluded.style,
          updated_at = excluded.updated_at`,
       {
         $store_key: String(storeKey || ''),
         $name: row.name,
         $description: row.description,
         $logo: row.logo,
+        $style: Object.keys(stored).length ? JSON.stringify(stored) : '',
         $updated_at: updated_at
       }
     );

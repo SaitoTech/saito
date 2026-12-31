@@ -55,7 +55,7 @@
   border: 0;
   border-radius: 0 var(--saito-radius-sm) var(--saito-radius-sm) 0;
   background: transparent;
-  color: var(--saito-muted-foreground);
+  color: var(--saito-primary);
   font-size: var(--font-size-medium);
   line-height: 1;
   cursor: pointer;
@@ -75,7 +75,7 @@
 
 .store.user-store .store-search button[type='submit'] {
   border-radius: 0 var(--saito-radius) var(--saito-radius) 0;
-  color: var(--saito-muted-foreground);
+  color: var(--saito-primary);
 }
 
 .store > .main-column > .manager > [data-panel='search'].is-active {
@@ -99,7 +99,7 @@
 }
 
 .store-search-error {
-  color: var(--saito-red, #f71f3d);
+  color: var(--saito-destructive);
 }
 
 .store-search-pages {

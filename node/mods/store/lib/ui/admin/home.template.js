@@ -96,7 +96,7 @@ function taskState(home, progress, loaded) {
       title: 'Add your first product',
       body: 'List something for sale so customers have something to buy.',
       action: 'list-item',
-      label: 'Add product',
+      label: 'add product',
       done: published
     },
     {
@@ -104,7 +104,7 @@ function taskState(home, progress, loaded) {
       title: 'Customize your store',
       body: 'Give your store a name and configure its appearance.',
       action: 'open-settings',
-      label: 'Store settings',
+      label: 'customize store',
       done: customized
     },
     {
@@ -112,7 +112,7 @@ function taskState(home, progress, loaded) {
       title: 'Preview your store',
       body: 'See what your store looks like to customers.',
       action: 'preview-store',
-      label: 'Preview store',
+      label: 'view store',
       done: !!progress?.previewed
     }
   ];
@@ -200,17 +200,15 @@ function dashboard({
             : ''
         }
       </div>
-      <p class="merchant-lead">Let's get your store ready for business.</p>
     </header>
   `;
 
   const taskItems = tasks
-    .map((task, index) => {
-      const firstOpen = !task.done && tasks.slice(0, index).every((item) => item.done);
-      const buttonClass = firstOpen ? 'saito-button-primary' : 'saito-button-secondary';
+    .map((task) => {
+      const href = task.action === 'preview-store' && shareUrl ? url : '#';
       const action = task.done
-        ? '<span class="merchant-task-done">Done</span>'
-        : `<button type="button" class="${buttonClass}" data-action="${task.action}">${escapeHtml(task.label)}</button>`;
+        ? '<span class="merchant-task-done">done</span>'
+        : `<a class="merchant-task-action" data-action="${task.action}" href="${href}">${escapeHtml(task.label)}</a>`;
       return `
         <li class="merchant-task${task.done ? ' is-done' : ''}">
           <span class="merchant-task-mark" aria-hidden="true">${task.done ? '✓' : ''}</span>
@@ -254,7 +252,7 @@ function dashboard({
     <section class="merchant-checklist" data-merchant-checklist>
       <div class="merchant-checklist-head">
         <div>
-          <h3>Things to do next</h3>
+          <h3>Let's get your store ready for business.</h3>
           <p>${escapeHtml(progressNote)}</p>
         </div>
       </div>

@@ -6,6 +6,20 @@ const { isAutoSubmitListings, setAutoSubmitListings } = require('../shared/listi
 const SAVE_DELAY_MS = 700;
 const MAX_LOGO_EDGE = 512;
 const MAX_LOGO_BYTES = 200 * 1024;
+const STORE_STYLE_KEYS = ['primary', 'foreground', 'background', 'card'];
+const STORE_STYLE_PROPERTIES = {
+  primary: '--saito-primary',
+  foreground: '--saito-foreground',
+  background: '--saito-background',
+  card: '--saito-card'
+};
+const STORE_STYLE_DEFAULTS = {
+  primary: '#8f1d1d',
+  foreground: '#2a2a2a',
+  background: '#fbfaf7',
+  card: '#ffffff'
+};
+const STORE_STYLE_COLOUR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 function slugify(name = '') {
   return String(name || '')
@@ -74,6 +88,7 @@ class AdminSettings {
     this.name = '';
     this.description = '';
     this.logo = '';
+    this.colours = { primary: '', foreground: '', background: '', card: '' };
     this.categories = [];
     this.featuredName = this.scope === 'main' ? 'Featured' : 'Featured Items';
     this.featuredVisible = true;
@@ -87,6 +102,7 @@ class AdminSettings {
     this.saving = false;
     this.identityDirty = false;
     this.logoDirty = false;
+    this.styleDirty = false;
     this.navigationDirty = false;
     this.profileDirty = false;
     this.saveTimer = null;
@@ -125,6 +141,12 @@ class AdminSettings {
     this.name = identity.name;
     this.description = identity.description;
     this.logo = identity.logo;
+    const style = identity.style && typeof identity.style === 'object' ? identity.style : {};
+    this.colours = { primary: '', foreground: '', background: '', card: '' };
+    for (const key of STORE_STYLE_KEYS) {
+      const colour = String(style[key] == null ? '' : style[key]).trim();
+      this.colours[key] = STORE_STYLE_COLOUR.test(colour) ? colour : '';
+    }
     if (this.context === 'merchant') {
       const url = String(this.mod.returnStorefrontUrl?.(this.mod.publicKey) || '').trim();
       this.profileLinkChecked = !!url && this.mod.returnProfileStoreUrl?.() === url;
@@ -151,6 +173,8 @@ class AdminSettings {
       name: this.name,
       description: this.description,
       logo: this.logo,
+      colours: this.colours,
+      defaultColours: this.defaultColours(),
       categories: this.categories,
       featuredName: this.featuredName,
       featuredVisible: this.featuredVisible,
@@ -164,7 +188,7 @@ class AdminSettings {
     if (!this.saveControl()) {
       host.insertAdjacentHTML(
         'afterbegin',
-        '<button type="button" class="store-settings-save" data-action="save-settings">Save</button>'
+        '<span class="store-settings-save" data-action="save-settings" aria-live="polite"></span>'
       );
     }
     this.attachEvents(host);
@@ -190,26 +214,25 @@ class AdminSettings {
   }
 
   paintStatus() {
-    const button = this.saveControl();
-    if (!button) {
+    const status = this.saveControl();
+    if (!status) {
       return;
     }
     const saved = this.statusKind === 'saved';
     const failed = this.statusKind === 'failed';
     const saving = this.statusKind === 'saving';
-    button.classList.toggle('is-saved', saved);
-    button.classList.toggle('is-error', failed);
-    button.disabled = saving;
+    status.classList.toggle('is-saved', saved);
+    status.classList.toggle('is-error', failed);
     if (saved) {
-      button.textContent = 'Saved';
+      status.textContent = 'Saved';
     } else if (saving) {
-      button.textContent = 'Saving…';
+      status.textContent = 'Saving...';
     } else if (failed) {
-      button.textContent = 'Retry';
-      button.title = this.status || 'Could not save changes';
+      status.textContent = 'Save failed';
+      status.title = this.status || 'Could not save changes';
     } else {
-      button.textContent = 'Save';
-      button.removeAttribute('title');
+      status.textContent = '';
+      status.removeAttribute('title');
     }
   }
 
@@ -221,7 +244,7 @@ class AdminSettings {
 
   markUnsaved() {
     if (this.statusKind !== 'saving') {
-      this.setStatus('dirty', 'Save');
+      this.setStatus('dirty', '');
     }
   }
 
@@ -235,8 +258,48 @@ class AdminSettings {
       name: this.name,
       description: this.description,
       has_logo: logo.startsWith('data:image/') || header.storeIdentity?.has_logo === true,
-      logo_updated_at: header.storeIdentity?.logo_updated_at || 0
+      logo_updated_at: header.storeIdentity?.logo_updated_at || 0,
+      style: this.stylePayload()
     });
+  }
+
+  stylePayload() {
+    const style = {};
+    let customized = false;
+    for (const key of STORE_STYLE_KEYS) {
+      style[key] = this.colours[key] || '';
+      if (this.colours[key]) {
+        customized = true;
+      }
+    }
+    return customized ? style : {};
+  }
+
+  defaultColours() {
+    const defaults = {};
+    for (const key of STORE_STYLE_KEYS) {
+      const value = String(
+        getComputedStyle(document.documentElement).getPropertyValue(STORE_STYLE_PROPERTIES[key]) || ''
+      ).trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(value)) {
+        defaults[key] = value;
+      } else if (/^#[0-9a-fA-F]{3}$/.test(value)) {
+        defaults[key] = `#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}`;
+      } else {
+        defaults[key] = STORE_STYLE_DEFAULTS[key];
+      }
+    }
+    return defaults;
+  }
+
+  scheduleStyleSave() {
+    this.styleDirty = true;
+    this.markUnsaved();
+    this.previewHeaderIdentity();
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      void this.flush();
+    }, SAVE_DELAY_MS);
   }
 
   scheduleIdentitySave() {
@@ -254,11 +317,17 @@ class AdminSettings {
     if (this.saving) {
       return;
     }
-    if (!this.identityDirty && !this.logoDirty && !this.navigationDirty && !this.profileDirty) {
+    if (
+      !this.identityDirty &&
+      !this.logoDirty &&
+      !this.styleDirty &&
+      !this.navigationDirty &&
+      !this.profileDirty
+    ) {
       return;
     }
     this.saving = true;
-    this.setStatus('saving', 'Saving…');
+    this.setStatus('saving', 'Saving...');
     try {
       const fields = {};
       if (this.identityDirty || this.logoDirty) {
@@ -269,6 +338,9 @@ class AdminSettings {
         if (logoChanged) {
           fields.logo = this.logo;
         }
+      }
+      if (this.styleDirty) {
+        fields.style = this.stylePayload();
       }
       if (this.navigationDirty) {
         const fallback = this.scope === 'main' ? 'Featured' : 'Featured Items';
@@ -315,9 +387,10 @@ class AdminSettings {
         await requestResult((callback) => {
           this.mod.createUpdateStoreMerchantTransaction(fields, this.scope, callback);
         });
-        if (this.identityDirty || this.logoDirty) {
+        if (this.identityDirty || this.logoDirty || this.styleDirty) {
           this.identityDirty = false;
           this.logoDirty = false;
+          this.styleDirty = false;
           this.app.connection.emit('store-identity-updated', {
             scope: this.scope,
             public_key: this.scope === 'main' ? '' : this.mod.publicKey || ''
@@ -345,7 +418,11 @@ class AdminSettings {
       this.saving = false;
       if (
         this.statusKind !== 'failed' &&
-        (this.identityDirty || this.logoDirty || this.navigationDirty || this.profileDirty)
+        (this.identityDirty ||
+          this.logoDirty ||
+          this.styleDirty ||
+          this.navigationDirty ||
+          this.profileDirty)
       ) {
         void this.flush();
       }
@@ -411,6 +488,50 @@ class AdminSettings {
     host.querySelector('[data-field="description"]')?.addEventListener('input', (event) => {
       this.description = event.target.value;
       this.scheduleIdentitySave();
+    });
+    host.querySelectorAll('input[data-style-key]').forEach((input) => {
+      input.addEventListener('input', (event) => {
+        const key = event.target.getAttribute('data-style-key');
+        const colour = String(event.target.value || '').trim();
+        if (!STORE_STYLE_KEYS.includes(key) || !/^#[0-9a-fA-F]{6}$/.test(colour)) {
+          return;
+        }
+        this.colours[key] = colour;
+        const label = host.querySelector(`[data-style-value="${key}"]`);
+        if (label) {
+          label.textContent = colour;
+        }
+        host.querySelector(`[data-action="reset-style"][data-style-key="${key}"]`)?.removeAttribute('hidden');
+        host.querySelector('[data-action="reset-style-all"]')?.removeAttribute('hidden');
+        this.scheduleStyleSave();
+      });
+      input.addEventListener('blur', () => {
+        void this.flush();
+      });
+    });
+    host.querySelectorAll('[data-action="reset-style"]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const key = button.getAttribute('data-style-key');
+        if (!STORE_STYLE_KEYS.includes(key)) {
+          return;
+        }
+        this.colours[key] = '';
+        this.styleDirty = true;
+        this.markUnsaved();
+        this.previewHeaderIdentity();
+        this.render();
+        void this.flush();
+      });
+    });
+    host.querySelector('[data-action="reset-style-all"]')?.addEventListener('click', () => {
+      for (const key of STORE_STYLE_KEYS) {
+        this.colours[key] = '';
+      }
+      this.styleDirty = true;
+      this.markUnsaved();
+      this.previewHeaderIdentity();
+      this.render();
+      void this.flush();
     });
     host.querySelector('[data-field="featured-name"]')?.addEventListener('input', (event) => {
       this.featuredName = event.target.value;
@@ -492,23 +613,6 @@ class AdminSettings {
       this.render();
       void this.flush();
     });
-    const saveButton = this.saveControl();
-    if (saveButton) {
-      saveButton.onclick = () => {
-        if (
-          this.statusKind === 'failed' &&
-          !this.identityDirty &&
-          !this.logoDirty &&
-          !this.navigationDirty &&
-          !this.profileDirty
-        ) {
-          this.identityDirty = true;
-          this.navigationDirty = true;
-        }
-        void this.flush();
-      };
-    }
-
     host.querySelector('[data-action="add-category"]')?.addEventListener('click', () => {
       this.promptOpen = true;
       this.promptError = '';

@@ -20,6 +20,8 @@ body.store-body #saito-header.store {
   overflow-y: auto;
   grid-template-columns: unset;
   column-gap: unset;
+  background: var(--saito-background);
+  color: var(--saito-foreground);
   -webkit-overflow-scrolling: touch;
 }
 

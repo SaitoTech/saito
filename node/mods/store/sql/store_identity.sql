@@ -3,5 +3,6 @@ CREATE TABLE IF NOT EXISTS store_identity (
   name TEXT NOT NULL DEFAULT '',
   description TEXT NOT NULL DEFAULT '',
   logo TEXT NOT NULL DEFAULT '',
+  style TEXT NOT NULL DEFAULT '',
   updated_at INTEGER NOT NULL DEFAULT 0
 );

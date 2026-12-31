@@ -41,7 +41,8 @@ class Listings {
         name: identity.name,
         description: identity.description,
         has_logo: String(identity.logo || '').startsWith('data:image/'),
-        logo_updated_at: identity.updated_at
+        logo_updated_at: identity.updated_at,
+        style: identity.style && typeof identity.style === 'object' ? identity.style : {}
       }
     };
   }
