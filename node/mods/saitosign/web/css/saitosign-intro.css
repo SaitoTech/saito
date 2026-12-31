@@ -282,3 +282,12 @@
     padding: 1rem;
   }
 }
+
+.intro-page .legal {
+  color: var(--saito-muted-foreground);
+  font-size: 1.4rem;
+}
+
+.intro-page .legal a + a {
+  margin-left: 1.6rem;
+}

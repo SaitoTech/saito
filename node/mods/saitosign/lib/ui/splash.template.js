@@ -1,3 +1,4 @@
+const { TERMS_LINK, PRIVACY_LINK } = require('../legal');
 const { shortcutHTML } = require('./shortcut');
 
 function escapeHTML(value) {
@@ -169,6 +170,7 @@ module.exports = function splashTemplate(view = {}) {
           Want to know more?
           <button type="button" class="saito-text-link" data-faq>Learn how SaitoSign works...</button>
           <button type="button" class="saito-text-link" data-intro>Compare SaitoSign with other services</button>
+          <br>${TERMS_LINK} ${PRIVACY_LINK}
         </p>
       </div>
     </main>

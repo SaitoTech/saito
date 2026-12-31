@@ -419,6 +419,19 @@ class SaitoSignDatabase {
     return rows[0] || null;
   }
 
+  async saveAcceptance(entry, now = Date.now()) {
+    await this.run(
+      `INSERT OR IGNORE INTO satosign_acceptances
+         (publickey, role, document_hash, name, email, terms, privacy, signed_at, signature, accepted_at)
+       VALUES ($publickey, $role, $document_hash, $name, $email, $terms, $privacy, $signed_at, $signature, $accepted_at)`,
+      { $publickey: entry.publickey, $role: entry.role, $document_hash: entry.document_hash, $name: entry.name, $email: entry.email, $terms: entry.terms, $privacy: entry.privacy, $signed_at: entry.at, $signature: entry.signature, $accepted_at: now }
+    );
+  }
+
+  async deleteOldAcceptances(before) {
+    await this.run('DELETE FROM satosign_acceptances WHERE accepted_at < $before', { $before: before });
+  }
+
   async saveFile(file, now = Date.now()) {
     await this.run(
       `INSERT OR IGNORE INTO satosign_files (file_hash, proof_id, part, created_at)

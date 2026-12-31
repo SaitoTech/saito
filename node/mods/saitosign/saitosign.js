@@ -26,6 +26,8 @@ const { verifyEmail, signEmailVerification, myKeychainEmail, rememberVerifiedEma
 const { loadDraft, saveDraft, clearDraft, claimDraft } = require('./lib/draft');
 const { askPdfPassword } = require('./lib/ui/pdf-password');
 const { applyMarkup } = require('./lib/markup');
+const { createAcceptance } = require('./lib/legal');
+const { legalPage } = require('./lib/legal-page');
 const { sweepDocuments, extendPage } = require('./lib/share-expiry');
 const { verifyChainProof, confirmChainProof, resendChainProofs, proofPage, checkPage } = require('./lib/chain-proof');
 const { issueCode, redeemCode } = require('./lib/email-code');
@@ -634,6 +636,7 @@ class SaitoSign extends ModTemplate {
       return { ok: false, error: err?.message || 'The signed document could not be prepared for upload.' };
     }
     report('confirm');
+    const acceptance = await createAcceptance(this.app, { role: 'signer', name: signer?.name, email: signer?.email, document_hash: this.document.hash });
     const result = await sendShare(this.app, {
       action: 'update',
       document_id: share.id,
@@ -644,6 +647,7 @@ class SaitoSign extends ModTemplate {
       ...(payload.is_encrypted ? { password } : {}),
       signer_name: signer?.name || '',
       signer_email: signer?.email || '',
+      acceptance,
       restart_signer: share.restartSigner === true
     });
     if (!result?.success) {
@@ -1240,6 +1244,17 @@ class SaitoSign extends ModTemplate {
       res.type('text/javascript');
       res.sendFile(path.join(pdfRoot, '..', '@cantoo', 'pdf-lib', 'dist', 'pdf-lib.esm.min.js'));
     });
+
+    // The Terms of Use and Privacy Policy, each version at its own address.
+    for (const name of ['terms', 'privacy']) {
+      for (const route of [`/${slug}/${name}`, `/${slug}/${name}/:version`]) {
+        expressapp.get(route, function (req, res) {
+          const html = legalPage(name, req.params.version);
+          res.setHeader('Content-type', 'text/html; charset=UTF-8');
+          res.status(html ? 200 : 404).send(html || 'There is no such version.');
+        });
+      }
+    }
 
     // The sender's "more time" link. Opening it shows a button; only pressing
     // the button extends.

@@ -4,6 +4,7 @@ const { SHARE_RETENTION_MS, retentionPhrase, recipientList, invalidRecipients, n
 const { allActionsSigned, createServerFinalization, stampSignerCompletion } = require('./auth');
 const { createChainProof, sendChainProof } = require('./chain-proof');
 const { rememberFiles } = require('./file-check');
+const { saveAcceptance } = require('./legal');
 const { safeZone, signingDeadline, deadlineText } = require('./deadline');
 const {
   commitCanonicalMerge,
@@ -316,6 +317,9 @@ async function mergeShare(mod, id, share, data, tx, password) {
   }
   if (!merged.ok) {
     return shareError(merged.error);
+  }
+  if (merged.stored) {
+    await noteAcceptance(mod, data.acceptance, { role: 'signer', publickey: signer.publicKey, email: merged.record?.users?.[merged.slot]?.email, document_hash: String(merged.record?.hash || '') });
   }
   const complete = merged.complete === true && allActionsSigned(mod.app, merged.record.actions, merged.record.users, merged.record) === true;
   let completionEmail = null;
@@ -642,6 +646,16 @@ async function redeemEmail(mod, data, tx) {
   };
 }
 
+// A person who has signed must not be stopped because this record failed.
+async function noteAcceptance(mod, entry, person) {
+  try {
+    if (await saveAcceptance(mod, entry, person)) return;
+    console.error(`SaitoSign has no valid acceptance of the terms from a ${person.role}.`);
+  } catch (err) {
+    console.error('SaitoSign could not save an acceptance of the terms:', err?.message || err);
+  }
+}
+
 async function handleShareRequest(mod, data, tx) {
   let password = '';
   if (data && Object.prototype.hasOwnProperty.call(data, 'password')) {
@@ -652,7 +666,12 @@ async function handleShareRequest(mod, data, tx) {
   if (!mod.database || mod.app.BROWSER) {
     return shareError('Document sharing is only available from the SaitoSign server.');
   }
-  if (action === 'create') return createShare(mod, data);
+  if (action === 'create') {
+    const result = await createShare(mod, data);
+    const sender = result?.success ? uploaderKey(mod.app, tx) : null;
+    if (sender?.ok) await noteAcceptance(mod, data.acceptance, { role: 'sender', publickey: sender.publicKey, email: data.originator_email });
+    return result;
+  }
   if (action === 'fetch') return fetchShare(mod, data);
   if (action === 'update') return updateShare(mod, data, tx, password);
   if (action === 'invite') return inviteShare(mod, data);

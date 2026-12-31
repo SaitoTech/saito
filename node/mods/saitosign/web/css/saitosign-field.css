@@ -390,3 +390,15 @@
   outline: 2px solid currentColor;
   outline-offset: -2px;
 }
+
+.saitosign-sign .sign-consent a,
+.share-step .legal a,
+.intro-page .legal a,
+.splash .more a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.splash .more a + a {
+  margin-left: 1.6rem;
+}

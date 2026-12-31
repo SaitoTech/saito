@@ -1,3 +1,4 @@
+const { TERMS_LINK, PRIVACY_LINK } = require('../../legal');
 function escapeHTML(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -33,7 +34,7 @@ function signTemplate(view) {
       ${preview}
       ${preview ? "" : `<p class="name">${escapeHTML(name)}</p>`}
       <p class="email">${escapeHTML(view.email || '')}</p>
-      <p class="sign-consent">By clicking Sign, you agree that this is your electronic signature. When everyone has signed, a fingerprint of the document is recorded on the public Saito blockchain. Your name, email and the document are not.</p>
+      <p class="sign-consent">By signing, you agree that this is your electronic signature, confirm that the name and email address above are yours, and accept the ${TERMS_LINK} and ${PRIVACY_LINK}. When everyone has signed, a fingerprint of the document is recorded on the public Saito blockchain. Your name, email and the document are not.</p>
       <p class="sign-error" data-sign-error role="alert"></p>
       <div class="actions${signAll ? ' split' : ''}">
         ${signAll ? `<button type="button" class="secondary" data-sign-all data-sign-all-label="${escapeHTML(allLabel)}">${escapeHTML(allLabel)}</button>` : ''}

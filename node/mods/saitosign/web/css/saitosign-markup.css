@@ -105,7 +105,7 @@
   mix-blend-mode: multiply;
 }
 
-.workspace .mark {
+.workspace .fields .mark {
   position: absolute;
   box-sizing: border-box;
   border: 1px dashed transparent;
@@ -114,14 +114,14 @@
   touch-action: none;
 }
 
-.workspace .mark:hover,
-.workspace .mark:focus-visible,
-.workspace .mark.selected {
+.workspace .fields .mark:hover,
+.workspace .fields .mark:focus-visible,
+.workspace .fields .mark.selected {
   border-color: var(--saito-primary);
   outline: none;
 }
 
-.workspace .mark .handle {
+.workspace .fields .mark .handle {
   position: absolute;
   right: -0.9rem;
   bottom: -0.9rem;
@@ -134,7 +134,7 @@
   cursor: nwse-resize;
 }
 
-.workspace .moving-mark .mark.selected,
+.workspace .moving-mark .fields .mark.selected,
 .workspace .moving-mark .mark-bar {
   opacity: 0;
 }

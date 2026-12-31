@@ -1,3 +1,4 @@
+const { TERMS_LINK, PRIVACY_LINK } = require('../../legal');
 // QA 21 Dec: long enough to read, without adding seconds to each signing.
 const { shortcutHTML } = require('../shortcut');
 const PROGRESS_MINIMUM_MS = 1000;
@@ -210,6 +211,7 @@ function readySlide(state) {
         ${peopleHTML(state)}
         ${readyChecks(state)}
         <p class="share-instruction">When you click Send, each signer will get an email with a link to sign. They have 5 business days, and we'll email you before time runs out. If you are one of the signers, you can sign straight away afterwards.</p>
+        <p class="share-instruction legal">By clicking Send, you accept the ${TERMS_LINK} and ${PRIVACY_LINK}.</p>
       </div>
     `
   };

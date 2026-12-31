@@ -1,3 +1,5 @@
+const { TERMS_LINK, PRIVACY_LINK } = require('../legal');
+
 // What is said here must stay true of the app as it is today (checked against
 // the code on 31 Dec). Before changing a line, check the thing it describes:
 // deletion times in share-protocol.js and deadline.js, signing in auth.js, the
@@ -77,6 +79,7 @@ module.exports = function introTemplate() {
       <div class="actions closing">
         <button type="button" class="saito-button-primary" data-intro-start>Start a document</button>
       </div>
+      <p class="legal">${TERMS_LINK} ${PRIVACY_LINK}</p>
     </main>
   `;
 };
