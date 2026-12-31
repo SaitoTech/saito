@@ -2,7 +2,7 @@
 .intro-page {
   display: flex;
   flex-direction: column;
-  gap: 5rem;
+  gap: 3.6rem;
   width: min(108rem, 100%);
   margin-inline: auto;
   padding: 4rem var(--saito-space-xl) 9rem;
@@ -12,13 +12,6 @@
 .intro-page h1,
 .intro-page h2 {
   margin: 0;
-}
-
-.intro-page .hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: 5rem;
-  align-items: center;
 }
 
 .intro-page h1 {
@@ -41,7 +34,7 @@
 }
 
 .intro-page .summary {
-  max-width: 52rem;
+  max-width: 72rem;
   margin-top: var(--saito-space-md);
   color: var(--saito-muted-foreground);
   font-size: 1.8rem;
@@ -72,69 +65,6 @@
   font-size: 2.6rem;
 }
 
-.intro-page .year h2 {
-  margin-bottom: 1.8rem;
-  font-size: 2.2rem;
-  line-height: 1.25;
-}
-
-.intro-page .servers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.2rem;
-}
-
-.intro-page .server {
-  display: flex;
-  flex-direction: column;
-  gap: 1.4rem;
-  min-height: 27rem;
-  padding: 1.8rem;
-  border: 1px solid var(--saito-border);
-  border-radius: var(--saito-radius);
-  color: var(--saito-muted-foreground);
-  font-size: 1.5rem;
-  line-height: 1.4;
-}
-
-.intro-page .server.ours {
-  border-color: var(--saito-primary);
-}
-
-.intro-page .server h3 {
-  margin: 0;
-  color: var(--saito-foreground);
-  font-family: var(--saito-font-medium);
-  font-size: 1.6rem;
-}
-
-.intro-page .server p:last-child {
-  margin-top: auto;
-}
-
-.intro-page .server .nothing {
-  color: var(--saito-foreground);
-  font-family: var(--saito-font-heavy);
-  font-size: 2.6rem;
-  line-height: 1.15;
-}
-
-.intro-page .server ul {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.intro-page .server li {
-  padding: 0.9rem 1rem;
-  border-radius: var(--saito-radius-sm);
-  background: var(--saito-foreground);
-  color: var(--saito-background);
-}
-
 .intro-page .sources {
   margin-top: 1.6rem;
   color: var(--saito-muted-foreground);
@@ -151,13 +81,6 @@
 
 .intro-page .actions.closing {
   margin-top: 0;
-}
-
-.intro-page .hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: 5rem;
-  align-items: center;
 }
 
 .intro-page h1 {
@@ -180,7 +103,7 @@
 }
 
 .intro-page .summary {
-  max-width: 52rem;
+  max-width: 72rem;
   margin-top: var(--saito-space-md);
   color: var(--saito-muted-foreground);
   font-size: 1.8rem;
@@ -308,60 +231,54 @@
   border-top: 3px solid var(--saito-primary);
 }
 
-.intro-page .who {
-  display: none;
-}
-
+/* Narrow windows and phones: the topic sits above, and the two answers stay
+   side by side. They must never stack; that is the point of the page. */
 @media (max-width: 800px) {
   .intro-page {
-    gap: 4rem;
+    gap: 3.2rem;
     padding: var(--saito-space-xl) 1.6rem 9rem;
   }
 
-  .intro-page .hero {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 3.2rem;
+  .intro-page table,
+  .intro-page thead,
+  .intro-page tbody {
+    display: block;
   }
 
+  .intro-page tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .intro-page .corner {
+    display: none;
+  }
+
+  .intro-page tbody th {
+    grid-column: 1 / -1;
+    width: auto;
+    padding: 1.6rem 0 0.8rem;
+    border: 0;
+    font-size: 1.8rem;
+  }
+
+  .intro-page thead th,
+  .intro-page tbody td {
+    padding: 1.2rem 1.4rem;
+  }
+
+  .intro-page table {
+    font-size: 1.55rem;
+  }
+}
+
+@media (max-width: 480px) {
   .intro-page .actions button {
     width: 100%;
   }
 
-  .intro-page thead {
-    display: none;
-  }
-
-  .intro-page table,
-  .intro-page tbody,
-  .intro-page tr,
-  .intro-page tbody th,
+  .intro-page thead th,
   .intro-page tbody td {
-    display: block;
-    width: 100%;
-  }
-
-  .intro-page tr {
-    padding-bottom: 2.4rem;
-  }
-
-  .intro-page tbody th {
-    padding: 0 0 0.8rem;
-    border: 0;
-    font-size: 1.9rem;
-  }
-
-  .intro-page tbody td {
-    padding: 1.2rem 1.4rem;
-    border: 0;
-  }
-
-  .intro-page .who {
-    display: block;
-    font-family: var(--saito-font-medium);
-    font-size: 1.4rem;
-  }
-
-  .intro-page .ours .who {
-    color: var(--saito-chart-1);
+    padding: 1rem;
   }
 }

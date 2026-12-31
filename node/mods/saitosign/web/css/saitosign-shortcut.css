@@ -1,0 +1,55 @@
+/* The invitation to save a shortcut, on the last screen and the start page. */
+.saitosign-shortcut {
+  box-sizing: border-box;
+  display: flex;
+  gap: 1.6rem;
+  align-items: flex-start;
+  width: 100%;
+  margin-top: var(--saito-space-md);
+  padding: 1.8rem;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: var(--saito-card);
+  color: var(--saito-foreground);
+  font-size: 1.6rem;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.saitosign-shortcut > img {
+  flex: none;
+  border-radius: var(--saito-radius);
+}
+
+.saitosign-shortcut p {
+  margin: 0;
+}
+
+.saitosign-shortcut .shortcut-title {
+  margin-bottom: 0.3rem;
+  font-family: var(--saito-font-medium);
+  font-size: 1.8rem;
+}
+
+.saitosign-shortcut .shortcut-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 1.4rem;
+}
+
+.saitosign-shortcut .shortcut-actions button {
+  width: auto;
+  min-width: 0;
+  min-height: 4.4rem;
+  margin: 0;
+  padding-inline: 1.8rem;
+}
+
+.saitosign-shortcut .shortcut-steps:not(:empty) {
+  margin-top: 1.4rem;
+}
+
+.saitosign-shortcut .shortcut-link {
+  color: var(--saito-primary);
+}

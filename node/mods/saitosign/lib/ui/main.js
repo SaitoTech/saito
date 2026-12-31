@@ -1,6 +1,7 @@
 const Splash = require('./splash');
 const Faq = require('./faq');
 const Intro = require('./intro');
+const { installShortcut } = require('./shortcut');
 const Workspace = require('./workspace');
 const Help = require('./help');
 const { hasPdf } = require('../document');
@@ -15,6 +16,7 @@ class Main {
     this.faq = new Faq(app, mod, this);
     this.intro = new Intro(app, mod, this);
     this.introChecked = false;
+    installShortcut();
     this.workspace = new Workspace(app, mod);
   }
 

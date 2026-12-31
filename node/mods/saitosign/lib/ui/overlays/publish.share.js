@@ -1,4 +1,5 @@
 // QA 21 Dec: long enough to read, without adding seconds to each signing.
+const { shortcutHTML } = require('../shortcut');
 const PROGRESS_MINIMUM_MS = 1000;
 
 function progressHold(startedAt, now = Date.now()) {
@@ -389,6 +390,7 @@ function signatureUploadedSlide(state) {
           ${next}
           ${linkField}
           <button type="button" class="share-backup-button" data-publish-action="return-home">Return to home page</button>
+          ${shortcutHTML()}
         </div>
       </div>
     `

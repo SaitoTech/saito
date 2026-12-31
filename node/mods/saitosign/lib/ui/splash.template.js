@@ -1,3 +1,5 @@
+const { shortcutHTML } = require('./shortcut');
+
 function escapeHTML(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -66,6 +68,7 @@ function finishedHTML(finished) {
       ${open}
       <p class="done">There is nothing else to do. You can close this tab, or start another document below.</p>
     </section>
+    ${shortcutHTML()}
   `;
 }
 

@@ -28,8 +28,8 @@ function rowHTML([label, ours, theirs]) {
   return `
     <tr>
       <th scope="row">${label}</th>
-      <td class="ours"><span class="who">SaitoSign</span>${ours}</td>
-      <td class="theirs"><span class="who">Typical signing service</span>${theirs}</td>
+      <td class="ours">${ours}</td>
+      <td class="theirs">${theirs}</td>
     </tr>
   `;
 }
@@ -37,7 +37,7 @@ function rowHTML([label, ours, theirs]) {
 module.exports = function introTemplate() {
   return `
     <main class="intro-page">
-      <section class="hero">
+      <section class="top">
         <div class="pitch">
           <h1>Saito<span class="sign">Sign</span></h1>
           <p class="headline">Free signing that doesn't hold on to your documents.</p>
@@ -47,33 +47,14 @@ module.exports = function introTemplate() {
             <button type="button" class="saito-button-secondary" data-intro-dismiss>Don't show me this again</button>
           </div>
         </div>
-        <div class="year" role="group" aria-labelledby="saitosign-year">
-          <h2 id="saitosign-year">A year after you sign, what is still on the company's server?</h2>
-          <div class="servers">
-            <div class="server ours">
-              <h3>SaitoSign</h3>
-              <p class="nothing">Not your document</p>
-              <p>Deleted about 30 days after everyone signed. You and the other signers keep your own copies.</p>
-            </div>
-            <div class="server">
-              <h3>Typical signing service</h3>
-              <ul>
-                <li>Your signed document</li>
-                <li>Its signing history</li>
-                <li>Your account and password</li>
-              </ul>
-              <p>Unless someone removes them.</p>
-            </div>
-          </div>
-        </div>
       </section>
 
       <section class="compare" aria-labelledby="saitosign-compare">
-        <h2 id="saitosign-compare">Side by side</h2>
+        <h2 id="saitosign-compare">SaitoSign and a typical signing service, side by side</h2>
         <table>
           <thead>
             <tr>
-              <td></td>
+              <td class="corner"></td>
               <th scope="col" class="ours">SaitoSign</th>
               <th scope="col">Typical signing service</th>
             </tr>

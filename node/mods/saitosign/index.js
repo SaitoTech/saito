@@ -13,6 +13,9 @@ module.exports = (app, mod, build_number = '') => {
         <link rel="stylesheet" href="/saito/lib/font-awesome-6/css/all.css" />
         <link rel="stylesheet" href="/saito/saito.css?v=${build_number}" />
         <link rel="stylesheet" href="/saitosign/style.css?v=${build_number}" />
+        <link rel="manifest" href="/saitosign/app.webmanifest" />
+        <link rel="apple-touch-icon" href="/saito/img/touch/pwa-192x192.png" />
+        <meta name="apple-mobile-web-app-title" content="SaitoSign" />
         <title>${title}</title>
       </head>
       <body>
