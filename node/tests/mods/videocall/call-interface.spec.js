@@ -145,6 +145,7 @@ describe('VideoCallPopup', () => {
     expect(document.querySelector('#videocall-controls .audio-control')).not.toBeNull();
     expect(document.querySelector('#videocall-controls .disconnect-control')).not.toBeNull();
     expect(document.querySelector('#videocall-controls .swarmcast-control')).not.toBeNull();
+    expect(document.querySelector('#videocall-controls .settings-control')).not.toBeNull();
   });
 
   test('the embedded Swarmcast control opens the shared overlay', () => {

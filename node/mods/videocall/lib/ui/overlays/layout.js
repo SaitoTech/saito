@@ -27,6 +27,21 @@ class VideoCallSettings {
         this.app.storage.saveOptions();
       };
     });
+
+    const presentation = root.querySelector('input[name="videocall-presentation"]');
+    if (presentation) {
+      presentation.onchange = (e) => {
+        const choice = e.currentTarget.checked ? 'embedded' : 'standalone';
+        this.mod.savePresentation(choice);
+        this.mod.activePresentation = choice;
+        const session = this.app.options?.videocall?.session;
+        if (session?.status === 'live' && session.call_id) {
+          session.presentation = choice;
+        }
+        this.app.storage.saveOptions();
+        window.location.reload();
+      };
+    }
   }
 }
 

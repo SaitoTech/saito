@@ -290,11 +290,14 @@ class VideoCallFull {
       this.app.browser.addElementToDom(
         MeetingTemplate(this.mod, videoEnabled, audioEnabled)
       );
+    }
 
-      //stun-overlay-container make
-
+    // Bind hang-up before optional toolbar actions, which can fail during restore.
+    this.attachEvents();
+    try {
       this.insertActions();
-      this.attachEvents();
+    } catch (err) {
+      console.error('TALK.callInterface: unable to add call actions', err);
     }
 
     if (!this.mod.browser_active && !this.mod.standalonePresentation) {
@@ -326,6 +329,11 @@ class VideoCallFull {
       return;
     }
 
+    const callId = this.mod.room_obj?.call_id;
+    if (!callId) {
+      return;
+    }
+
     container.innerHTML = '';
 
     let index = 0;
@@ -337,33 +345,37 @@ class VideoCallFull {
       }
     }
 
-    for (const mod of this.app.modules.mods) {
-      let item = mod.respondTo('call-actions', { call_id: this.mod.room_obj.call_id });
-      if (item instanceof Array) {
-        item.forEach((j) => {
-          this.createActionItem(j, container, index++);
-        });
-      } else if (item != null) {
-        this.createActionItem(item, container, index++);
-      }
-
-      // This should confirm to the standard API!
-
-      item = mod.respondTo('record-actions', {
-        container: '.video-container-large',
-        streams,
-        useMicrophone: true,
-        members: this.mod.room_obj.call_peers,
-        callbackAfterRecord: (data) => {
-          console.debug('callbackAfterRecord', data);
+    for (const mod of this.app.modules?.mods || []) {
+      try {
+        let item = mod.respondTo('call-actions', { call_id: callId });
+        if (item instanceof Array) {
+          item.forEach((j) => {
+            this.createActionItem(j, container, index++);
+          });
+        } else if (item != null) {
+          this.createActionItem(item, container, index++);
         }
-      });
-      if (item instanceof Array) {
-        item.forEach((j) => {
-          this.createActionItem(j, container, index++);
+
+        // This should confirm to the standard API!
+
+        item = mod.respondTo('record-actions', {
+          container: '.video-container-large',
+          streams,
+          useMicrophone: true,
+          members: this.mod.room_obj?.call_peers,
+          callbackAfterRecord: (data) => {
+            console.debug('callbackAfterRecord', data);
+          }
         });
-      } else if (item != null) {
-        this.createActionItem(item, container, index++);
+        if (item instanceof Array) {
+          item.forEach((j) => {
+            this.createActionItem(j, container, index++);
+          });
+        } else if (item != null) {
+          this.createActionItem(item, container, index++);
+        }
+      } catch (err) {
+        console.error('TALK.callInterface: call action failed', err);
       }
     }
   }
@@ -406,11 +418,33 @@ class VideoCallFull {
 
   hangUp() {
     const hangingUp = this.mod.streams?.leaveCall?.();
-    if (!hangingUp) this.close();
-    siteMessage('You have been disconnected', 3000);
+    if (!hangingUp) {
+      this.close();
+      this.mod.resetCall?.();
+    }
+    try {
+      siteMessage('You have been disconnected', 3000);
+    } catch (err) {
+      console.error(err);
+    }
   }
 
   attachEvents() {
+    const root = document.querySelector('#stun-chatbox');
+    if (root && !root.dataset.hangupBound) {
+      root.dataset.hangupBound = '1';
+      root.addEventListener('click', (event) => {
+        const target = event.target?.closest ? event.target : event.target?.parentElement;
+        if (!target?.closest('.disconnect-control')) return;
+        this.hangUp();
+      });
+    }
+
+    if (!root || root.dataset.controlsBound) {
+      return;
+    }
+    root.dataset.controlsBound = '1';
+
     let add_users = document.querySelector('.users-on-call .invite-control');
     if (add_users) {
       add_users.addEventListener('click', (e) => {
@@ -427,16 +461,6 @@ class VideoCallFull {
     if (document.querySelector('.effects-control')) {
       document.querySelector('.effects-control').addEventListener('click', (e) => {
         this.effectsMenu.render();
-      });
-    }
-
-    const root = document.querySelector('#stun-chatbox');
-    if (root && !root.dataset.hangupBound) {
-      root.dataset.hangupBound = '1';
-      root.addEventListener('click', (event) => {
-        const target = event.target?.closest ? event.target : event.target?.parentElement;
-        if (!target?.closest('.disconnect-control')) return;
-        this.hangUp();
       });
     }
 

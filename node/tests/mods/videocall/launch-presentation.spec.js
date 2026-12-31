@@ -2,6 +2,7 @@ const Videocall = require('../../../mods/videocall/videocall');
 const CallLaunch = require('../../../mods/videocall/lib/ui/splash');
 const splash = require('../../../mods/videocall/lib/ui/splash.template');
 const fullTemplate = require('../../../mods/videocall/lib/ui/videocall-full.template');
+const settingsTemplate = require('../../../mods/videocall/lib/ui/overlays/layout.template');
 
 function choice(mod, checked) {
   const previous = global.document;
@@ -101,5 +102,35 @@ describe('landing screen presentation', () => {
     expect(embeddedShell).toContain('minimizer');
     expect(direct).toContain('saito-video-container');
     expect(direct).not.toContain('minimizer');
+  });
+
+  test('Talk settings place Embedded Mode below Video Call Layout and leave it unchecked by default', () => {
+    const html = settingsTemplate({
+      returnName: () => 'Saito Talk',
+      layout: 'focus',
+      app: { options: {} }
+    });
+    const layoutAt = html.indexOf('Video Call Layout');
+    const presentationAt = html.indexOf('Video Call Presentation');
+
+    expect(layoutAt).toBeGreaterThan(-1);
+    expect(presentationAt).toBeGreaterThan(layoutAt);
+    expect(html).toContain('Embedded Mode');
+    expect(html).toContain('name="videocall-presentation"');
+    expect(html).not.toMatch(/name="videocall-presentation"\s+checked/);
+    expect(html).toContain('value="focus"');
+    expect(html).toContain('value="gallery"');
+    expect(html).toContain('value="speaker"');
+  });
+
+  test('Talk settings check Embedded Mode only when that preference is saved', () => {
+    const html = settingsTemplate({
+      returnName: () => 'Saito Talk',
+      layout: 'gallery',
+      app: { options: { videocall: { presentation: 'embedded' } } }
+    });
+
+    expect(html).toMatch(/name="videocall-presentation"\s+checked/);
+    expect(html).toContain('value="gallery" checked');
   });
 });

@@ -1005,30 +1005,53 @@ class Streams {
     this.broadcastPeerList();
   }
 
+  closeLocalInterface() {
+    try {
+      this.mod.CallInterface?.close?.();
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
   async leaveCall() {
     if (this.leaving) {
-      this.mod.CallInterface?.close?.();
-      return;
-    }
-    // A disrupted call can already be inactive while the screen is still up.
-    // End Call still has to close that screen.
-    if (!this.active) {
-      this.mod.CallInterface?.close?.();
+      this.closeLocalInterface();
       return;
     }
 
     console.info('TALK [leaveCall]: hanging up...');
     this.leaving = true;
     const callId = this.mod.room_obj?.call_id;
+    const wasActive = this.active === true;
+    let disconnecting = null;
+
     try {
-      this.mod.clearPersistedCall?.(callId);
-      if (callId) this.app.keychain.addKey(callId, { ended: true });
+      try {
+        this.mod.clearPersistedCall?.(callId);
+      } catch (err) {
+        console.error(err);
+      }
+      try {
+        if (callId) this.app.keychain.addKey(callId, { ended: true });
+      } catch (err) {
+        console.error(err);
+      }
+
       this.generation += 1;
       this.active = false;
-      this.detach();
+      try {
+        this.detach();
+      } catch (err) {
+        console.error(err);
+      }
+
       const completion = [];
-      this.app.connection.emit('videocall-call-ended', completion);
-      void Promise.allSettled(completion);
+      try {
+        this.app.connection.emit('videocall-call-ended', completion);
+        void Promise.allSettled(completion);
+      } catch (err) {
+        console.error(err);
+      }
 
       try {
         this.app.browser.unlockNavigation(this.visibilityChange.bind(this));
@@ -1042,8 +1065,15 @@ class Streams {
         console.error(err);
       }
 
-      const disconnecting = this.mod.sendCallDisconnectTransaction?.();
-      this.mod.CallInterface?.close?.();
+      if (wasActive) {
+        try {
+          disconnecting = this.mod.sendCallDisconnectTransaction?.();
+        } catch (err) {
+          console.error(err);
+        }
+      }
+
+      this.closeLocalInterface();
 
       try {
         if (this.mod.swarmcast && this.mod.departBroadcast) {
@@ -1060,18 +1090,33 @@ class Streams {
         console.error(err);
       }
 
-      this.clearCallEntries();
-      this.mod.resetCall();
+      try {
+        this.clearCallEntries();
+      } catch (err) {
+        console.error(err);
+      }
 
       this.videoEnabled = true;
       this.audioEnabled = true;
       this.auto_disconnect = false;
       this.transcribingPeers.clear();
 
-      console.info('TALK [leaveCall]: successfully disconnected...');
-      let sound = new Audio('/saito/sound/Sharp.mp3');
-      sound.play();
+      if (wasActive) {
+        console.info('TALK [leaveCall]: successfully disconnected...');
+        try {
+          let sound = new Audio('/saito/sound/Sharp.mp3');
+          sound.play();
+        } catch (err) {
+          console.error(err);
+        }
+      }
     } finally {
+      try {
+        this.mod.resetCall?.();
+      } catch (err) {
+        console.error(err);
+      }
+      this.closeLocalInterface();
       this.leaving = false;
     }
   }

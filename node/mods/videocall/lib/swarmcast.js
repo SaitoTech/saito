@@ -1807,26 +1807,33 @@ class Swarmcasts {
     }
   }
 
-  setBroadcasting(active) {
+  setBroadcasting() {
     const mod = this.mod;
     this.renderBroadcastBar();
 
   const control =
     typeof document !== 'undefined' &&
     typeof document.getElementById === 'function' &&
-    (document.getElementById(mod.swarmcastControlId) || document.getElementById(mod.broadcastControlId));
+    (document.getElementById(mod.swarmcastControlId) ||
+      document.getElementById(mod.broadcastControlId) ||
+      (typeof document.querySelector === 'function' &&
+        (document.querySelector('.videocall-popup .swarmcast-control') || document.querySelector('.swarmcast.onair'))));
   if (!control) return;
   const label = control.querySelector('label');
   const icon = control.querySelector('i');
-  const youtubeState = mod.youtube?.state;
-  const youtubeLive = youtubeState === 'starting' || youtubeState === 'broadcasting' || youtubeState === 'stopping';
-  const resuming = !!mod.youtube?.resuming;
-  const solid = (!!active || youtubeLive) && !resuming;
+  const liveState = (state) => state === 'starting' || state === 'broadcasting' || state === 'stopping';
+  const swarmcastLive = !!mod.swarmcast;
+  const youtubeLive = liveState(mod.youtube?.state);
+  const twitterLive = liveState(mod.twitter?.broadcast_state);
+  const resuming = !!mod.youtube?.resuming || !!mod.twitter?.resuming;
+  const solid = (swarmcastLive || youtubeLive || twitterLive) && !resuming;
   control.classList.toggle('recording', solid);
   control.classList.toggle('resuming', resuming && !solid);
   icon?.classList.toggle('recording', solid);
   icon?.classList.toggle('resuming', resuming && !solid);
-  control.title = mod.swarmcast ? (solid ? 'Stop Swarmcast' : 'Swarmcast') : (resuming || youtubeLive ? 'YouTube' : 'Swarmcast');
+  control.title = swarmcastLive
+    ? (solid ? 'Stop Swarmcast' : 'Swarmcast')
+    : (resuming || youtubeLive ? 'YouTube' : twitterLive ? 'Twitter' : 'Swarmcast');
   if (label) label.innerText = solid ? 'Stop' : 'Swarmcast';
   }
 

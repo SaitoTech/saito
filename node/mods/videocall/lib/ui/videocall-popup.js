@@ -1,5 +1,6 @@
 const VideoBox = require('./videobox');
 const PopupControlsTemplate = require('./videocall-popup.template');
+const VideocallSettings = require('./overlays/layout');
 const { callMount } = require('../streams');
 
 const TILE_W = 240;
@@ -17,6 +18,7 @@ class VideoCallPopup {
     this.app = app;
     this.mod = mod;
     this.container = this.resolveContainer(container);
+    this.videocall_settings = new VideocallSettings(app, mod);
     this.panels = new Map();
     this.presentation = null;
     this.controls = null;
@@ -265,6 +267,7 @@ class VideoCallPopup {
 
     this.mod.recorder?.bind(controls.querySelector('.record-control'));
     this.mod.swarmcastControlId = 'swarmcast-control';
+    this.mod.setBroadcasting?.();
     controls.querySelector('.swarmcast-control').onclick = () => {
       this.mod.showSwarmcast();
     };
@@ -282,8 +285,23 @@ class VideoCallPopup {
     };
 
     controls.querySelector('.disconnect-control').onclick = () => {
-      this.mod.streams?.leaveCall();
+      const hangingUp = this.mod.streams?.leaveCall?.();
+      if (!hangingUp) {
+        this.close();
+        this.mod.resetCall?.();
+      }
     };
+
+    const settings = controls.querySelector('.settings-control');
+    if (settings) {
+      settings.onclick = () => {
+        this.showSettings();
+      };
+    }
+  }
+
+  showSettings() {
+    this.videocall_settings.render();
   }
 
   // left/top stay relative to the host container. makeDraggable writes viewport coordinates.

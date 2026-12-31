@@ -20,5 +20,13 @@ module.exports = (mod) => `
           )
           .join('')}
       </fieldset>
+      <fieldset class="videocall-settings-group videocall-presentation-options">
+        <legend class="videocall-settings-heading">Video Call Presentation</legend>
+        <label class="videocall-settings-option">
+          <input class="saito-checkbox" type="checkbox" name="videocall-presentation"
+            ${mod.app?.options?.videocall?.presentation === 'embedded' ? 'checked' : ''}>
+          <span>Embedded Mode</span>
+        </label>
+      </fieldset>
     </div>
   </div>`;

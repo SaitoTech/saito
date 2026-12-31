@@ -1,3 +1,32 @@
+/*
+  Keep gameplay chrome from painting browser selection while dragging.
+  Chat messages and editable fields opt back into normal selection below.
+*/
+.game.poker,
+.game.poker * {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+.game.poker input,
+.game.poker textarea,
+.game.poker select,
+.game.poker [contenteditable='true'],
+.game.poker [contenteditable='true'] *,
+.game.poker .text-input,
+.game.poker .text-input *,
+.game.poker .chat-body,
+.game.poker .chat-body *,
+.game.poker .videocall-diagnostics,
+.game.poker .videocall-diagnostics * {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}
+
 .game.poker {
   --poker-chrome-inset: 0.8rem;
   /*

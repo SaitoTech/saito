@@ -114,14 +114,6 @@ function taskState(home, progress, loaded) {
       action: 'preview-store',
       label: 'Preview store',
       done: !!progress?.previewed
-    },
-    {
-      id: 'share',
-      title: 'Share your store',
-      body: 'Open your store and share it with customers.',
-      action: 'share-store',
-      label: 'View Store',
-      done: !!progress?.shared
     }
   ];
 }

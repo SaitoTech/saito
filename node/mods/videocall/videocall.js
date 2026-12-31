@@ -498,6 +498,8 @@ class Videocall extends ModTemplate {
     this.streams?.releaseCall?.();
     this.have_joined_room = 0;
     this.local_media_ready = null;
+    this.call_reconnect = false;
+    this.playback_allowed = false;
 
     this.app.storage.saveOptions();
     this.diagnostics?.stop();
@@ -848,7 +850,7 @@ class Videocall extends ModTemplate {
           },
           event: function (id) {
             call_self.broadcastControlId = id;
-            if (call_self.broadcast) call_self.setBroadcasting(true);
+            call_self.setBroadcasting();
           }
         },
         {
@@ -1958,6 +1960,12 @@ class Videocall extends ModTemplate {
       else if (this.swarmcast) await this.departBroadcast?.();
       return false;
     }
+    // Hang-up can finish while the restore prompt is still open.
+    if (!this.streams?.active || !this.room_obj?.call_id) {
+      this.call_reconnect = false;
+      this.playback_allowed = false;
+      return false;
+    }
     this.playback_allowed = true;
     this.playRestoredMedia();
     const media = this.requestRestoreMedia();
@@ -1965,6 +1973,11 @@ class Videocall extends ModTemplate {
       await this.local_media_ready;
     } catch (err) {
       console.error(err);
+    }
+    if (!this.streams?.active || !this.room_obj?.call_id) {
+      this.call_reconnect = false;
+      this.playback_allowed = false;
+      return false;
     }
     try {
       await this.restoreBroadcasts(await media);
@@ -1976,7 +1989,9 @@ class Videocall extends ModTemplate {
 
   requestRestoreMedia() {
     const pending = {
-      call: this.local_media_ready || Promise.resolve(this.streams?.start?.()),
+      call:
+        this.local_media_ready ||
+        (this.streams?.active ? Promise.resolve(this.streams?.start?.()) : Promise.resolve()),
       hls: null,
       swarmcast: null
     };

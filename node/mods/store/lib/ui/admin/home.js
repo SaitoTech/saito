@@ -25,14 +25,13 @@ function readProgress(app, publicKey = '') {
   const key = String(publicKey || '').trim();
   const row = app?.options?.store?.onboarding?.[key];
   return {
-    previewed: row?.previewed === 1,
-    shared: row?.shared === 1
+    previewed: row?.previewed === 1
   };
 }
 
 function markProgress(app, publicKey = '', field = '') {
   const key = String(publicKey || '').trim();
-  if (!key || (field !== 'previewed' && field !== 'shared')) {
+  if (!key || field !== 'previewed') {
     return readProgress(app, key);
   }
   if (!app.options || typeof app.options !== 'object') {
@@ -190,12 +189,6 @@ class AdminHome {
         if (action === 'preview-store') {
           event.preventDefault();
           markProgress(this.app, this.publicKey, 'previewed');
-          this.mod.main?.onNavigate?.('view-store');
-          return;
-        }
-        if (action === 'share-store') {
-          event.preventDefault();
-          markProgress(this.app, this.publicKey, 'shared');
           this.mod.main?.onNavigate?.('view-store');
           return;
         }

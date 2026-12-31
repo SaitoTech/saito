@@ -11707,9 +11707,10 @@ console.log("added card to deck!");
         }
 
         if (cardList.length == 0) {
+          twilight_self.addMove("resolve\tasknot");
           twilight_self.addMove("notify\tUS has no cards available to discard");
           twilight_self.endTurn();
-          return;
+          return 0;
         }
 
         cardList.push("finished");

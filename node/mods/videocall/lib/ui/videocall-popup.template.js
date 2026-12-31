@@ -19,6 +19,9 @@ module.exports = (audioOn, videoOn) => `
     <div class="videocall-control invite-control icon_click_area" title="Invite users">
       <i class="fa fa-plus"></i>
     </div>
+    <div class="videocall-control settings-control icon_click_area" title="Settings">
+      <i class="fa-solid fa-cog"></i>
+    </div>
     <div class="videocall-control disconnect-control icon_click_area" title="End">
       <i class="fas fa-phone"></i>
     </div>

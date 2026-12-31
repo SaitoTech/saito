@@ -497,6 +497,28 @@ describe('call persistence', () => {
     });
   });
 
+  test('hanging up during restore confirmation does not restart the call', async () => {
+    const created = liveSession('originator');
+    const previous = global.sconfirm;
+    let accept;
+    global.sconfirm = () =>
+      new Promise((resolve) => {
+        accept = resolve;
+      });
+
+    created.restoreCall();
+    created.streams.active = false;
+    created.room_obj = null;
+    created.call_reconnect = true;
+    accept(true);
+    await created.playback_prompt;
+
+    expect(created.playback_allowed).toBe(false);
+    expect(created.call_reconnect).toBe(false);
+    expect(created.streams.start).toHaveBeenCalledTimes(1);
+    global.sconfirm = previous;
+  });
+
   test('an explicit exit leaves nothing for a later refresh to restore', async () => {
     const created = liveSession('originator');
     created.app.keychain = keychain([

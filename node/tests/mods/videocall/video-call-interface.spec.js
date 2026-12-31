@@ -48,7 +48,6 @@ describe('Video Call interfaces', () => {
     expect(ui).toBeInstanceOf(VideoCallPopup);
     expect(ui.switchLayout).toBeUndefined();
     expect(ui.updateRoomLink).toBeUndefined();
-    expect(ui.showSettings).toBeUndefined();
     expect(ui.updateConnectionStrength).toBeUndefined();
     ui.destroy();
   });
@@ -147,5 +146,96 @@ describe('Video Call interfaces', () => {
     context.connection.emit('videocall-stream-removed', entry);
     expect(document.getElementById('stream_peer-a').textContent).toMatch(/disconnected/);
     ui.destroy();
+  });
+});
+
+describe('hang-up after a restored meeting render', () => {
+  beforeEach(() => {
+    global.ResizeObserver = class {
+      observe() {}
+      disconnect() {}
+    };
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  test('the end button still hangs up when call actions fail to load', () => {
+    const previousMessage = global.siteMessage;
+    global.siteMessage = () => {};
+    const context = app();
+    context.browser.addElementToClass = (html, classname) => {
+      const container = document.querySelector('.' + classname);
+      if (container) context.browser.addElementToDom(html, container);
+    };
+    context.modules = {
+      mods: [
+        {
+          respondTo() {
+            throw new Error("Cannot read properties of null (reading 'members')");
+          }
+        }
+      ]
+    };
+    const leaveCall = jest.fn(() => Promise.resolve());
+    const call = {
+      publicKey: 'local-key',
+      layout: 'focus',
+      browser_active: 1,
+      standalonePresentation: true,
+      room_obj: { call_id: 'room-1', call_peers: [] },
+      streams: { audioEnabled: true, videoEnabled: true, leaveCall }
+    };
+    const ui = new VideoCallFull(context, call, true);
+
+    ui.render(true, true);
+    document.querySelector('.disconnect-control').click();
+
+    expect(document.querySelector('#stun-chatbox').dataset.hangupBound).toBe('1');
+    expect(leaveCall).toHaveBeenCalledTimes(1);
+    ui.destroy();
+    global.siteMessage = previousMessage;
+  });
+
+  test('a second render still binds hang-up if the first action load failed', () => {
+    const previousMessage = global.siteMessage;
+    global.siteMessage = () => {};
+    const context = app();
+    context.browser.addElementToClass = (html, classname) => {
+      const container = document.querySelector('.' + classname);
+      if (container) context.browser.addElementToDom(html, container);
+    };
+    context.modules = {
+      mods: [
+        {
+          respondTo() {
+            throw new Error('chat unavailable');
+          }
+        }
+      ]
+    };
+    const leaveCall = jest.fn(() => Promise.resolve());
+    const call = {
+      publicKey: 'local-key',
+      layout: 'focus',
+      browser_active: 1,
+      standalonePresentation: true,
+      room_obj: { call_id: 'room-1', call_peers: [] },
+      streams: { audioEnabled: true, videoEnabled: true, leaveCall }
+    };
+    const ui = new VideoCallFull(context, call, true);
+
+    context.browser.addElementToDom(
+      require('../../../mods/videocall/lib/ui/videocall-full.template')(call, true, true)
+    );
+    expect(document.querySelector('#stun-chatbox').dataset.hangupBound).toBeUndefined();
+    ui.render(true, true);
+    document.querySelector('.disconnect-control i').click();
+
+    expect(document.querySelector('#stun-chatbox').dataset.hangupBound).toBe('1');
+    expect(leaveCall).toHaveBeenCalledTimes(1);
+    ui.destroy();
+    global.siteMessage = previousMessage;
   });
 });

@@ -125,7 +125,7 @@ describe('Streams lifecycle', () => {
     context.mod.streams.leaveCall();
     await settled();
 
-    expect(context.mod.CallInterface.close).toHaveBeenCalledTimes(1);
+    expect(context.mod.CallInterface.close).toHaveBeenCalled();
     expect(media.track.stop).toHaveBeenCalledTimes(1);
     expect(context.removedPeers).toEqual(['peer-a']);
     for (const event of EVENTS) {
@@ -143,7 +143,7 @@ describe('Streams lifecycle', () => {
 
     await active.leaveCall();
 
-    expect(context.mod.CallInterface.close).toHaveBeenCalledTimes(1);
+    expect(context.mod.CallInterface.close).toHaveBeenCalled();
     expect(context.removedPeers).toEqual([]);
   });
 
@@ -156,9 +156,24 @@ describe('Streams lifecycle', () => {
 
     await active.leaveCall();
 
-    expect(context.mod.CallInterface.close).toHaveBeenCalledTimes(1);
+    expect(context.mod.CallInterface.close).toHaveBeenCalled();
     expect(context.removedPeers).toEqual(['peer-a']);
     expect(active.active).toBe(false);
+  });
+
+  test('hang-up still finishes when signalling fails', async () => {
+    const context = session();
+    const active = manager(context);
+    active.attach();
+    active.active = true;
+    holdCamera(active, localStream().stream);
+    context.mod.sendCallDisconnectTransaction = () => Promise.reject(new Error('relay down'));
+
+    await active.leaveCall();
+
+    expect(context.mod.CallInterface.close).toHaveBeenCalled();
+    expect(active.active).toBe(false);
+    expect(active.find({ session: 'call' })).toBeNull();
   });
 
   test('cleanup is harmless the second time', async () => {

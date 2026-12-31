@@ -162,6 +162,7 @@ class Twitter {
       this.finishResume();
     }
     this.notify();
+    this.mod?.setBroadcasting?.();
     if (this.mod?.persistBroadcastState) this.mod.persistBroadcastState();
     else this.mod?.persistCallState?.();
   }
@@ -340,6 +341,7 @@ class Twitter {
       this.fail('The Twitter stream could not be continued.');
     }, 20000);
     log('info', 'resume scheduled after the call continued');
+    this.mod?.setBroadcasting?.();
     this.continueResume();
   }
 
