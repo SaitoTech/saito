@@ -1,4 +1,4 @@
-const { shortcutHTML, deviceKind, stepsHTML, STORAGE_KEY } = require('../../../mods/saitosign/lib/ui/shortcut');
+const { APPS, shortcutHTML, deviceKind, stepsHTML, STORAGE_KEY } = require('../../../mods/saitosign/lib/ui/shortcut');
 const splash = require('../../../mods/saitosign/lib/ui/splash.template');
 
 const values = new Map();
@@ -34,4 +34,11 @@ test('the shortcut opens the start page', () => {
   const manifest = JSON.parse(require('fs').readFileSync(require.resolve('../../../mods/saitosign/web/app.webmanifest'), 'utf8'));
   expect(manifest.start_url).toBe('/saitosign');
   expect(manifest.icons.map((icon) => icon.sizes)).toEqual(['192x192', '512x512']);
+});
+
+test('Saito Talk is named with a direct link, and never as "no server"', () => {
+  const html = shortcutHTML();
+  expect(APPS.map((app) => app.url)).toEqual(['https://saito.io/videocall']);
+  APPS.forEach((app) => expect(html).toContain(`href="${app.url}"`));
+  expect(html).not.toMatch(/without (a|any) server|no server/i);
 });

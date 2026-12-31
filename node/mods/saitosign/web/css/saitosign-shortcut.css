@@ -1,12 +1,11 @@
 /* The invitation to save a shortcut, on the last screen and the start page. */
 .saitosign-shortcut {
   box-sizing: border-box;
-  display: flex;
-  gap: 1.6rem;
-  align-items: flex-start;
   width: 100%;
   margin-top: var(--saito-space-md);
-  padding: 1.8rem;
+  margin-bottom: 0;
+  padding: 0 1.8rem;
+  list-style: none;
   border: 1px solid var(--saito-border);
   border-radius: var(--saito-radius);
   background: var(--saito-card);
@@ -16,16 +15,39 @@
   text-align: left;
 }
 
-.saitosign-shortcut > img {
+.saitosign-shortcut li {
+  display: flex;
+  gap: 1.6rem;
+  align-items: flex-start;
+  padding: 1.8rem 0;
+}
+
+.saitosign-shortcut li + li {
+  border-top: 1px solid var(--saito-border);
+}
+
+.saitosign-shortcut li > i {
   flex: none;
-  border-radius: var(--saito-radius);
+  width: 3rem;
+  padding-top: 0.2rem;
+  color: var(--saito-primary);
+  font-size: 2.2rem;
+  text-align: center;
 }
 
-.saitosign-shortcut p {
+.saitosign-shortcut li > div {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+
+.saitosign-shortcut li > div p {
+  display: block;
   margin: 0;
+  font-size: 1.6rem;
 }
 
-.saitosign-shortcut .shortcut-title {
+.saitosign-shortcut li > div p.shortcut-title {
   margin-bottom: 0.3rem;
   font-family: var(--saito-font-medium);
   font-size: 1.8rem;
@@ -48,6 +70,12 @@
 
 .saitosign-shortcut .shortcut-steps:not(:empty) {
   margin-top: 1.4rem;
+}
+
+.saitosign-shortcut li > div > .shortcut-link {
+  display: table;
+  padding: 0.8rem 0;
+  font-size: 1.6rem;
 }
 
 .saitosign-shortcut .shortcut-link {

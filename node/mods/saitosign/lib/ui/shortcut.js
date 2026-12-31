@@ -43,31 +43,62 @@ function stepsHTML(kind) {
   return '<p>Drag this link to your bookmarks bar: <a class="shortcut-link" href="/saitosign">SaitoSign</a></p>';
 }
 
-function shortcutHTML() {
-  if (!shortcutWanted()) return '';
+// Other Saito apps worth knowing about (Arnold, 31 Dec). Talk is direct
+// (WebRTC), but a Saito server introduces the callers and passes the encrypted
+// call along when a direct link is not possible, so do not write "no server".
+// Saito Docs is left out until its pages say Saito: they say CryptDrive and
+// CryptPad, which confused people who had just clicked a Saito link.
+const APPS = [
+  {
+    icon: 'fa-solid fa-video', url: 'https://saito.io/videocall',
+    question: 'Need a face-to-face video call?',
+    text: 'Saito Talk connects callers directly whenever it can, and calls are always encrypted. No login.',
+    link: 'Open Saito Talk'
+  }
+];
+
+// Opens in this tab: a second Saito tab would ask which tab holds the wallet.
+function appHTML(app) {
   return `
-    <section class="saitosign-shortcut" aria-label="Save a shortcut to SaitoSign">
-      <img src="/saito/img/touch/pwa-192x192.png" alt="" width="48" height="48">
+    <li>
+      <i class="${app.icon}" aria-hidden="true"></i>
       <div>
-        <p class="shortcut-title">Need something signed yourself?</p>
-        <p>SaitoSign is free, with no account. Save a shortcut so it's there next time.</p>
-        <div class="shortcut-actions">
-          <button type="button" class="saito-button-primary" data-shortcut="add">Save a shortcut</button>
-          <button type="button" class="saito-button-secondary" data-shortcut="no">No thanks</button>
-        </div>
-        <div class="shortcut-steps" role="status"></div>
+        <p class="shortcut-title">${app.question}</p>
+        <p>${app.text}</p>
+        <a class="shortcut-link" href="${app.url}">${app.link}</a>
       </div>
-    </section>
+    </li>
   `;
 }
 
-function closeCards(message) {
-  document.querySelectorAll('.saitosign-shortcut').forEach((card) => {
-    if (message) {
-      card.innerHTML = `<p role="status">${message}</p>`;
-    } else {
-      card.remove();
-    }
+function shortcutHTML() {
+  if (!shortcutWanted()) return '';
+  return `
+    <ul class="saitosign-shortcut" aria-label="More you can do, free">
+      <li>
+        <i class="fa-solid fa-file-signature" aria-hidden="true"></i>
+        <div>
+          <p class="shortcut-title">Need something signed yourself?</p>
+          <p>SaitoSign is free, with no account. Save a shortcut so it's there next time.</p>
+          <div class="shortcut-actions">
+            <button type="button" class="saito-button-primary" data-shortcut="add">Save a shortcut</button>
+            <button type="button" class="saito-button-secondary" data-shortcut="no">No thanks</button>
+          </div>
+          <div class="shortcut-steps" role="status"></div>
+        </div>
+      </li>
+      ${APPS.map(appHTML).join('')}
+    </ul>
+  `;
+}
+
+function closeCards() {
+  document.querySelectorAll('.saitosign-shortcut').forEach((card) => card.remove());
+}
+
+function showSaved() {
+  document.querySelectorAll('.saitosign-shortcut .shortcut-actions').forEach((actions) => {
+    actions.innerHTML = '<p role="status">Saved. Open SaitoSign from its icon next time.</p>';
   });
 }
 
@@ -88,7 +119,7 @@ async function onClick(event) {
       const choice = await prompt.userChoice;
       if (choice?.outcome === 'accepted') {
         remember('saved');
-        closeCards('Saved. Open SaitoSign from its icon next time.');
+        showSaved();
         return;
       }
     } catch (err) {}
@@ -109,4 +140,4 @@ function installShortcut() {
   document.addEventListener('click', onClick);
 }
 
-module.exports = { shortcutHTML, shortcutWanted, installShortcut, deviceKind, stepsHTML, STORAGE_KEY };
+module.exports = { shortcutHTML, shortcutWanted, installShortcut, deviceKind, stepsHTML, APPS, STORAGE_KEY };
