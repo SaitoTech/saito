@@ -1,5 +1,6 @@
 const { copy, ACTION_TYPES } = require('./document');
 const { documentHash, verifyFinalization, verifyCreatorProof } = require('./auth');
+const { cleanMarkup } = require('./markup');
 const { copyVerification } = require('./verification-records');
 
 function SaitoTransaction() {
@@ -205,11 +206,17 @@ function readRecord(data) {
   if (data.metadata && typeof data.metadata === 'object') {
     record.metadata = readShareMetadata(data.metadata);
   }
+  if (!record.finalized && Array.isArray(data.markup)) {
+    record.markup = cleanMarkup(data.markup);
+  }
   if (Array.isArray(data.signerCompletions)) {
     record.signerCompletions = JSON.parse(JSON.stringify(data.signerCompletions));
   }
   if (data.serverFinalization && typeof data.serverFinalization === 'object') {
     record.serverFinalization = JSON.parse(JSON.stringify(data.serverFinalization));
+  }
+  if (data.chainProof && typeof data.chainProof === 'object') {
+    record.chainProof = JSON.parse(JSON.stringify(data.chainProof));
   }
   return record;
 }
@@ -268,6 +275,9 @@ function readLegacy(data) {
   }
   if (data.serverFinalization && typeof data.serverFinalization === 'object') {
     record.serverFinalization = JSON.parse(JSON.stringify(data.serverFinalization));
+  }
+  if (data.chainProof && typeof data.chainProof === 'object') {
+    record.chainProof = JSON.parse(JSON.stringify(data.chainProof));
   }
   return record;
 }

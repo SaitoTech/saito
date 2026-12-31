@@ -1,6 +1,7 @@
 const { looksDerived } = require('./known-signers');
 const { isProtectedPdf, describeProtectedPdf, unlockWithPassword } = require('./protected-pdf');
 const { copyVerification } = require('./verification-records');
+const { cleanMarkup } = require('./markup');
 
 const ACTION_TYPES = {
   signature: 'signature',
@@ -363,11 +364,17 @@ function copy(record) {
   if (record?.metadata && typeof record.metadata === 'object') {
     next.metadata = JSON.parse(JSON.stringify(record.metadata));
   }
+  if (Array.isArray(record?.markup) && record.markup.length) {
+    next.markup = cleanMarkup(record.markup);
+  }
   if (Array.isArray(record?.signerCompletions)) {
     next.signerCompletions = JSON.parse(JSON.stringify(record.signerCompletions));
   }
   if (record?.serverFinalization && typeof record.serverFinalization === 'object') {
     next.serverFinalization = JSON.parse(JSON.stringify(record.serverFinalization));
+  }
+  if (record?.chainProof && typeof record.chainProof === 'object') {
+    next.chainProof = JSON.parse(JSON.stringify(record.chainProof));
   }
   return next;
 }
@@ -401,11 +408,17 @@ async function hydrate(saved) {
   if (saved.metadata && typeof saved.metadata === 'object') {
     record.metadata = saved.metadata;
   }
+  if (!record.finalized && Array.isArray(saved.markup)) {
+    record.markup = cleanMarkup(saved.markup);
+  }
   if (Array.isArray(saved.signerCompletions)) {
     record.signerCompletions = JSON.parse(JSON.stringify(saved.signerCompletions));
   }
   if (saved.serverFinalization && typeof saved.serverFinalization === 'object') {
     record.serverFinalization = JSON.parse(JSON.stringify(saved.serverFinalization));
+  }
+  if (saved.chainProof && typeof saved.chainProof === 'object') {
+    record.chainProof = JSON.parse(JSON.stringify(saved.chainProof));
   }
   const entries = Array.isArray(saved.document?.pdf) ? saved.document.pdf : [];
   const present = entries.filter((entry) => String(entry?.pdf || '').trim());

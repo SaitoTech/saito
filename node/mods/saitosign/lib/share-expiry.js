@@ -80,6 +80,8 @@ async function sweepDocuments(mod, now = Date.now()) {
   const attempt = async (label, work) => {
     try { await work(); } catch (err) { console.error(`SaitoSign ${label} failed:`, err?.message || err); }
   };
+  // The time the Privacy Policy gives.
+  await attempt('acceptance clean-up', () => db.deleteOldAcceptances(now - 6 * 365.25 * 24 * 60 * 60 * 1000));
   // Sent before deadlines existed: start the clock now, so nobody loses a
   // document without a warning.
   for (const id of await db.listWithoutExpiry()) {

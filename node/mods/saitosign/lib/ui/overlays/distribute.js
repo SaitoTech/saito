@@ -19,6 +19,8 @@ const { encryptPackage } = require('../../envelope');
 const { zipPackage } = require('../../archive');
 const { hydrate } = require('../../document');
 
+const { createAcceptance } = require('../../legal');
+
 class ShareFlow {
   constructor(publish) {
     this.publish = publish;
@@ -305,6 +307,7 @@ class ShareFlow {
       return;
     }
     const originator = (record.users || []).find((user) => user.publickey && user.publickey === record.creator) || {};
+    const acceptance = await createAcceptance(this.app, { role: 'sender', name: originator.name, email: (isEmailAddress(view.senderEmail) ? view.senderEmail : '') || originator.email, document_hash: record?.hash });
     const request = {
       action: 'create',
       document: payload.document,
@@ -316,6 +319,7 @@ class ShareFlow {
       document_name: filename,
       tier: record?.metadata?.tier,
       client_key: view.clientKey,
+      acceptance,
       time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       asks: { photo: record?.metadata?.verification?.photo === true, passport: record?.metadata?.verification?.passport === true }
     };

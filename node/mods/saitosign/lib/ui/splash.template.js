@@ -1,3 +1,6 @@
+const { TERMS_LINK, PRIVACY_LINK } = require('../legal');
+const { shortcutHTML } = require('./shortcut');
+
 function escapeHTML(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -66,6 +69,7 @@ function finishedHTML(finished) {
       ${open}
       <p class="done">There is nothing else to do. You can close this tab, or start another document below.</p>
     </section>
+    ${shortcutHTML()}
   `;
 }
 
@@ -165,6 +169,8 @@ module.exports = function splashTemplate(view = {}) {
         <p class="more">
           Want to know more?
           <button type="button" class="saito-text-link" data-faq>Learn how SaitoSign works...</button>
+          <button type="button" class="saito-text-link" data-intro>Compare SaitoSign with other services</button>
+          <br>${TERMS_LINK} ${PRIVACY_LINK}
         </p>
       </div>
     </main>

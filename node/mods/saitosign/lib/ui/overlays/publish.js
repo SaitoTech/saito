@@ -21,6 +21,7 @@ const {
   verifyPassport,
   validVerification,
   verifyCreatorProof,
+  createCreatorProof,
   finalizeDocument,
   unfinalizeDocument,
   verifyFinalization,
@@ -34,6 +35,7 @@ const { applyKnownVerifications, keepMethod, proofPublicKey, signerKeyForRecord,
 const { viewingAsSender } = require('../../share-access');
 const { addUser, copy, resolveSigner, adoptTypedName } = require('../../document');
 const { shareMetadata } = require('../../transaction');
+const { applyMarkup, restoreMarkup } = require('../../markup');
 const { shareLink } = require('../../share-protocol');
 const { configuredPublicOrigin } = require('../../recovery');
 const { isShortCode } = require('../../email-code');
@@ -573,12 +575,23 @@ class PublishOverlay {
     this.showStep('forward');
   }
 
+  // Back to a draft, with the sender's marks movable again.
+  async reopenDraft() {
+    const record = this.mod.document;
+    const reopened = await unfinalizeDocument(this.app, record);
+    if (reopened && restoreMarkup(record)) {
+      await createCreatorProof(this.app, record, record.creator);
+      this.mod.main?.workspace?.pagesChanged();
+    }
+    return reopened;
+  }
+
   async reopenForEditing() {
     if (!this.mod.document?.finalized) {
       return true;
     }
     try {
-      const reopened = await unfinalizeDocument(this.app, this.mod.document);
+      const reopened = await this.reopenDraft();
       if (!reopened) {
         this.mod.main?.fail('Only the document creator can change this finalized document.');
         return false;
@@ -618,6 +631,15 @@ class PublishOverlay {
         edited: record.edited,
         hash: String(record.hash || '')
       };
+      this.mod.main?.workspace?.markup.finishText();
+      let marked = false;
+      try {
+        marked = await applyMarkup(record);
+      } catch (err) {
+        console.error('SaitoSign could not add the changes to the PDF.', err);
+        this.mod.main?.fail('Your changes could not be added to this PDF, so nothing was sent. Try removing the last change. If that does not help, print the document to PDF and start again with that copy.');
+        return false;
+      }
       const finalized = await finalizeDocument(this.app, record, creator);
       if (!finalized || !verifyFinalization(this.app, record) || !verifyCreatorProof(this.app, record)) {
         record.finalized = snapshot.finalized;
@@ -625,6 +647,7 @@ class PublishOverlay {
         record.creatorProof = snapshot.creatorProof;
         record.edited = snapshot.edited;
         record.hash = snapshot.hash;
+        if (marked) restoreMarkup(record);
         this.mod.main?.fail('This document could not be finalized.');
         return false;
       }
@@ -633,6 +656,7 @@ class PublishOverlay {
         this.state = { ...this.state, plan: saved.plan, options: saved.options };
       }
       this.state = this.summaryState({ ...this.state, allowUnfinalize: false, entry: 'prepare' });
+      if (marked) this.mod.main?.workspace?.pagesChanged();
       this.refreshWorkspace();
       ready = true;
     } catch (err) {
@@ -650,7 +674,7 @@ class PublishOverlay {
     this.sliding = true;
     let ready = false;
     try {
-      const reopened = await unfinalizeDocument(this.app, this.mod.document);
+      const reopened = await this.reopenDraft();
       if (!reopened) {
         this.mod.main?.fail('Only the document creator can change this finalized document.');
         return;

@@ -99,4 +99,4 @@ async function describeProtectedPdf(bytes) {
   return typeof window !== 'undefined' ? describeInBrowser(bytes) : describeOnServer(bytes);
 }
 
-module.exports = { PASSWORD_MESSAGE, PdfPasswordError, isProtectedPdf, unlockPdf, unlockWithPassword, describeProtectedPdf };
+module.exports = { PASSWORD_MESSAGE, PdfPasswordError, isProtectedPdf, unlockLibrary, unlockPdf, unlockWithPassword, describeProtectedPdf };

@@ -112,6 +112,7 @@ function redeemCode(store, { email, publickey, code, now = Date.now() } = {}) {
 }
 
 module.exports = {
+  webCrypto,
   CODE_TTL_MS,
   MAX_ATTEMPTS,
   issueCode,

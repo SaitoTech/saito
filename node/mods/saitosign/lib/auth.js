@@ -276,6 +276,10 @@ async function finalizeDocument(app, record, creator) {
   if (!publickey || !record || record.finalized) {
     return false;
   }
+  // Marks must be part of the pages first (applyMarkup), or nobody would sign them.
+  if (Array.isArray(record.markup) && record.markup.length) {
+    return false;
+  }
   if (record.metadata?.verification) {
     requireEmailVerification(record);
   }

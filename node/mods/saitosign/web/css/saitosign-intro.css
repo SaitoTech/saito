@@ -1,0 +1,293 @@
+/* The introduction shown before the upload page. Saito colours only. */
+.intro-page {
+  display: flex;
+  flex-direction: column;
+  gap: 3.6rem;
+  width: min(108rem, 100%);
+  margin-inline: auto;
+  padding: 4rem var(--saito-space-xl) 9rem;
+}
+
+.intro-page p,
+.intro-page h1,
+.intro-page h2 {
+  margin: 0;
+}
+
+.intro-page h1 {
+  color: var(--saito-foreground);
+  font-family: var(--saito-font-heavy);
+  font-size: 4.2rem;
+  line-height: 1.05;
+}
+
+.intro-page h1 .sign {
+  color: var(--saito-primary);
+}
+
+.intro-page .headline {
+  margin-top: var(--saito-space-lg);
+  color: var(--saito-foreground);
+  font-family: var(--saito-font-medium);
+  font-size: 3rem;
+  line-height: 1.2;
+}
+
+.intro-page .summary {
+  max-width: 72rem;
+  margin-top: var(--saito-space-md);
+  color: var(--saito-muted-foreground);
+  font-size: 1.8rem;
+  line-height: 1.45;
+}
+
+.intro-page .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.2rem;
+  margin-top: 2.8rem;
+}
+
+.intro-page .actions button {
+  min-height: 4.8rem;
+  margin: 0;
+}
+
+.intro-page .actions button:focus-visible {
+  outline: 2px solid var(--saito-foreground);
+  outline-offset: 3px;
+}
+
+.intro-page h2 {
+  margin-bottom: var(--saito-space-lg);
+  color: var(--saito-foreground);
+  font-family: var(--saito-font-heavy);
+  font-size: 2.6rem;
+}
+
+.intro-page .sources {
+  margin-top: 1.6rem;
+  color: var(--saito-muted-foreground);
+  font-size: 1.4rem;
+  line-height: 1.45;
+}
+
+.intro-page .chain p {
+  max-width: 72rem;
+  color: var(--saito-muted-foreground);
+  font-size: 1.65rem;
+  line-height: 1.5;
+}
+
+.intro-page .actions.closing {
+  margin-top: 0;
+}
+
+.intro-page h1 {
+  color: var(--saito-foreground);
+  font-family: var(--saito-font-heavy);
+  font-size: 4.2rem;
+  line-height: 1.05;
+}
+
+.intro-page h1 .sign {
+  color: var(--saito-primary);
+}
+
+.intro-page .headline {
+  margin-top: var(--saito-space-lg);
+  color: var(--saito-foreground);
+  font-family: var(--saito-font-medium);
+  font-size: 3rem;
+  line-height: 1.2;
+}
+
+.intro-page .summary {
+  max-width: 72rem;
+  margin-top: var(--saito-space-md);
+  color: var(--saito-muted-foreground);
+  font-size: 1.8rem;
+  line-height: 1.45;
+}
+
+.intro-page .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.2rem;
+  margin-top: 2.8rem;
+}
+
+.intro-page .actions button {
+  min-height: 4.8rem;
+  margin: 0;
+}
+
+.intro-page .actions button:focus-visible {
+  outline: 2px solid var(--saito-foreground);
+  outline-offset: 3px;
+}
+
+.intro-page .sample {
+  display: flex;
+  flex-direction: column;
+  gap: 1.3rem;
+  padding: 3rem 2.8rem 2.6rem;
+  border-radius: var(--saito-radius);
+  background: var(--saito-foreground);
+  color: var(--saito-background);
+  box-shadow: var(--saito-elevation-3);
+}
+
+.intro-page .sample-title {
+  margin-bottom: 0.4rem;
+  font-family: var(--saito-font-heavy);
+  font-size: 2rem;
+}
+
+.intro-page .line {
+  height: 0.6rem;
+  border-radius: var(--saito-radius-full);
+  background: color-mix(in srgb, var(--saito-background) 16%, transparent);
+}
+
+.intro-page .line.short {
+  width: 55%;
+}
+
+.intro-page .line.mid {
+  width: 78%;
+}
+
+.intro-page .signatures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.6rem;
+  margin-top: 2.4rem;
+}
+
+.intro-page .signature {
+  font-size: 1.3rem;
+}
+
+.intro-page .signature span {
+  display: block;
+  margin-bottom: 0.5rem;
+  padding: 0.5rem 0.8rem;
+  border: 2px solid var(--saito-chart-4);
+  border-radius: var(--saito-radius-sm);
+  font-family: 'SaitoSign Script', 'Dancing Script', cursive;
+  font-size: 2.2rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.intro-page .signature.second span {
+  border-color: #1d6fd1;
+}
+
+.intro-page table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 1.65rem;
+  line-height: 1.4;
+}
+
+.intro-page th,
+.intro-page td {
+  padding: 1.5rem 1.8rem;
+  border-bottom: 1px solid var(--saito-border);
+  background: none;
+  text-align: left;
+  vertical-align: top;
+}
+
+.intro-page thead td,
+.intro-page tbody th {
+  width: 22%;
+  padding-left: 0;
+}
+
+.intro-page th {
+  color: var(--saito-foreground);
+  font-family: var(--saito-font-medium);
+  font-weight: 400;
+}
+
+.intro-page thead th {
+  font-size: 1.8rem;
+}
+
+.intro-page td {
+  color: var(--saito-muted-foreground);
+}
+
+.intro-page .ours {
+  background: var(--saito-card);
+  color: var(--saito-foreground);
+}
+
+.intro-page thead .ours {
+  border-top: 3px solid var(--saito-primary);
+}
+
+/* Narrow windows and phones: the topic sits above, and the two answers stay
+   side by side. They must never stack; that is the point of the page. */
+@media (max-width: 800px) {
+  .intro-page {
+    gap: 3.2rem;
+    padding: var(--saito-space-xl) 1.6rem 9rem;
+  }
+
+  .intro-page table,
+  .intro-page thead,
+  .intro-page tbody {
+    display: block;
+  }
+
+  .intro-page tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .intro-page .corner {
+    display: none;
+  }
+
+  .intro-page tbody th {
+    grid-column: 1 / -1;
+    width: auto;
+    padding: 1.6rem 0 0.8rem;
+    border: 0;
+    font-size: 1.8rem;
+  }
+
+  .intro-page thead th,
+  .intro-page tbody td {
+    padding: 1.2rem 1.4rem;
+  }
+
+  .intro-page table {
+    font-size: 1.55rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .intro-page .actions button {
+    width: 100%;
+  }
+
+  .intro-page thead th,
+  .intro-page tbody td {
+    padding: 1rem;
+  }
+}
+
+.intro-page .legal {
+  color: var(--saito-muted-foreground);
+  font-size: 1.4rem;
+}
+
+.intro-page .legal a + a {
+  margin-left: 1.6rem;
+}
