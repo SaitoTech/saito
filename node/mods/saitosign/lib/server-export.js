@@ -3,6 +3,9 @@ const { allActionsSigned } = require('./auth');
 const { createPrepareTransaction, readPrepareTransaction } = require('./transaction');
 const { zipDocumentTransaction, zipPackage } = require('./archive');
 const { uploaderKey } = require('./signature-merge');
+const { verifyChainProof } = require('./chain-proof');
+const { rememberFiles } = require('./file-check');
+const { createHash } = require('crypto');
 
 async function buildServerDocumentArchive(app, record, tx = null, options = {}) {
   const transaction = tx || await createPrepareTransaction(app, record);
@@ -18,14 +21,17 @@ async function buildServerDocumentArchive(app, record, tx = null, options = {}) 
   const files = [['signed.pdf', 'document'], ['certificate.pdf', 'certificate']];
   if (options.part === 'both') files.push(['signed-with-certificate.pdf', 'both']);
   const entries = [];
+  const made = [];
   try {
     for (const [name, part] of files) {
-      entries.push({ name, data: await new PDF(app).generateCompletedPDF(record, { ...options, part }) });
+      const data = await new PDF(app).generateCompletedPDF(record, { ...options, part });
+      entries.push({ name, data });
+      made.push({ part, hash: createHash('sha256').update(data).digest('hex') });
     }
   } catch (err) {
     throw new Error(`The completed PDF could not be generated: ${err.message}`);
   }
-  return zipDocumentTransaction(app, record, transaction, entries);
+  return { ...(await zipDocumentTransaction(app, record, transaction, entries)), made };
 }
 
 async function handleCompletedExportRequest(mod, data, tx) {
@@ -45,7 +51,15 @@ async function handleCompletedExportRequest(mod, data, tx) {
     return { success: false, error: 'The document does not have valid signatures from every required signer.' };
   }
   try {
+    // Another server's blockchain ID is left off: this server cannot answer
+    // for it, and a check there would not know the PDF made here.
+    const ours = verifyChainProof(mod.app, record)
+      && record.chainProof.publickey === String(mod.publicKey || await mod.app.wallet.getPublicKey()).trim();
+    if (!ours) delete record.chainProof;
     const archive = await buildServerDocumentArchive(mod.app, record, null, { timeZone: data?.time_zone, part: data?.part });
+    // Before the file is handed over: a download the check page does not know
+    // would be called altered.
+    if (ours) await rememberFiles(mod, record.chainProof.id, archive.made);
     return {
       success: true,
       filename: archive.filename,

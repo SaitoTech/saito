@@ -419,6 +419,19 @@ class SaitoSignDatabase {
     return rows[0] || null;
   }
 
+  async saveFile(file, now = Date.now()) {
+    await this.run(
+      `INSERT OR IGNORE INTO satosign_files (file_hash, proof_id, part, created_at)
+       VALUES ($file_hash, $proof_id, $part, $created_at)`,
+      { $file_hash: file.file_hash, $proof_id: file.proof_id, $part: file.part, $created_at: now }
+    );
+  }
+
+  async readFile(fileHash) {
+    const rows = await this.query('SELECT * FROM satosign_files WHERE file_hash = $file_hash LIMIT 1', { $file_hash: fileHash });
+    return rows[0] || null;
+  }
+
   // Only entries this server made itself, with the fingerprints it made them
   // for. After a reorganisation the latest block is the right one.
   async confirmProof(proofId, block) {

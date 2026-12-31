@@ -160,9 +160,15 @@ test('deleting a finished document leaves its blockchain proof, still readable s
   const saved = await mod.database.saveDocument({ document: { name: 'A.pdf' }, users: [], actions: [] }, { expiresAt: now + HOUR });
   await mod.database.saveProof({ id, document_hash: 'd1', record_hash: 'r1', tx_data: 'tx' }, now);
   await mod.database.confirmProof(id, { document_hash: 'd1', record_hash: 'r1', block_id: 7, block_hash: 'bh', block_time: now });
+  await mod.database.saveFile({ file_hash: 'cd'.repeat(32), proof_id: id, part: 'document' }, now);
   await sweepDocuments(mod, now + 6 * 366 * 24 * HOUR);
   assert.equal(await mod.database.readRow(saved.document_id), null);
   const page = await proofPage(mod, id);
   assert.equal(page.status, 200);
   assert.match(page.html, /Recorded on the Saito blockchain/);
+  const { checkFile } = require(lib + 'file-check');
+  assert.deepEqual(await checkFile(mod, 'cd'.repeat(32), id), { match: true, part: 'signed document', id, same: true, recorded: true });
+  assert.equal((await checkFile(mod, 'cd'.repeat(32), 'ef'.repeat(64))).same, false);
+  assert.deepEqual(await checkFile(mod, 'ce'.repeat(32), id), { match: false });
+  assert.deepEqual(await checkFile(mod, "' OR 1=1", id), { match: false });
 });

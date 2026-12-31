@@ -191,7 +191,7 @@ class PDF {
       y -= used + 5;
     });
     if (chain) {
-      y = drawParagraph(page, 'The blockchain ID is the public entry for this document on the Saito blockchain. Click it to check the record.', margin + 78, y, 430, italic, 9, 12, rgb(0.4, 0.42, 0.46));
+      y = drawParagraph(page, 'The blockchain ID is the public entry for this document on the Saito blockchain. Click it to see the record, and to check that a PDF has not been changed.', margin + 78, y, 430, italic, 9, 12, rgb(0.4, 0.42, 0.46));
     }
     y -= 14;
 
@@ -369,7 +369,8 @@ class PDF {
       const lines = [
         `Signer name (as recorded): ${name}`,
         `Email: ${String(user?.email || 'Unavailable')}${emailProof ? ` (confirmed by email; record signed by SaitoSign server ${emailProof.serverKey})` : ' (not confirmed)'}`,
-        `Public key: ${String(user?.publickey || 'Unavailable')}`,
+        // Only a signer's key is covered by the server's seal.
+        ...(signs ? [`Public key: ${String(user?.publickey || 'Unavailable')}`] : []),
         ...(signs ? [`Finished signing: ${finishedDates[index] ? `${bothTimes(finishedDates[index], timeZone)} (${finishedDates[index].toISOString()})` : 'Not recorded'}`] : []),
         `Cryptographic record: ${signerEvidencePath(users, index)}signatures.json`,
         ...mine.map((action) => {

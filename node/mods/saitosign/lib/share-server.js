@@ -3,6 +3,7 @@ const { buttonEmail, sender } = require('./share-email');
 const { SHARE_RETENTION_MS, retentionPhrase, recipientList, invalidRecipients, normalizeEmail, shareLink, recipientLink, sameToken } = require('./share-protocol');
 const { allActionsSigned, createServerFinalization, stampSignerCompletion } = require('./auth');
 const { createChainProof, sendChainProof } = require('./chain-proof');
+const { rememberFiles } = require('./file-check');
 const { safeZone, signingDeadline, deadlineText } = require('./deadline');
 const {
   commitCanonicalMerge,
@@ -235,6 +236,7 @@ async function mergeShare(mod, id, share, data, tx, password) {
   }
   let merged;
   let proofTx = null;
+  let made = [];
   const now = Date.now();
   try {
     const { zipPackage } = require('./archive');
@@ -288,6 +290,7 @@ async function mergeShare(mod, id, share, data, tx, password) {
         const serverExportModule = await import(/* webpackIgnore: true */ './server-export.js');
         const serverExport = serverExportModule.default || serverExportModule;
         const archive = await serverExport.buildServerDocumentArchive(mod.app, record);
+        made = archive.made || [];
         const packed = zipPackage(archive.bytes);
         if (!encrypted) {
           return packed;
@@ -323,6 +326,10 @@ async function mergeShare(mod, id, share, data, tx, password) {
     } catch (err) {
       console.error('SaitoSign blockchain entry was not sent; it will be tried again:', err?.message || err);
     }
+  }
+  if (merged.stored && merged.finalizedNow && merged.record.chainProof) {
+    await rememberFiles(mod, merged.record.chainProof.id, made)
+      .catch((err) => console.error('SaitoSign could not note the finished files:', err?.message || err));
   }
   if (merged.stored && merged.finalizedNow) {
     const party = merged.record?.users?.[merged.slot];

@@ -26,7 +26,7 @@ const { verifyEmail, signEmailVerification, myKeychainEmail, rememberVerifiedEma
 const { loadDraft, saveDraft, clearDraft, claimDraft } = require('./lib/draft');
 const { askPdfPassword } = require('./lib/ui/pdf-password');
 const { sweepDocuments, extendPage } = require('./lib/share-expiry');
-const { verifyChainProof, confirmChainProof, resendChainProofs, proofPage } = require('./lib/chain-proof');
+const { verifyChainProof, confirmChainProof, resendChainProofs, proofPage, checkPage } = require('./lib/chain-proof');
 const { issueCode, redeemCode } = require('./lib/email-code');
 const {
   recoveryPlan,
@@ -1251,6 +1251,22 @@ class SaitoSign extends ModTemplate {
     };
     expressapp.get('/' + slug + '/extend', extend(false));
     expressapp.post('/' + slug + '/extend', extend(true));
+
+    // "Is this PDF unchanged?" The page sends the file's SHA-256, not the file.
+    expressapp.get('/' + slug + '/check', function (req, res) {
+      res.setHeader('Content-type', 'text/html; charset=UTF-8');
+      res.send(checkPage());
+    });
+    expressapp.get('/' + slug + '/check/:hash', async function (req, res) {
+      res.setHeader('Cache-Control', 'no-store');
+      try {
+        const { checkFile } = require('./lib/file-check');
+        res.json(await checkFile(mod_self, req.params.hash, String(req.query.id || '')));
+      } catch (err) {
+        console.error('SaitoSign could not check a PDF:', err?.message || err);
+        res.status(500).json({ error: true });
+      }
+    });
 
     // The link behind the blockchain ID printed on a signed PDF.
     expressapp.get('/' + slug + '/proof/:id', async function (req, res) {

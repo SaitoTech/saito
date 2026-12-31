@@ -7,6 +7,8 @@
 const ROWS = [
   ['Proof of signing', 'Recorded on the public Saito blockchain, with a blockchain ID on every page of the signed PDF that anyone can click and check.',
     "An ID on the document that leads to a record in the provider's own system."],
+  ['Spotting a changed PDF', 'Drop the PDF on our check page. It tells you at once whether it is the exact file made after everyone signed. The PDF stays on your device.',
+    'A digital seal inside the PDF shows changes when it is opened in a program such as Adobe Reader.'],
   ['Price', 'Free. No subscription.',
     'A paid plan to keep sending, often with a limit on how many documents.'],
   ['Getting started', 'No account and no password. Open the page and add your document.',
@@ -54,7 +56,7 @@ module.exports = function introTemplate() {
 
       <section class="chain">
         <h2>Proof on the Saito blockchain</h2>
-        <p>When everyone has signed, a fingerprint of the document and its signatures is recorded on the public Saito blockchain. The blockchain ID is printed on every page of the signed PDF. Click it to see the record and when it was made. Your document, name and email never go on the blockchain.</p>
+        <p>When everyone has signed, a fingerprint of the document and its signatures is recorded on the public Saito blockchain. The blockchain ID is printed on every page of the signed PDF. Click it to see when the document was recorded, and to check that your PDF has not been changed. Your document, name and email never go on the blockchain.</p>
       </section>
 
       <section class="compare" aria-labelledby="saitosign-compare">

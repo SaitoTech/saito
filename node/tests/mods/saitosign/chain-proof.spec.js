@@ -123,3 +123,15 @@ test('the public page shows the block, and says so when an ID is unknown', async
   row.block_id = null;
   assert.match((await chain.proofPage(mod, ID)).html, /On its way/);
 });
+
+test('the same record always gives the same file, and another record a different one', async () => {
+  const app = createApp();
+  const record = await signedRecord(app);
+  await chain.createChainProof(app, record, 'server', 'https://example.com');
+  for (const part of ['document', 'certificate', 'both']) {
+    const [one, two, elsewhere] = await Promise.all(['America/Vancouver', 'America/Vancouver', 'Asia/Tokyo'].map(async (timeZone) => (
+      Buffer.from(await new PDF(app).generateCompletedPDF(copy(record), { part, timeZone })))));
+    assert.ok(one.equals(two), part);
+    if (part !== 'document') assert.ok(!one.equals(elsewhere), part);
+  }
+});

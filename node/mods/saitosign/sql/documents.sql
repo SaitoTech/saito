@@ -45,3 +45,12 @@ CREATE TABLE IF NOT EXISTS satosign_proofs (
   block_hash TEXT,
   block_time INTEGER
 );
+
+-- SHA-256 of every finished PDF this server made, so the public check page can
+-- tell the exact file from an altered one. Also kept after deletion.
+CREATE TABLE IF NOT EXISTS satosign_files (
+  file_hash TEXT PRIMARY KEY,
+  proof_id TEXT NOT NULL,
+  part TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
