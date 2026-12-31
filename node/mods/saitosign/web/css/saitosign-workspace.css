@@ -331,6 +331,7 @@
 .workspace .stage {
   position: relative;
   display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -352,27 +353,18 @@
   min-height: 100%;
 }
 
+/* QA 23 Dec: the page and zoom controls floated over the page and covered
+   signature boxes at the top right. They now have their own row above it. */
 .workspace .reader {
-  position: absolute;
-  top: 1.2rem;
-  right: 1.2rem;
-  left: auto;
+  position: relative;
   z-index: 4;
+  order: -1;
   display: flex;
-  flex-direction: column;
-  gap: var(--saito-space-xs);
-  padding: var(--saito-space-sm);
-  border: 1px solid var(--saito-border);
-  border-radius: var(--saito-radius);
-  background: color-mix(in srgb, var(--saito-card) 92%, transparent);
-  box-shadow: var(--saito-elevation-2);
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-}
-
-.workspace .reader.moving {
-  cursor: grabbing;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--saito-space-sm);
+  padding-bottom: var(--saito-space-xs);
 }
 
 .workspace .reader .pages,
@@ -402,19 +394,19 @@
   cursor: default;
 }
 
-.workspace .reader .zoom {
-  width: 100%;
-}
-
-.workspace .reader [data-reader-menu] {
-  margin-left: auto;
-}
-
 .workspace .reader .tools {
+  position: absolute;
+  top: 100%;
+  right: 0;
   display: flex;
   flex-direction: column;
   gap: var(--saito-space-xs);
-  width: 100%;
+  min-width: 18rem;
+  padding: var(--saito-space-sm);
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: var(--saito-card);
+  box-shadow: var(--saito-elevation-2);
 }
 
 .workspace .reader .tools .tool {
@@ -843,4 +835,61 @@
 /* The first row also holds the SIGN button, so let "page 1" wrap, not vanish. */
 .workspace .field-list .row .label {
   white-space: normal;
+}
+
+/* Password for a locked PDF. */
+.saitosign-pdf-password {
+  width: min(42rem, 90vw);
+  padding: 2.4rem;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: var(--saito-card);
+  color: var(--saito-foreground);
+  font-size: 1.5rem;
+  line-height: 1.45;
+}
+
+.saitosign-pdf-password::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.saitosign-pdf-password p {
+  margin: 1rem 0;
+  overflow-wrap: anywhere;
+}
+
+.saitosign-pdf-password .hint {
+  color: var(--saito-muted-foreground);
+  font-size: 1.3rem;
+}
+
+.saitosign-pdf-password .wrong {
+  color: #ff8a80;
+}
+
+.saitosign-pdf-password .wrong:empty {
+  display: none;
+}
+
+.saitosign-pdf-password input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0.4rem;
+  padding: 0.9rem;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: var(--saito-background);
+  color: inherit;
+  font: inherit;
+}
+
+.saitosign-pdf-password .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+}
+
+.saitosign-pdf-password button {
+  width: auto;
+  padding: 0.9rem 1.8rem;
 }

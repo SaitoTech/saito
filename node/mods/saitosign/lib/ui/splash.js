@@ -10,11 +10,13 @@ class Splash {
     this.mod = mod;
     this.main = main;
     this.notice = '';
+    this.finished = null;
     this.staged = [];
     this.drag_index = -1;
   }
 
   clearStaged() {
+    this.finished = null;
     this.staged = [];
     this.drag_index = -1;
   }
@@ -29,6 +31,7 @@ class Splash {
     this.app.browser.replaceElementContentBySelector(
       SplashTemplate({
         notice: this.notice,
+        finished: this.finished,
         files: this.staged.map((file) => ({ name: file.name || 'document.pdf' })),
         celebrate: Boolean(options.celebrate),
         freshIndex: Number.isInteger(options.freshIndex) ? options.freshIndex : -1
@@ -251,6 +254,7 @@ class Splash {
   stagePdf(file) {
     const celebrate = this.staged.length === 0;
     this.notice = '';
+    this.finished = null;
     this.staged.push(file);
     this.render({ celebrate, freshIndex: this.staged.length - 1 });
   }

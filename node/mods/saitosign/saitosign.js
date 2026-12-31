@@ -24,6 +24,8 @@ const HomePage = require('./index');
 const { CHOOSE_MESSAGE } = require('./lib/upload');
 const { verifyEmail, signEmailVerification, myKeychainEmail, rememberVerifiedEmails, documentUnchanged, createCreatorProof, verifyCreatorProof, finalizeDocument, verifyFinalization, signingConfigurationError, requireEmailVerification, walletKeys, rememberAcceptedSignatures, allActionsSigned, verifyServerAttestation } = require('./lib/auth');
 const { loadDraft, saveDraft, clearDraft, claimDraft } = require('./lib/draft');
+const { askPdfPassword } = require('./lib/ui/pdf-password');
+const { sweepDocuments, extendPage } = require('./lib/share-expiry');
 const { issueCode, redeemCode } = require('./lib/email-code');
 const {
   recoveryPlan,
@@ -218,9 +220,7 @@ class SaitoSign extends ModTemplate {
     if (!app.BROWSER) {
       this.database = new SaitoSignDatabase(app, this);
       await this.database.ensureSchema();
-      try {
-        await this.database.deleteExpiredDocuments();
-      } catch (err) {}
+      this.watchDeadlines();
     }
 
     if (this.browser_active) {
@@ -919,7 +919,7 @@ class SaitoSign extends ModTemplate {
 
     let next;
     try {
-      next = await openPdfs(list);
+      next = await openPdfs(list, { askPassword: askPdfPassword });
       next.creator = String(this.app.wallet?.publicKey || '').trim();
       await createCreatorProof(this.app, next, next.creator);
     } catch (err) {
@@ -1093,6 +1093,24 @@ class SaitoSign extends ModTemplate {
     return 1;
   }
 
+  // Every hour: delete expired documents and warn senders. The first run
+  // waits a minute, so the mail service is ready.
+  watchDeadlines() {
+    const run = async () => {
+      if (this.sweeping) return;
+      this.sweeping = true;
+      try {
+        await sweepDocuments(this);
+      } catch (err) {
+        console.error('SaitoSign clean-up failed:', err?.message || err);
+      } finally {
+        this.sweeping = false;
+      }
+    };
+    setTimeout(run, 60 * 1000).unref?.();
+    setInterval(run, 60 * 60 * 1000).unref?.();
+  }
+
   async receiveVerifyEmail(data) {
     const email = String(data.email || '').trim();
     const publickey = String(data.publickey || data.publicKey || '').trim();
@@ -1128,7 +1146,7 @@ class SaitoSign extends ModTemplate {
         publickey: serverkey
       };
     } catch (err) {
-      return { success: false };
+      return { success: false, mail_failed: true };
     }
   }
 
@@ -1182,6 +1200,28 @@ class SaitoSign extends ModTemplate {
     for (const dir of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
       expressapp.use(pdfRoute + dir, express.static(path.join(pdfRoot, dir)));
     }
+
+    // Opens password-locked PDFs in the sender's browser. Found by path, since
+    // require.resolve would pull the library into the browser bundle.
+    expressapp.get('/' + slug + '/unlock/pdf-lib.esm.min.js', function (req, res) {
+      res.type('text/javascript');
+      res.sendFile(path.join(pdfRoot, '..', '@cantoo', 'pdf-lib', 'dist', 'pdf-lib.esm.min.js'));
+    });
+
+    // The sender's "more time" link. Opening it shows a button; only pressing
+    // the button extends.
+    const extend = (confirm) => async function (req, res) {
+      res.setHeader('Content-type', 'text/html; charset=UTF-8');
+      res.setHeader('Cache-Control', 'no-store');
+      try {
+        res.send(await extendPage(mod_self, { id: String(req.query.id || ''), key: String(req.query.key || ''), confirm }));
+      } catch (err) {
+        console.error('SaitoSign could not extend a document:', err?.message || err);
+        res.status(500).send('Something went wrong. Please try again in a minute.');
+      }
+    };
+    expressapp.get('/' + slug + '/extend', extend(false));
+    expressapp.post('/' + slug + '/extend', extend(true));
 
     expressapp.get(['/' + slug, '/' + slug + '/'], function (req, res) {
       res.setHeader('Content-type', 'text/html');

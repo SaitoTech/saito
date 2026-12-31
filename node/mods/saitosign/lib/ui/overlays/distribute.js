@@ -315,7 +315,9 @@ class ShareFlow {
       originator_email: (isEmailAddress(view.senderEmail) ? view.senderEmail : '') || originator.email || '',
       document_name: filename,
       tier: record?.metadata?.tier,
-      client_key: view.clientKey
+      client_key: view.clientKey,
+      time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      asks: { photo: record?.metadata?.verification?.photo === true, passport: record?.metadata?.verification?.passport === true }
     };
     let serial = view.prepared?.serial || '';
     try {
@@ -361,6 +363,7 @@ class ShareFlow {
     };
     rememberAcceptedSignatures(this.mod.share, record);
     view.stored = true;
+    view.expiresAt = Number(created.expires_at) || 0;
     view.link = created.link || '';
     this.setWorking('Sending invitation emails...');
     await this.pause();

@@ -69,7 +69,7 @@ const TIPS = {
 
 const FAQ = [
   ['Is this legally binding?', 'Electronic signatures are accepted for most agreements in most countries. Some documents (for example certain property transfers or wills) may need a wet signature or witness. If in doubt, ask your lawyer.'],
-  ['Where is my document stored?', `If you send by link, an encrypted copy is kept on the SaitoSign server for ${retentionPhrase()} and then deleted. If you export the file instead, it never leaves your hands.`],
+  ['Where is my document stored?', `If you send by link, a copy is kept on the SaitoSign server. Signers have 5 business days, and the sender can give them more. Once everyone has signed, it is deleted after ${retentionPhrase()}. If you export the file instead, it never leaves your hands.`],
   ['What does the blockchain record prove?', 'Each signature is tied to a cryptographic key and to the exact version of the document. Anyone can later check that the document has not been changed and who signed it.'],
   ['I started on my phone. Can I finish on my laptop?', 'Yes. Open the same link on your laptop and confirm your email address again. Your place will move to that device.'],
   ['The link has expired. What now?', 'Ask the sender to send the document again.'],

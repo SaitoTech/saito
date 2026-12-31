@@ -28,4 +28,20 @@ function buttonEmail({ before = [], button, link, after = [] }) {
   return { text, html, ishtml: true };
 }
 
-module.exports = { buttonEmail, escapeHTML };
+const NO_REPLY = 'no-reply@saito.tech';
+
+// Who an email is from. The address stays Saito's own, because mail that
+// claims to come from the user's Gmail address would look forged; the name
+// says who asked, and replies go to that person.
+function sender({ name = '', email = '' } = {}) {
+  const shown = String(name).replace(/[\u0000-\u001f\u007f"<>\\,;:()[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const known = shown && !shown.includes('@') && shown !== 'A SaitoSign user';
+  const address = String(email).trim();
+  return {
+    from: known ? `"${shown} via SaitoSign" <${NO_REPLY}>` : `SaitoSign <${NO_REPLY}>`,
+    ...(/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(address) ? { replyTo: address } : {}),
+    trackLinks: false
+  };
+}
+
+module.exports = { buttonEmail, escapeHTML, sender };

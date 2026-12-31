@@ -30,8 +30,8 @@ test('the finished share screen is a confirmation without a step title', () => {
   assert.match(failed.body, /SaitoSign could not send the invitation emails\./);
   assert.doesNotMatch(failed.body, /You can still share the document using the link below/);
   assert.doesNotMatch(failed.body, /Invitation emails have been sent/);
-  assert.match(success.body, /You may also send others the above link \(valid for 30 days\)\./);
-  assert.match(failed.body, /Share this link instead \(valid for 30 days\)/);
+  assert.match(success.body, /You may also send others the above link \(valid for 5 business days\)\./);
+  assert.match(failed.body, /Share this link instead \(valid for 5 business days\)/);
   assert.doesNotMatch(failed.body, /You may also send others the above link/);
   assert.doesNotMatch(success.body, /available for 2 days, then deleted/);
   assert.doesNotMatch(success.body, /download a backup/);
@@ -49,8 +49,8 @@ test('the readiness screen invites recipients directly', () => {
   });
   assert.equal(slide.title, 'Ready to share document?');
   assert.match(slide.subtitle, /invitation with a link to access this document and verify their email address/);
-  assert.match(slide.subtitle, /valid for 30 days/);
-  assert.match(slide.subtitle, /delete the document and its associated information/);
+  assert.match(slide.subtitle, /5 business days/);
+  assert.match(slide.subtitle, /Unsigned documents are then deleted/);
   assert.match(slide.body, /ada@example.com/);
   assert.doesNotMatch(slide.body, /Encrypt document with password|data-share-protect|data-share-password/);
   assert.doesNotMatch(slide.body, /download a backup/);
@@ -249,4 +249,33 @@ test('after sending, the invited addresses are listed so a typo can be seen', ()
   assert.doesNotMatch(body, /ada@example\.com/);
   const failed = shareFlowSlide({ step: 'share-sent', shareView: { ...view, outcome: 'stored' } });
   assert.doesNotMatch(failed.body, /hockeyrvsps@example\.com/);
+});
+
+test('signing ends with where the signed copy and the proof are', () => {
+  const { signatureUploadedSlide } = require('../../../mods/saitosign/lib/ui/overlays/publish.share');
+  const you = { index: 0, email: 'ada@example.com' };
+  const last = signatureUploadedSlide({ you, documentComplete: true, emailNotice: '' }).body;
+  assert.match(last, /All done\. Everyone has signed\./);
+  assert.match(last, /Check your email\. We sent <strong>ada@example\.com<\/strong>/);
+  assert.ok(last.indexOf('Check your email') < last.indexOf('download-completed'));
+  const earlier = signatureUploadedSlide({ you, documentComplete: false, emailNotice: '' }).body;
+  assert.match(earlier, /You're done for now/);
+  assert.doesNotMatch(earlier, /Check your email|download-completed/);
+  // A sender who does not sign is told the same after sending.
+  const sent = shareFlowSlide({ step: 'share-sent', shareView: { outcome: 'success', senderEmail: 'sam@example.com', recipients: [] } }).body;
+  assert.match(sent, /we'll email <strong>sam@example\.com<\/strong>/);
+});
+
+test('the start page says what happened to the document that was just finished', () => {
+  const splash = require('../../../mods/saitosign/lib/ui/splash.template');
+  const note = { name: '<b>Offer.pdf', email: 'ada@example.com', emailed: true, link: 'https://saito.example/saitosign?share=a' };
+  const complete = splash({ finished: { ...note, stage: 'complete' } });
+  assert.match(complete, /&lt;b&gt;Offer\.pdf has been signed by everyone/);
+  assert.match(complete, /Check your email\. We sent <strong>ada@example\.com/);
+  assert.match(complete, /href="https:\/\/saito\.example\/saitosign\?share=a">Open the signed document/);
+  assert.match(splash({ finished: { ...note, stage: 'complete', emailed: false } }), /email could not be sent/);
+  assert.match(splash({ finished: { ...note, stage: 'signed' } }), /When everyone else has signed, we'll email/);
+  assert.match(splash({ finished: { ...note, stage: 'sent', link: '' } }), /has been sent for signing/);
+  assert.doesNotMatch(splash({}), /class="finished"/);
+  assert.doesNotMatch(splash({ finished: { ...note, stage: 'complete' }, files: [{ name: 'Next.pdf' }] }), /class="finished"/);
 });
