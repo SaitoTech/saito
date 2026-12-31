@@ -21,7 +21,7 @@ const ROWS = [
     "On the provider's servers, which seal the finished document with the provider's own certificate."],
   ['Who holds the proof', 'You do. The signing record you download shows who signed, when, and that nothing was changed. Any Saito server running SaitoSign can check it.',
     "You get the document and a certificate. The full history stays in the provider's system."],
-  ['If a court asks the company', 'Once a document is deleted from our server, only its fingerprint is left, which cannot be turned back into the document. The people who signed can still be asked for their own copies.',
+  ['If a court asks the company', 'Once a document is deleted from our server, we no longer have it to hand over. The proof is not deleted: anyone with the signed PDF can still click its blockchain ID and see the record. The people who signed can still be asked for their own copies.',
     'For as long as the provider holds the document, it can be ordered to produce it.']
 ];
 

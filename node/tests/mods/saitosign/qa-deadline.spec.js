@@ -151,3 +151,18 @@ test('documents sent before deadlines existed start their five days now', async 
   assert.equal((await mod.database.getDocumentMetadata(doc.document_id)).expires_at, signingDeadline(now, 'UTC'));
   assert.equal(mail.length, 0);
 });
+
+test('deleting a finished document leaves its blockchain proof, still readable six years later', async () => {
+  const { proofPage } = require(lib + 'chain-proof');
+  const { mod } = server();
+  const now = Date.now();
+  const id = 'ab'.repeat(64);
+  const saved = await mod.database.saveDocument({ document: { name: 'A.pdf' }, users: [], actions: [] }, { expiresAt: now + HOUR });
+  await mod.database.saveProof({ id, document_hash: 'd1', record_hash: 'r1', tx_data: 'tx' }, now);
+  await mod.database.confirmProof(id, { document_hash: 'd1', record_hash: 'r1', block_id: 7, block_hash: 'bh', block_time: now });
+  await sweepDocuments(mod, now + 6 * 366 * 24 * HOUR);
+  assert.equal(await mod.database.readRow(saved.document_id), null);
+  const page = await proofPage(mod, id);
+  assert.equal(page.status, 200);
+  assert.match(page.html, /Recorded on the Saito blockchain/);
+});
