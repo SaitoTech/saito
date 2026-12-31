@@ -110,6 +110,11 @@ class Splash {
       learn.onclick = () => this.main.showFaq();
     }
 
+    const compare = document.querySelector('.splash [data-intro]');
+    if (compare) {
+      compare.onclick = () => this.main.showIntro();
+    }
+
     document.querySelectorAll('.splash [data-remove-staged]').forEach((button) => {
       button.onclick = (event) => {
         event.preventDefault();

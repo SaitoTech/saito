@@ -1,8 +1,10 @@
 const Splash = require('./splash');
 const Faq = require('./faq');
+const Intro = require('./intro');
 const Workspace = require('./workspace');
 const Help = require('./help');
 const { hasPdf } = require('../document');
+const { introWanted, countIntroView, plainVisit } = require('../intro');
 
 class Main {
   constructor(app, mod) {
@@ -11,6 +13,8 @@ class Main {
     this.screen = 'splash';
     this.splash = new Splash(app, mod, this);
     this.faq = new Faq(app, mod, this);
+    this.intro = new Intro(app, mod, this);
+    this.introChecked = false;
     this.workspace = new Workspace(app, mod);
   }
 
@@ -46,8 +50,33 @@ class Main {
       return;
     }
 
+    if (this.screen === 'intro' || this.introDue()) {
+      this.showIntro();
+      return;
+    }
+
     this.screen = 'splash';
     this.splash.render();
+  }
+
+  // Decided once, on the first page of a visit, so finishing a document never
+  // leads back to the introduction.
+  introDue() {
+    if (this.introChecked) {
+      return false;
+    }
+    this.introChecked = true;
+    if (this.mod.shareLoad || this.mod.shareGate || this.splash.notice || this.splash.finished
+      || !plainVisit(window.location) || !introWanted()) {
+      return false;
+    }
+    countIntroView();
+    return true;
+  }
+
+  showIntro() {
+    this.screen = 'intro';
+    this.intro.render();
   }
 
   showSplash() {

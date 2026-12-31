@@ -165,6 +165,7 @@ module.exports = function splashTemplate(view = {}) {
         <p class="more">
           Want to know more?
           <button type="button" class="saito-text-link" data-faq>Learn how SaitoSign works...</button>
+          <button type="button" class="saito-text-link" data-intro>Compare SaitoSign with other services</button>
         </p>
       </div>
     </main>
