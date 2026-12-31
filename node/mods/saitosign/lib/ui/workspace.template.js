@@ -159,6 +159,7 @@ function railHTML(view) {
     </div>
 
     <p class="guide">${guide}</p>
+    ${view.tools || ''}
     ${view.field_list.length > 0 ? fieldListHTML(view) : ''}
     ${notice}
     ${next}
@@ -194,7 +195,8 @@ function fieldsHTML(page) {
     `
     : '';
 
-  return placed + draft;
+  // Signing boxes come last, so they stay on top of marks.
+  return (page.marks || '') + placed + draft;
 }
 
 function pagesHTML(view) {

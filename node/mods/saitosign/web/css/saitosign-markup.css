@@ -1,0 +1,274 @@
+/* Tools beside the page, and the marks they make. */
+.workspace .rail.rail {
+  overflow-y: auto;
+}
+
+.workspace .rail.rail .field-list {
+  flex: 1 0 auto;
+  overflow: visible;
+}
+
+.workspace .tools-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.workspace .tools-panel .title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 1.6rem;
+}
+
+.workspace .tools-panel .undo {
+  width: auto;
+  padding: 0.4rem 1rem;
+  border: 0;
+  background: none;
+  color: var(--saito-primary);
+  font: inherit;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+
+.workspace .tools-panel .undo:disabled {
+  visibility: hidden;
+}
+
+.workspace .tool-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+}
+
+.workspace .tool-grid button {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 4.4rem;
+  margin: 0;
+  padding: 0 1rem;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: var(--saito-background);
+  color: var(--saito-foreground);
+  font: inherit;
+  font-size: 1.4rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workspace .tool-grid button:hover {
+  border-color: var(--saito-primary);
+}
+
+.workspace .tool-grid button:focus-visible {
+  outline: 2px solid var(--saito-primary);
+  outline-offset: 2px;
+}
+
+.workspace .tool-grid button[aria-pressed='true'] {
+  border-color: var(--saito-primary);
+  background: color-mix(in srgb, var(--saito-primary) 20%, var(--saito-background));
+}
+
+.workspace .tool-grid i {
+  flex: none;
+  width: 1.8rem;
+  text-align: center;
+}
+
+.workspace .tool-grid i.hollow {
+  -webkit-text-stroke: 1.5px var(--saito-foreground);
+  color: transparent;
+}
+
+.workspace svg.marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.workspace svg.marks text {
+  font-family: Arial, Helvetica, sans-serif;
+  white-space: pre;
+}
+
+.workspace svg.marks .highlight {
+  mix-blend-mode: multiply;
+}
+
+.workspace .mark {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed transparent;
+  border-radius: 2px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.workspace .mark:hover,
+.workspace .mark:focus-visible,
+.workspace .mark.selected {
+  border-color: var(--saito-primary);
+  outline: none;
+}
+
+.workspace .mark .handle {
+  position: absolute;
+  right: -0.9rem;
+  bottom: -0.9rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  box-sizing: border-box;
+  border: 2px solid var(--saito-primary);
+  border-radius: 2px;
+  background: #fff;
+  cursor: nwse-resize;
+}
+
+.workspace .moving-mark .mark.selected,
+.workspace .moving-mark .mark-bar {
+  opacity: 0;
+}
+
+.workspace .mark-bar {
+  position: absolute;
+  z-index: 7;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  width: max-content;
+  max-width: 96%;
+  margin-top: 1.2rem;
+  padding: 0.5rem;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: var(--saito-card);
+  box-shadow: var(--saito-elevation-2);
+  cursor: default;
+}
+
+.workspace .mark-bar.above {
+  margin: 0 0 0.8rem;
+}
+
+.workspace .mark-bar button {
+  width: auto;
+  min-width: 3.6rem;
+  height: 3.6rem;
+  margin: 0;
+  padding: 0 0.9rem;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: var(--saito-background);
+  color: var(--saito-foreground);
+  font: inherit;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+.workspace .mark-bar button:hover {
+  border-color: var(--saito-primary);
+}
+
+.workspace .mark-bar .color {
+  padding: 0;
+  background: radial-gradient(circle, var(--ink) 0 0.8rem, #fff 0.85rem 1rem, transparent 1.05rem);
+}
+
+.workspace .mark-bar .color.on {
+  border: 2px solid var(--saito-primary);
+}
+
+.workspace .mark-bar input {
+  box-sizing: border-box;
+  width: 5.4rem;
+  height: 3.6rem;
+  margin: 0;
+  padding: 0 0.4rem;
+  border: 1px solid var(--saito-border);
+  border-radius: var(--saito-radius);
+  background: var(--saito-background);
+  color: var(--saito-foreground);
+  font: inherit;
+  font-size: 1.4rem;
+  text-align: center;
+}
+
+.workspace textarea.mark-text {
+  position: absolute;
+  z-index: 6;
+  box-sizing: content-box;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  outline: 2px solid var(--saito-primary);
+  outline-offset: 3px;
+  background: rgb(255 255 255 / 85%);
+  font-family: Arial, Helvetica, sans-serif;
+  resize: none;
+}
+
+.workspace .fields.tool-on {
+  touch-action: none;
+}
+
+/* A signing box should not get in the way of a stroke that crosses it. */
+.workspace .fields.tool-on .field {
+  pointer-events: none;
+}
+
+@media (max-width: 800px) {
+  /* Across the whole page, so no button runs off the edge. */
+  .workspace .mark-bar {
+    right: 1% !important;
+    left: 1% !important;
+    width: auto;
+    max-width: none;
+  }
+
+  .workspace .tools-panel .title {
+    display: none;
+  }
+
+  .workspace .tools-panel {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .workspace .tool-grid {
+    display: flex;
+  }
+
+  .workspace .tool-grid button {
+    width: auto;
+    white-space: nowrap;
+  }
+}
+
+/* The hint above the tools is one or two lines; the tools should not jump. */
+.workspace .rail:has(.tools-panel) .guide {
+  min-height: 2.9em;
+}
+
+/* Continue stays in view, however long the list above it gets. */
+.workspace .rail.rail:has(.tools-panel) button.export {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  flex: none;
+  box-shadow: 0 0 0 1.2rem var(--saito-secondary);
+}

@@ -1,6 +1,7 @@
 const { looksDerived } = require('./known-signers');
 const { isProtectedPdf, describeProtectedPdf, unlockWithPassword } = require('./protected-pdf');
 const { copyVerification } = require('./verification-records');
+const { cleanMarkup } = require('./markup');
 
 const ACTION_TYPES = {
   signature: 'signature',
@@ -363,6 +364,9 @@ function copy(record) {
   if (record?.metadata && typeof record.metadata === 'object') {
     next.metadata = JSON.parse(JSON.stringify(record.metadata));
   }
+  if (Array.isArray(record?.markup) && record.markup.length) {
+    next.markup = cleanMarkup(record.markup);
+  }
   if (Array.isArray(record?.signerCompletions)) {
     next.signerCompletions = JSON.parse(JSON.stringify(record.signerCompletions));
   }
@@ -403,6 +407,9 @@ async function hydrate(saved) {
   record.edited = saved.edited === true || record.actions.length > 0;
   if (saved.metadata && typeof saved.metadata === 'object') {
     record.metadata = saved.metadata;
+  }
+  if (!record.finalized && Array.isArray(saved.markup)) {
+    record.markup = cleanMarkup(saved.markup);
   }
   if (Array.isArray(saved.signerCompletions)) {
     record.signerCompletions = JSON.parse(JSON.stringify(saved.signerCompletions));

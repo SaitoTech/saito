@@ -5,7 +5,11 @@ const { zipDocumentTransaction, zipPackage } = require('./archive');
 const { uploaderKey } = require('./signature-merge');
 const { verifyChainProof } = require('./chain-proof');
 const { rememberFiles } = require('./file-check');
-const { createHash } = require('crypto');
+const { webCrypto } = require('./email-code');
+
+async function sha256(data) {
+  return Buffer.from(await webCrypto().subtle.digest('SHA-256', data)).toString('hex');
+}
 
 async function buildServerDocumentArchive(app, record, tx = null, options = {}) {
   const transaction = tx || await createPrepareTransaction(app, record);
@@ -26,7 +30,7 @@ async function buildServerDocumentArchive(app, record, tx = null, options = {}) 
     for (const [name, part] of files) {
       const data = await new PDF(app).generateCompletedPDF(record, { ...options, part });
       entries.push({ name, data });
-      made.push({ part, hash: createHash('sha256').update(data).digest('hex') });
+      made.push({ part, hash: await sha256(data) });
     }
   } catch (err) {
     throw new Error(`The completed PDF could not be generated: ${err.message}`);

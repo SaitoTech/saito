@@ -25,6 +25,7 @@ const { CHOOSE_MESSAGE } = require('./lib/upload');
 const { verifyEmail, signEmailVerification, myKeychainEmail, rememberVerifiedEmails, documentUnchanged, createCreatorProof, verifyCreatorProof, finalizeDocument, verifyFinalization, signingConfigurationError, requireEmailVerification, walletKeys, rememberAcceptedSignatures, allActionsSigned, verifyServerAttestation } = require('./lib/auth');
 const { loadDraft, saveDraft, clearDraft, claimDraft } = require('./lib/draft');
 const { askPdfPassword } = require('./lib/ui/pdf-password');
+const { applyMarkup } = require('./lib/markup');
 const { sweepDocuments, extendPage } = require('./lib/share-expiry');
 const { verifyChainProof, confirmChainProof, resendChainProofs, proofPage, checkPage } = require('./lib/chain-proof');
 const { issueCode, redeemCode } = require('./lib/email-code');
@@ -990,7 +991,10 @@ class SaitoSign extends ModTemplate {
           this.main.fail(problem);
           return false;
         }
+        this.main.workspace?.markup.finishText();
+        const marked = await applyMarkup(document);
         const finalized = await finalizeDocument(this.app, document, walletKey);
+        if (marked) this.main.workspace?.pagesChanged();
         if (!finalized) {
           this.main.fail('This document could not be finalized.');
           return false;

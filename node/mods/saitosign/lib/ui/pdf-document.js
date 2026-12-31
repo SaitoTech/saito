@@ -2,6 +2,8 @@ const assetRoot = '/saitosign/pdfjs/';
 const documents = new Map();
 const jobs = new WeakMap();
 const shapes = new Map();
+const sizes = new Map();
+const texts = new Map();
 
 function bytesFromBase64(value) {
   const clean = String(value || '').replace(/\s/g, '');
@@ -56,6 +58,8 @@ function releaseDocuments() {
   });
   documents.clear();
   shapes.clear();
+  sizes.clear();
+  texts.clear();
 }
 
 function releasePage(pageEl) {
@@ -80,6 +84,41 @@ function releasePage(pageEl) {
 
 function pageShape(entry, localPage) {
   return shapes.get(`${documentKey(entry)}|${localPage}`) || 0;
+}
+
+// The page as it is seen, in points. Known once it has been drawn.
+function pageSize(entry, localPage) {
+  return sizes.get(`${documentKey(entry)}|${localPage}`) || null;
+}
+
+// Where the words are, so a strikeout can follow them. Level text only.
+async function pageText(entry, localPage) {
+  const key = `${documentKey(entry)}|${localPage}`;
+  if (texts.has(key)) return texts.get(key);
+  const pdf = await openDocument(entry);
+  const page = await pdf.getPage(localPage);
+  const [a, b, c, d, e, f] = page.getViewport({ scale: 1 }).transform;
+  const pen = document.createElement('canvas').getContext('2d');
+  pen.font = '100px Arial, Helvetica, sans-serif';
+  const items = (await page.getTextContent()).items.flatMap((item) => {
+    if (!String(item.str || '').trim()) return [];
+    const [ia, ib, ic, id, ie, jf] = item.transform;
+    const across = [a * ia + c * ib, b * ia + d * ib];
+    const up = [a * ic + c * id, b * ic + d * id];
+    if (Math.abs(across[1]) > Math.abs(across[0]) * 0.02 || across[0] <= 0) return [];
+    const x = a * ie + c * jf + e;
+    const base = b * ie + d * jf + f;
+    const size = Math.hypot(...up);
+    const whole = pen.measureText(item.str).width || 1;
+    const words = [...item.str.matchAll(/\S+/g)].map((word) => {
+      const left = pen.measureText(item.str.slice(0, word.index)).width / whole;
+      const right = pen.measureText(item.str.slice(0, word.index + word[0].length)).width / whole;
+      return [x + left * item.width, x + right * item.width];
+    });
+    return [{ base, size, top: base - size * 0.8, bottom: base + size * 0.22, words }];
+  });
+  texts.set(key, items);
+  return items;
 }
 
 async function paintPage(pageEl, entry, localPage) {
@@ -117,6 +156,7 @@ async function paintPage(pageEl, entry, localPage) {
   // The page's real shape: scans are often stored sideways, and pages in one
   // file can differ. Guessing it from the file text stretched them.
   const ratio_key = `${documentKey(entry)}|${localPage}`;
+  sizes.set(ratio_key, { width: unscaled.width, height: unscaled.height });
   const shape = unscaled.width / unscaled.height;
   if (shapes.get(ratio_key) !== shape) {
     shapes.set(ratio_key, shape);
@@ -148,6 +188,8 @@ async function paintPage(pageEl, entry, localPage) {
 module.exports = {
   paintPage,
   pageShape,
+  pageSize,
+  pageText,
   releasePage,
   releaseDocuments
 };

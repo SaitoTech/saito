@@ -98,6 +98,7 @@ function canSignAction(app, action, user, record) {
 
 const { signerColor, initials, pagePoints, minimumBox, signatureText, widthForName } = require('../box-text');
 
+const { Markup } = require('./markup');
 const { askPdfPassword } = require('./pdf-password');
 
 const MIN_DRAG = 12;
@@ -134,6 +135,7 @@ class Workspace {
     this.arrived = null;
     this.overlay = null;
     this.publish = new PublishOverlay(app, mod);
+    this.markup = new Markup(this);
     this.listening = false;
     this.pending_scroll = false;
     this.scroll_field = null;
@@ -144,6 +146,20 @@ class Workspace {
     this.sign_guide = null;
     this.sign_guide_off = false;
     this.sign_guide_ready = false;
+  }
+
+  canEdit() {
+    return canConfigure(this.app, this.mod.document, this.mod);
+  }
+
+  // The PDF itself was replaced (marks drawn in or taken out): same page, new
+  // pictures. The dialog over the page stays as it is.
+  pagesChanged() {
+    this.markup.reset();
+    this.pending_scroll = true;
+    this.render();
+    const root = document.querySelector('.saito-container > .workspace');
+    if (root) this.scrollToPage(root, this.page);
   }
 
   offerWalletRestart(outcome) {
@@ -170,6 +186,7 @@ class Workspace {
   }
 
   show() {
+    this.markup.reset();
     this.page = 1;
     this.notice = '';
     this.placing = false;
@@ -264,6 +281,10 @@ class Workspace {
 
       const doc = this.mod.document;
       if (!doc) {
+        return;
+      }
+
+      if (this.markup.click(event)) {
         return;
       }
 
@@ -445,6 +466,9 @@ class Workspace {
     });
 
     root.addEventListener('change', (event) => {
+      if (this.markup.changed(event)) {
+        return;
+      }
       const page_input = event.target.closest('[data-page-input]');
       if (!page_input || !this.mod.document) {
         return;
@@ -475,6 +499,9 @@ class Workspace {
 
   beginSelection(event) {
     if (event.button !== 0) {
+      return;
+    }
+    if (this.markup.begin(event)) {
       return;
     }
     if (event.target.closest('[data-resize]')) {
@@ -518,6 +545,9 @@ class Workspace {
   }
 
   moveSelection(event, root) {
+    if (this.markup.move(event)) {
+      return;
+    }
     if (this.resize && this.resize.pointer === event.pointerId) {
       this.applyResize(event);
       return;
@@ -548,6 +578,9 @@ class Workspace {
   }
 
   endSelection(event, root) {
+    if (this.markup.end(event)) {
+      return;
+    }
     if (this.resize && this.resize.pointer === event.pointerId) {
       this.finishResize(event);
       return;
@@ -2119,6 +2152,7 @@ class Workspace {
       invitee_name: inviteeName,
       invitee_email: invitee ? maskAddress(invitee.user?.email) : '',
       can_edit: canConfigure(this.app, doc, this.mod),
+      tools: canConfigure(this.app, doc, this.mod) ? this.markup.toolsHTML() : '',
       finalized: doc.finalized === true,
       sent,
       verified: documentFullyVerified(this.app, doc),
@@ -2132,7 +2166,7 @@ class Workspace {
         ? (inviteeName
           ? `You have been asked to sign this document (${boxCount === 1 ? '1 signature' : `${boxCount} signatures`}). First we will email you a code to confirm it is you.`
           : 'You have been asked to sign this document. First we will email you a code to confirm it is you.')
-        : this.guideText(doc),
+        : (this.markup.guide() || this.guideText(doc)),
       placing: this.placing,
       adding_signer: this.adding_signer,
       known_signers: knownSigners(this.app),
@@ -2175,6 +2209,7 @@ class Workspace {
         return {
           page,
           editable: canConfigure(this.app, doc, this.mod),
+          marks: awaitingIdentity ? '' : this.markup.layerHTML(page),
           // QA 20 Dec: a signer also sees signatures other people have
           // already made (read-only), not just their own boxes. Before, the
           // other lines looked blank until the finished PDF.
@@ -2215,6 +2250,7 @@ class Workspace {
       }
       layer.classList.toggle('placing', view.placing);
       layer.classList.toggle('marking', view.can_edit);
+      layer.classList.toggle('tool-on', Boolean(this.markup.tool));
       const html = WorkspaceTemplate.fields(page);
       if (layer.dataset.markup === html) {
         return;
@@ -2272,6 +2308,10 @@ class Workspace {
         return false;
       }
     }
+    if (Boolean(rail.querySelector('.tools-panel')) !== Boolean(view.tools)) {
+      return false;
+    }
+    this.markup.syncTools(rail);
     const guideText = view.guide;
     const guide = rail.querySelector('.guide');
     if (!guide) {
@@ -2593,6 +2633,7 @@ class Workspace {
       return;
     }
     this.listening = true;
+    window.addEventListener('keydown', (event) => this.markup.key(event));
     window.addEventListener('resize', () => {
       const root = document.querySelector('.saito-container > .workspace');
       if (root) {

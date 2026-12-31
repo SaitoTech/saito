@@ -1,5 +1,6 @@
 const { copy, ACTION_TYPES } = require('./document');
 const { documentHash, verifyFinalization, verifyCreatorProof } = require('./auth');
+const { cleanMarkup } = require('./markup');
 const { copyVerification } = require('./verification-records');
 
 function SaitoTransaction() {
@@ -204,6 +205,9 @@ function readRecord(data) {
   };
   if (data.metadata && typeof data.metadata === 'object') {
     record.metadata = readShareMetadata(data.metadata);
+  }
+  if (!record.finalized && Array.isArray(data.markup)) {
+    record.markup = cleanMarkup(data.markup);
   }
   if (Array.isArray(data.signerCompletions)) {
     record.signerCompletions = JSON.parse(JSON.stringify(data.signerCompletions));
