@@ -406,6 +406,41 @@ class SaitoSignDatabase {
     await this.run('DELETE FROM satosign_documents WHERE document_id = $document_id', { $document_id: id });
   }
 
+  async saveProof(proof, now = Date.now()) {
+    await this.run(
+      `INSERT OR IGNORE INTO satosign_proofs (proof_id, document_hash, record_hash, tx_data, created_at)
+       VALUES ($proof_id, $document_hash, $record_hash, $tx_data, $created_at)`,
+      { $proof_id: proof.id, $document_hash: proof.document_hash, $record_hash: proof.record_hash, $tx_data: proof.tx_data, $created_at: now }
+    );
+  }
+
+  async readProof(proofId) {
+    const rows = await this.query('SELECT * FROM satosign_proofs WHERE proof_id = $proof_id LIMIT 1', { $proof_id: proofId });
+    return rows[0] || null;
+  }
+
+  // Only entries this server made itself, with the fingerprints it made them
+  // for. After a reorganisation the latest block is the right one.
+  async confirmProof(proofId, block) {
+    const known = await this.readProof(proofId);
+    if (!known || known.document_hash !== block.document_hash || known.record_hash !== block.record_hash || !(block.block_id > 0)) {
+      return false;
+    }
+    await this.run(
+      `UPDATE satosign_proofs SET block_id = $block_id, block_hash = $block_hash, block_time = $block_time
+        WHERE proof_id = $proof_id`,
+      { $block_id: block.block_id, $block_hash: block.block_hash, $block_time: block.block_time, $proof_id: proofId }
+    );
+    return true;
+  }
+
+  async listWaitingProofs(before) {
+    return this.query(
+      'SELECT * FROM satosign_proofs WHERE block_id IS NULL AND created_at < $before ORDER BY created_at LIMIT 100',
+      { $before: before }
+    );
+  }
+
   async readShare(documentId) {
     const rows = await this.query(
       `SELECT document_id, token, purpose, originator_name, originator_email,

@@ -26,6 +26,7 @@ const { verifyEmail, signEmailVerification, myKeychainEmail, rememberVerifiedEma
 const { loadDraft, saveDraft, clearDraft, claimDraft } = require('./lib/draft');
 const { askPdfPassword } = require('./lib/ui/pdf-password');
 const { sweepDocuments, extendPage } = require('./lib/share-expiry');
+const { verifyChainProof, confirmChainProof, resendChainProofs, proofPage } = require('./lib/chain-proof');
 const { issueCode, redeemCode } = require('./lib/email-code');
 const {
   recoveryPlan,
@@ -664,6 +665,7 @@ class SaitoSign extends ModTemplate {
       this.document.signerCompletions = result.signer_completions;
     }
     this.adoptServerFinalization(result.server_finalization);
+    this.adoptChainProof(result.chain_proof);
     return {
       ok: true,
       complete: result.complete === true,
@@ -691,6 +693,20 @@ class SaitoSign extends ModTemplate {
       delete record.serverFinalization;
     }
     return valid;
+  }
+
+  // The blockchain ID, kept only if the server vouches for it for this record.
+  adoptChainProof(proof) {
+    const record = this.document;
+    if (!record || !proof || typeof proof !== 'object' || record.chainProof) {
+      return false;
+    }
+    record.chainProof = { ...proof };
+    if (verifyChainProof(this.app, record)) {
+      return true;
+    }
+    delete record.chainProof;
+    return false;
   }
 
   setShareNotice(message) {
@@ -1093,6 +1109,18 @@ class SaitoSign extends ModTemplate {
     return 1;
   }
 
+  // Our own blockchain entries, once they are in a block.
+  async onConfirmation(blk, tx, conf) {
+    if (this.app.BROWSER || !this.database || Number(conf) !== 0) {
+      return;
+    }
+    try {
+      await confirmChainProof(this, blk, tx);
+    } catch (err) {
+      console.error('SaitoSign could not note a blockchain entry:', err?.message || err);
+    }
+  }
+
   // Every hour: delete expired documents and warn senders. The first run
   // waits a minute, so the mail service is ready.
   watchDeadlines() {
@@ -1101,6 +1129,7 @@ class SaitoSign extends ModTemplate {
       this.sweeping = true;
       try {
         await sweepDocuments(this);
+        await resendChainProofs(this);
       } catch (err) {
         console.error('SaitoSign clean-up failed:', err?.message || err);
       } finally {
@@ -1222,6 +1251,19 @@ class SaitoSign extends ModTemplate {
     };
     expressapp.get('/' + slug + '/extend', extend(false));
     expressapp.post('/' + slug + '/extend', extend(true));
+
+    // The link behind the blockchain ID printed on a signed PDF.
+    expressapp.get('/' + slug + '/proof/:id', async function (req, res) {
+      res.setHeader('Content-type', 'text/html; charset=UTF-8');
+      res.setHeader('Cache-Control', 'no-store');
+      try {
+        const page = await proofPage(mod_self, req.params.id);
+        res.status(page.status).send(page.html);
+      } catch (err) {
+        console.error('SaitoSign could not show a blockchain record:', err?.message || err);
+        res.status(500).send('Something went wrong. Please try again in a minute.');
+      }
+    });
 
     expressapp.get(['/' + slug, '/' + slug + '/'], function (req, res) {
       res.setHeader('Content-type', 'text/html');

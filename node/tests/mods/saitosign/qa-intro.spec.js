@@ -34,12 +34,13 @@ test('links from emails go straight to the document', () => {
   expect(plainVisit({ search: '', hash: '#verify=c' })).toBe(false);
 });
 
-test('it offers both ways on, and says on-chain proof is only planned', () => {
+test('it offers both ways on, and says the proof is on the Saito blockchain', () => {
   const html = introTemplate();
   expect(html).toContain('data-intro-start');
   expect(html).toContain('data-intro-dismiss');
-  expect(html).toContain('We plan to record a fingerprint');
-  expect(html).toContain('This is not available yet.');
+  expect(html).toContain('Proof on the Saito blockchain');
+  expect(html).not.toContain('Coming next');
+  expect(html).not.toContain('not available yet');
 });
 
 test('the deletion times on the page match the app', () => {

@@ -2,6 +2,7 @@ const { configuredPublicOrigin } = require('./recovery');
 const { buttonEmail, sender } = require('./share-email');
 const { SHARE_RETENTION_MS, retentionPhrase, recipientList, invalidRecipients, normalizeEmail, shareLink, recipientLink, sameToken } = require('./share-protocol');
 const { allActionsSigned, createServerFinalization, stampSignerCompletion } = require('./auth');
+const { createChainProof, sendChainProof } = require('./chain-proof');
 const { safeZone, signingDeadline, deadlineText } = require('./deadline');
 const {
   commitCanonicalMerge,
@@ -233,6 +234,7 @@ async function mergeShare(mod, id, share, data, tx, password) {
     return shareError(err?.message || 'The signed document could not be read.');
   }
   let merged;
+  let proofTx = null;
   const now = Date.now();
   try {
     const { zipPackage } = require('./archive');
@@ -246,7 +248,19 @@ async function mergeShare(mod, id, share, data, tx, password) {
       restart: data.restart_signer === true,
       // One clock reading, so the last signer's time equals the completion time.
       stamp: (record, slot) => stampSignerCompletion(mod.app, record, slot, serverKey, now),
-      finalize: (record) => createServerFinalization(mod.app, record, serverKey, now),
+      finalize: async (record) => {
+        const result = await createServerFinalization(mod.app, record, serverKey, now);
+        if (result.created) {
+          // Before the PDF is built, so the blockchain ID can be printed on it.
+          try {
+            proofTx = await createChainProof(mod.app, record, serverKey, configuredPublicOrigin(mod.app));
+          } catch (err) {
+            // A signed document must not fail because of the blockchain.
+            console.error('SaitoSign could not prepare the blockchain entry:', err?.message || err);
+          }
+        }
+        return result;
+      },
       readCanonical: async () => {
         const stored = await mod.database.getDocument(id);
         if (!stored) {
@@ -303,6 +317,13 @@ async function mergeShare(mod, id, share, data, tx, password) {
   const complete = merged.complete === true && allActionsSigned(mod.app, merged.record.actions, merged.record.users, merged.record) === true;
   let completionEmail = null;
   let notification = { attempted: false, failed: false };
+  if (merged.stored && merged.finalizedNow && proofTx && merged.record.chainProof) {
+    try {
+      await sendChainProof(mod, merged.record, proofTx);
+    } catch (err) {
+      console.error('SaitoSign blockchain entry was not sent; it will be tried again:', err?.message || err);
+    }
+  }
   if (merged.stored && merged.finalizedNow) {
     const party = merged.record?.users?.[merged.slot];
     completionEmail = await sendCompletionEmail(mod, share, merged.record, party?.email);
@@ -331,6 +352,7 @@ async function mergeShare(mod, id, share, data, tx, password) {
     // QA: hand the completion stamp back so the signer's own copy (and the
     // PDF they download straight away) shows when the signing finished.
     server_finalization: complete && merged.record?.serverFinalization ? merged.record.serverFinalization : null,
+    chain_proof: complete && merged.record?.chainProof ? merged.record.chainProof : null,
     signer_completions: merged.record?.signerCompletions || [],
     completion_email_sent: completionEmail?.sent || 0,
     notification_attempted: notification?.attempted === true,

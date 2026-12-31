@@ -1,9 +1,12 @@
 // What is said here must stay true of the app as it is today (checked against
 // the code on 31 Dec). Before changing a line, check the thing it describes:
-// deletion times in share-protocol.js and deadline.js, signing in auth.js.
+// deletion times in share-protocol.js and deadline.js, signing in auth.js, the
+// blockchain record in chain-proof.js.
 // The right-hand column describes what large services publish about
 // themselves; see SOURCES.
 const ROWS = [
+  ['Proof of signing', 'Recorded on the public Saito blockchain, with a blockchain ID on every page of the signed PDF that anyone can click and check.',
+    "An ID on the document that leads to a record in the provider's own system."],
   ['Price', 'Free. No subscription.',
     'A paid plan to keep sending, often with a limit on how many documents.'],
   ['Getting started', 'No account and no password. Open the page and add your document.',
@@ -16,9 +19,9 @@ const ROWS = [
     'Customer accounts and years of documents sit in one place, which makes it a target.'],
   ['How a signature is made', "On the signer's own device, with a private key that stays there. It is the same kind of key that protects a Saito blockchain wallet.",
     "On the provider's servers, which seal the finished document with the provider's own certificate."],
-  ['Who holds the proof', 'You do. Download the signed document, the certificate and the full signing record. Any Saito server that runs SaitoSign can check them.',
+  ['Who holds the proof', 'You do. The signing record you download shows who signed, when, and that nothing was changed. Any Saito server running SaitoSign can check it.',
     "You get the document and a certificate. The full history stays in the provider's system."],
-  ['If a court asks the company', 'Once a document is deleted from our server, there is nothing there to hand over. The people who signed can still be asked for their own copies.',
+  ['If a court asks the company', 'Once a document is deleted from our server, only its fingerprint is left, which cannot be turned back into the document. The people who signed can still be asked for their own copies.',
     'For as long as the provider holds the document, it can be ordered to produce it.']
 ];
 
@@ -49,6 +52,11 @@ module.exports = function introTemplate() {
         </div>
       </section>
 
+      <section class="chain">
+        <h2>Proof on the Saito blockchain</h2>
+        <p>When everyone has signed, a fingerprint of the document and its signatures is recorded on the public Saito blockchain. The blockchain ID is printed on every page of the signed PDF. Click it to see the record and when it was made. Your document, name and email never go on the blockchain.</p>
+      </section>
+
       <section class="compare" aria-labelledby="saitosign-compare">
         <h2 id="saitosign-compare">SaitoSign and a typical signing service, side by side</h2>
         <table>
@@ -62,11 +70,6 @@ module.exports = function introTemplate() {
           <tbody>${ROWS.map(rowHTML).join('')}</tbody>
         </table>
         <p class="sources">${SOURCES}</p>
-      </section>
-
-      <section class="next">
-        <h2>Coming next: proof on the Saito blockchain</h2>
-        <p>We plan to record a fingerprint of each finished document on a public blockchain that no single company controls. Anyone could then confirm that a document is unchanged without asking us. The document itself would never be published. This is not available yet.</p>
       </section>
 
       <div class="actions closing">

@@ -1,7 +1,8 @@
-const { PDFDocument, PDFName, PDFNumber, StandardFonts, rgb, pushGraphicsState, popGraphicsState, concatTransformationMatrix } = require('pdf-lib');
+const { PDFDocument, PDFName, PDFString, PDFNumber, StandardFonts, rgb, pushGraphicsState, popGraphicsState, concatTransformationMatrix } = require('pdf-lib');
 const fontkit = require('@pdf-lib/fontkit');
 const { FontStack, drawText, fallbackFonts } = require('./pdf-fonts');
 const { allActionsSigned, emailEvidence, signerCompletedAt, verifyServerAttestation } = require('./auth');
+const { verifyChainProof } = require('./chain-proof');
 const { initials, signatureText, signerColor } = require('./box-text');
 const { pdfEntries } = require('./document');
 const { isProtectedPdf, unlockPdf } = require('./protected-pdf');
@@ -136,14 +137,15 @@ class PDF {
       output.setModificationDate(completionDate);
     }
 
+    const chain = completionDate && verifyChainProof(this.app, session) ? session.chainProof : null;
     if (withDocument) {
-      this.drawFields(pageMap, session, signatureFont, regular, completionDate);
-      this.drawFingerprint(pageMap, session, regular, completionDate, timeZone);
+      this.drawFields(pageMap, session, signatureFont, regular, completionDate, chain);
+      this.drawFingerprint(pageMap, session, regular, completionDate, timeZone, chain);
     }
     if (!withCertificate) {
       return output.save({ useObjectStreams: false });
     }
-    this.drawCover(output, { documents, actions, users: session?.users || [], session, completionDate, finishedDates, timeSigned, timeZone, regular, bold, italic });
+    this.drawCover(output, { documents, actions, users: session?.users || [], session, chain, completionDate, finishedDates, timeSigned, timeZone, regular, bold, italic });
     this.drawAppendix(output, { documents, actions, users: session?.users || [], session, finishedDates, signatureFont, regular, bold, completionDate, timeZone });
     return output.save({ useObjectStreams: false });
   }
@@ -160,7 +162,7 @@ class PDF {
 
   drawCover(document, data) {
     let page = document.addPage([612, 792]);
-    const { documents, actions, users, session, completionDate, finishedDates, timeSigned, timeZone, regular, bold, italic } = data;
+    const { documents, actions, users, session, chain, completionDate, finishedDates, timeSigned, timeZone, regular, bold, italic } = data;
     const margin = 52;
     const ink = rgb(0.18, 0.2, 0.24);
     const heading = rgb(0.08, 0.14, 0.22);
@@ -179,12 +181,18 @@ class PDF {
     const facts = [
       [documents.length === 1 ? 'Document' : 'Documents', documents.map((doc) => doc.name).join(', ')],
       ['Completed', completionDate ? bothTimes(completionDate, timeZone) : UNAVAILABLE_TIME],
-      ['Fingerprint', String(session?.hash || '').trim() || 'Unavailable']
+      ['Fingerprint', String(session?.hash || '').trim() || 'Unavailable'],
+      ...(chain ? [['Blockchain ID', chain.id.match(/.{1,64}/g).join('\n')]] : [])
     ];
     facts.forEach(([label, value]) => {
       drawText(page, label, { x: margin, y, size: 9, font: bold, color: ink });
-      y -= drawWrappedText(page, value, margin + 78, y, 430, regular, 9, 12, 4, ink) + 5;
+      const used = drawWrappedText(page, value, margin + 78, y, 430, regular, 9, 12, 4, ink);
+      if (label === 'Blockchain ID') addLink(page, chain.url, margin, y - used + 10, 508, used);
+      y -= used + 5;
     });
+    if (chain) {
+      y = drawParagraph(page, 'The blockchain ID is the public entry for this document on the Saito blockchain. Click it to check the record.', margin + 78, y, 430, italic, 9, 12, rgb(0.4, 0.42, 0.46));
+    }
     y -= 14;
 
     const headers = ['Signer', 'Signed', 'Finished signing'];
@@ -248,32 +256,36 @@ class PDF {
 
   // One small line at the foot of each signed page. It names the version that
   // was signed, because the page may be edited later in another program.
-  drawFingerprint(pageMap, session, regular, completionDate, timeZone) {
+  drawFingerprint(pageMap, session, regular, completionDate, timeZone, chain = null) {
     const hash = String(session?.hash || '').trim();
     if (!hash) return;
     const day = completionDate
       ? completionDate.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: timeZone || 'UTC' })
       : '';
-    const text = `SaitoSign - fingerprint of the version signed${day ? ` ${day}` : ''}: ${hash}`;
+    // Lowest line first. The blockchain line is a link to its public record.
+    const lines = [
+      ...(chain ? [`Saito blockchain ID (click to check): ${chain.id}`] : []),
+      `SaitoSign - fingerprint of the version signed${day ? ` ${day}` : ''}: ${hash}`
+    ];
     pageMap.filter(Boolean).forEach(({ page }) => {
       const key = PDFName.of(LINE_COUNT);
       const count = page.node.get(key);
-      const earlier = count instanceof PDFNumber ? Math.min(5, Math.max(0, count.asNumber())) : 0;
-      page.node.set(key, PDFNumber.of(earlier + 1));
+      const earlier = count instanceof PDFNumber ? Math.min(10, Math.max(0, count.asNumber())) : 0;
+      page.node.set(key, PDFNumber.of(earlier + lines.length));
       onVisiblePage(page, (width) => {
-        const size = Math.min(6, (6 * (width - 40)) / regular.widthOfTextAtSize(text, 6));
-        drawText(page, text, {
-          x: (width - regular.widthOfTextAtSize(text, size)) / 2,
-          y: 8 + earlier * 7,
-          size,
-          font: regular,
-          color: rgb(0.35, 0.38, 0.42)
+        lines.forEach((text, index) => {
+          const size = Math.min(6, (6 * (width - 40)) / regular.widthOfTextAtSize(text, 6));
+          const span = regular.widthOfTextAtSize(text, size);
+          const x = (width - span) / 2;
+          const y = 8 + (earlier + index) * 7;
+          drawText(page, text, { x, y, size, font: regular, color: chain && index === 0 ? rgb(0.72, 0.22, 0) : rgb(0.35, 0.38, 0.42) });
+          if (chain && index === 0) addLink(page, chain.url, x, y - 2, span, size + 2);
         });
       });
     });
   }
 
-  drawFields(pageMap, session, signatureFont, regular, completionDate = null) {
+  drawFields(pageMap, session, signatureFont, regular, completionDate = null, chain = null) {
     const users = session?.users || [];
     for (const action of session?.actions || []) {
       const mapped = pageMap[Number(action.page)];
@@ -322,6 +334,8 @@ class PDF {
             borderColor: penColor(action.user),
             borderOpacity: 0.8
           });
+          // Clicking a signature opens the document's blockchain record.
+          if (chain) addLink(page, chain.url, x, baseline - below, signatureFont.widthOfTextAtSize(value, size) + 4, below + size * 0.82);
         }
       });
     }
@@ -416,7 +430,7 @@ function bytesFromBase64(value) {
 
 // Signature boxes are placed on the page as it is seen, so a page stored
 // sideways (common with scans) or cropped needs its own coordinates.
-function onVisiblePage(page, draw) {
+function visibleMatrix(page) {
   const { x, y, width, height } = page.getCropBox();
   const turn = ((page.getRotation().angle % 360) + 360) % 360;
   const matrix = {
@@ -424,6 +438,30 @@ function onVisiblePage(page, draw) {
     180: [-1, 0, 0, -1, x + width, y + height],
     270: [0, -1, 1, 0, x, y + height]
   }[turn] || [1, 0, 0, 1, x, y];
+  return { matrix, turn, width, height };
+}
+
+// A link over an area given in the page as it is seen. Links are not moved by
+// drawing operators, so sideways pages need the corners worked out.
+function addLink(page, url, left, bottom, width, height) {
+  if (!url) return;
+  const [a, b, c, d, e, f] = visibleMatrix(page).matrix;
+  const corners = [[left, bottom], [left + width, bottom + height]].map(([px, py]) => [a * px + c * py + e, b * px + d * py + f]);
+  const xs = corners.map((corner) => corner[0]);
+  const ys = corners.map((corner) => corner[1]);
+  const { context } = page.doc;
+  page.node.addAnnot(context.register(context.obj({
+    Type: 'Annot',
+    Subtype: 'Link',
+    Rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+    Border: [0, 0, 0],
+    F: 4,
+    A: { Type: 'Action', S: 'URI', URI: PDFString.of(url) }
+  })));
+}
+
+function onVisiblePage(page, draw) {
+  const { matrix, turn, width, height } = visibleMatrix(page);
   page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...matrix));
   if (turn === 90 || turn === 270) draw(height, width);
   else draw(width, height);

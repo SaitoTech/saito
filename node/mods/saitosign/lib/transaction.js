@@ -211,6 +211,9 @@ function readRecord(data) {
   if (data.serverFinalization && typeof data.serverFinalization === 'object') {
     record.serverFinalization = JSON.parse(JSON.stringify(data.serverFinalization));
   }
+  if (data.chainProof && typeof data.chainProof === 'object') {
+    record.chainProof = JSON.parse(JSON.stringify(data.chainProof));
+  }
   return record;
 }
 
@@ -268,6 +271,9 @@ function readLegacy(data) {
   }
   if (data.serverFinalization && typeof data.serverFinalization === 'object') {
     record.serverFinalization = JSON.parse(JSON.stringify(data.serverFinalization));
+  }
+  if (data.chainProof && typeof data.chainProof === 'object') {
+    record.chainProof = JSON.parse(JSON.stringify(data.chainProof));
   }
   return record;
 }

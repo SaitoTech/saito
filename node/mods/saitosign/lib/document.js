@@ -369,6 +369,9 @@ function copy(record) {
   if (record?.serverFinalization && typeof record.serverFinalization === 'object') {
     next.serverFinalization = JSON.parse(JSON.stringify(record.serverFinalization));
   }
+  if (record?.chainProof && typeof record.chainProof === 'object') {
+    next.chainProof = JSON.parse(JSON.stringify(record.chainProof));
+  }
   return next;
 }
 
@@ -406,6 +409,9 @@ async function hydrate(saved) {
   }
   if (saved.serverFinalization && typeof saved.serverFinalization === 'object') {
     record.serverFinalization = JSON.parse(JSON.stringify(saved.serverFinalization));
+  }
+  if (saved.chainProof && typeof saved.chainProof === 'object') {
+    record.chainProof = JSON.parse(JSON.stringify(saved.chainProof));
   }
   const entries = Array.isArray(saved.document?.pdf) ? saved.document.pdf : [];
   const present = entries.filter((entry) => String(entry?.pdf || '').trim());

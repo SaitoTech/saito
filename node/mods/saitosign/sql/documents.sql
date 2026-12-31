@@ -32,3 +32,16 @@ CREATE TABLE IF NOT EXISTS satosign_shares (
 
 CREATE INDEX IF NOT EXISTS satosign_shares_token_idx
   ON satosign_shares (token);
+
+-- Blockchain IDs of finished documents. Fingerprints only: no names, email
+-- addresses, file names or pages. Kept after the document itself is deleted.
+CREATE TABLE IF NOT EXISTS satosign_proofs (
+  proof_id TEXT PRIMARY KEY,
+  document_hash TEXT NOT NULL,
+  record_hash TEXT NOT NULL,
+  tx_data TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  block_id INTEGER,
+  block_hash TEXT,
+  block_time INTEGER
+);
