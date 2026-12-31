@@ -481,3 +481,40 @@
     transform: none;
   }
 }
+
+/* What happened to the document that was just signed or sent. */
+.splash .finished {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: var(--saito-space-lg);
+  padding: 1.6rem 2rem;
+  border: 1px solid #3dd68c;
+  border-radius: var(--saito-radius);
+  background: color-mix(in srgb, #3dd68c 10%, transparent);
+  color: var(--saito-foreground);
+  font-size: 1.6rem;
+  line-height: 1.5;
+}
+
+.splash .finished p {
+  margin: 0 0 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.splash .finished .title {
+  font-size: 1.9rem;
+  font-weight: bold;
+}
+
+.splash .finished .title i {
+  color: #3dd68c;
+}
+
+.splash .finished a {
+  color: var(--saito-primary);
+}
+
+.splash .finished .done {
+  margin: 0;
+  color: var(--saito-muted-foreground);
+}

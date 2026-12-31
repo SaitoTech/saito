@@ -57,6 +57,11 @@ class SaitoSignDatabase {
     if (!names.includes('client_key')) {
       await db.exec('ALTER TABLE satosign_shares ADD COLUMN client_key TEXT');
     }
+    if (!names.includes('settings')) {
+      await db.exec('ALTER TABLE satosign_shares ADD COLUMN settings TEXT');
+    }
+    // Overwrite deleted documents and photos, not just unlink them.
+    await db.exec('PRAGMA secure_delete = ON');
     await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS satosign_shares_client_key_idx ON satosign_shares (client_key)');
   }
 
@@ -325,10 +330,10 @@ class SaitoSignDatabase {
     await this.run(
       `INSERT INTO satosign_shares (
          document_id, token, purpose, originator_name, originator_email,
-         document_name, recipients, created_at, client_key
+         document_name, recipients, created_at, client_key, settings
        ) VALUES (
          $document_id, $token, $purpose, $originator_name, $originator_email,
-         $document_name, $recipients, $created_at, $client_key
+         $document_name, $recipients, $created_at, $client_key, $settings
        )`,
       {
         $document_id: share.document_id,
@@ -339,7 +344,8 @@ class SaitoSignDatabase {
         $document_name: share.document_name,
         $recipients: JSON.stringify(share.recipients),
         $created_at: share.created_at,
-        $client_key: share.client_key || null
+        $client_key: share.client_key || null,
+        $settings: JSON.stringify(share.settings || {})
       }
     );
   }
@@ -360,10 +366,50 @@ class SaitoSignDatabase {
     );
   }
 
+  async updateShareSettings(documentId, settings) {
+    await this.run(
+      'UPDATE satosign_shares SET settings = $settings WHERE document_id = $document_id',
+      { $document_id: requireId(documentId), $settings: JSON.stringify(settings || {}) }
+    );
+  }
+
+  // Only changes the expiry it was told about, so it cannot undo the one set
+  // by a last signature arriving at the same moment.
+  async setExpiry(documentId, from, to) {
+    const id = requireId(documentId);
+    await this.run(
+      'UPDATE satosign_documents SET expires_at = $to WHERE document_id = $document_id AND expires_at IS $from',
+      { $document_id: id, $from: from == null ? null : timestamp(from), $to: timestamp(to) }
+    );
+    const current = await this.getDocumentMetadata(id);
+    return Number(current?.expires_at) === timestamp(to);
+  }
+
+  async listWithoutExpiry() {
+    const rows = await this.query('SELECT document_id FROM satosign_documents WHERE expires_at IS NULL', {});
+    return rows.map((row) => String(row.document_id));
+  }
+
+  // Signing deadlines at most a long weekend and a business day away.
+  async listExpiringShares(now = Date.now()) {
+    return this.query(
+      `SELECT d.document_id, d.expires_at
+         FROM satosign_documents d JOIN satosign_shares s ON s.document_id = d.document_id
+        WHERE s.purpose = 'sign' AND d.expires_at > $now AND d.expires_at <= $until`,
+      { $now: timestamp(now), $until: timestamp(now) + 5 * 24 * 60 * 60 * 1000 }
+    );
+  }
+
+  async deleteShared(documentId) {
+    const id = requireId(documentId);
+    await this.run('DELETE FROM satosign_shares WHERE document_id = $document_id', { $document_id: id });
+    await this.run('DELETE FROM satosign_documents WHERE document_id = $document_id', { $document_id: id });
+  }
+
   async readShare(documentId) {
     const rows = await this.query(
       `SELECT document_id, token, purpose, originator_name, originator_email,
-              document_name, recipients, created_at, client_key
+              document_name, recipients, created_at, client_key, settings
          FROM satosign_shares
         WHERE document_id = $document_id
         LIMIT 1`,
@@ -379,6 +425,12 @@ class SaitoSignDatabase {
     } catch (err) {
       recipients = [];
     }
+    let settings = {};
+    try {
+      settings = JSON.parse(row.settings) || {};
+    } catch (err) {
+      settings = {};
+    }
     return {
       document_id: String(row.document_id),
       token: String(row.token),
@@ -388,7 +440,8 @@ class SaitoSignDatabase {
       document_name: String(row.document_name || 'document'),
       recipients: Array.isArray(recipients) ? recipients : [],
       created_at: Number(row.created_at),
-      client_key: row.client_key ? String(row.client_key) : ''
+      client_key: row.client_key ? String(row.client_key) : '',
+      settings
     };
   }
 

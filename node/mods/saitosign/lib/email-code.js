@@ -68,6 +68,15 @@ function prune(store, now) {
 
 function issueCode(store, { email, publickey, signature, now = Date.now(), randomInt } = {}) {
   prune(store, now);
+  // QA 23 Dec: "Send again" used to replace the code, so when the first email
+  // was slow, the code in it no longer worked. While a code is valid, the same
+  // one is sent again. Wrong guesses keep counting.
+  const current = store.get(codeKey(email, publickey));
+  if (current) {
+    current.signature = String(signature || '');
+    current.expires = now + CODE_TTL_MS;
+    return current.code;
+  }
   const code = randomCode(randomInt);
   store.set(codeKey(email, publickey), {
     code,

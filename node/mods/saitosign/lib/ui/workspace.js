@@ -98,6 +98,8 @@ function canSignAction(app, action, user, record) {
 
 const { signerColor, initials, pagePoints, minimumBox, signatureText, widthForName } = require('../box-text');
 
+const { askPdfPassword } = require('./pdf-password');
+
 const MIN_DRAG = 12;
 // QA 23 Dec: a new box is about 16 points high on a Letter page (it was 26),
 // and can be shrunk to 8 points, so it fits between two lines of a contract.
@@ -137,10 +139,6 @@ class Workspace {
     this.scroll_field = null;
     this.suspend_scroll = false;
     this.zoom = ZOOM_MIN;
-    this.reader_moved = false;
-    this.reader_x = 16;
-    this.reader_y = 16;
-    this.reader_drag = null;
     this.reader_expanded = false;
     this.field_type = '';
     this.sign_guide = null;
@@ -187,9 +185,6 @@ class Workspace {
     this.pending_scroll = false;
     this.scroll_field = null;
     this.zoom = ZOOM_MIN;
-    this.reader_moved = false;
-    this.reader_x = 16;
-    this.reader_y = 16;
     this.reader_expanded = false;
     this.field_type = '';
     this.sign_guide = null;
@@ -345,7 +340,6 @@ class Workspace {
         event.preventDefault();
         this.reader_expanded = !this.reader_expanded;
         root.querySelector('.reader').innerHTML = WorkspaceTemplate.reader(this.view());
-        this.seatReader(root);
         return;
       }
 
@@ -460,12 +454,6 @@ class Workspace {
       this.pending_scroll = true;
       this.update(root);
     });
-
-    const reader = root.querySelector('.reader');
-    reader.addEventListener('pointerdown', (event) => this.beginReaderDrag(event));
-    reader.addEventListener('pointermove', (event) => this.moveReader(event, root));
-    reader.addEventListener('pointerup', (event) => this.endReaderDrag(event));
-    reader.addEventListener('pointercancel', (event) => this.endReaderDrag(event));
 
     const sheet = root.querySelector('.sheet');
     sheet.addEventListener('pointerdown', (event) => this.beginSelection(event, root));
@@ -931,7 +919,7 @@ class Workspace {
 
     let added;
     try {
-      added = await openPdfs([file]);
+      added = await openPdfs([file], { askPassword: askPdfPassword });
     } catch (err) {
       this.notice = err?.code === 'pdf-password' ? err.message : 'That PDF could not be read.';
       if (root) {
@@ -2152,8 +2140,6 @@ class Workspace {
       zoom: this.zoom,
       zoom_min: this.zoom_floor || ZOOM_MIN,
       zoom_max: ZOOM_MAX,
-      reader_x: this.reader_x,
-      reader_y: this.reader_y,
       reader_expanded: this.reader_expanded === true,
       signers: doc.users.map((user, index) => {
         const mine = (doc.actions || []).filter((action) => {
@@ -2600,63 +2586,6 @@ class Workspace {
       const pageRatio = pageShape(source?.entry, source?.localPage) || width / height;
       page.style.height = `${Math.floor((widthFit / pageRatio) * this.zoom)}px`;
     });
-    this.seatReader(root);
-  }
-
-  seatReader(root) {
-    const stage = root.querySelector('.stage');
-    const sheet = root.querySelector('.sheet');
-    const reader = root.querySelector('.reader');
-    if (!stage || !sheet || !reader) {
-      return;
-    }
-
-    if (!this.reader_moved) {
-      reader.style.left = '';
-      reader.style.top = '';
-      reader.style.right = '';
-      return;
-    }
-
-    const maxX = Math.max(8, stage.clientWidth - reader.offsetWidth - 8);
-    const maxY = Math.max(8, stage.clientHeight - reader.offsetHeight - 8);
-    this.reader_x = Math.min(maxX, Math.max(8, this.reader_x));
-    this.reader_y = Math.min(maxY, Math.max(8, this.reader_y));
-    reader.style.right = 'auto';
-    reader.style.left = `${this.reader_x}px`;
-    reader.style.top = `${this.reader_y}px`;
-  }
-
-  beginReaderDrag(event) {
-    if (event.button !== 0 || event.target.closest('button, input, label')) {
-      return;
-    }
-    const reader = event.currentTarget;
-    this.reader_drag = {
-      pointer: event.pointerId,
-      dx: event.clientX - reader.offsetLeft,
-      dy: event.clientY - reader.offsetTop
-    };
-    reader.setPointerCapture(event.pointerId);
-    reader.classList.add('moving');
-  }
-
-  moveReader(event, root) {
-    if (!this.reader_drag || this.reader_drag.pointer !== event.pointerId) {
-      return;
-    }
-    this.reader_moved = true;
-    this.reader_x = event.clientX - this.reader_drag.dx;
-    this.reader_y = event.clientY - this.reader_drag.dy;
-    this.seatReader(root);
-  }
-
-  endReaderDrag(event) {
-    if (!this.reader_drag || this.reader_drag.pointer !== event.pointerId) {
-      return;
-    }
-    this.reader_drag = null;
-    event.currentTarget.classList.remove('moving');
   }
 
   listen() {

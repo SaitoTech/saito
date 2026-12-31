@@ -1013,6 +1013,10 @@ class PublishOverlay {
       }
 
       if (action.dataset.publishAction === 'return-home') {
+        // QA 23 Dec: the start page looked empty, as if nothing had happened.
+        if (this.mod.main?.splash) {
+          this.mod.main.splash.finished = finishedNote(this.state, this.mod.document?.document?.name);
+        }
         this.returnToHome();
         return;
       }
@@ -1487,7 +1491,9 @@ class PublishOverlay {
               this.showMailUnreachable();
               return;
             }
-            this.state = { ...this.state, verifyError: 'This server cannot send a verification email.' };
+            this.state = { ...this.state, verifyError: res.mail_failed
+              ? `The code could not be emailed to ${email}. Please try again in a minute. If it keeps failing, tell the person who sent you the document.`
+              : 'This server cannot send a verification email.' };
             this.paintSlide();
           });
         }
@@ -1636,8 +1642,11 @@ class PublishOverlay {
       { ...this.state, checking: false, pendingCode: '', verifyError: '', devCode: '' },
       'email'
     );
+    if (this.readyToSign()) {
+      this.continueAfterVerification();
+      return;
+    }
     this.paintSlide();
-    this.advanceWhenVerified();
   }
 
   redeemShortCode(email, publickey, code) {
@@ -1662,20 +1671,13 @@ class PublishOverlay {
     });
   }
 
-  // QA: when nothing else is required (the usual email-only case), go on to
-  // signing by itself after a short "verified" pause, saving a click.
-  advanceWhenVerified() {
-    if (this.state.step !== 'verify' || this.state.afterVerify !== 'sign') {
-      return;
-    }
-    if (!flow.requiredComplete(this.withKnownVerifications(this.state))) {
-      return;
-    }
-    setTimeout(() => {
-      if (this.state.step === 'verify' && this.state.afterVerify === 'sign') {
-        this.continueAfterVerification();
-      }
-    }, 1200);
+  // When nothing else is required (the usual email-only case), go straight on
+  // to signing. QA 23 Dec: an "all done" window used to flash by for a second,
+  // too fast to read.
+  readyToSign() {
+    return this.state.step === 'verify'
+      && this.state.afterVerify === 'sign'
+      && flow.requiredComplete(this.withKnownVerifications(this.state)) === true;
   }
 
   takePhoto() {
@@ -2046,3 +2048,23 @@ function wait(ms) {
 }
 
 module.exports = PublishOverlay;
+
+// What the start page says about the document that was just finished.
+function finishedNote(state, documentName) {
+  const name = String(documentName || '').trim() || 'Your document';
+  if (state?.step === 'signature-uploaded') {
+    return {
+      name,
+      stage: state.documentComplete === true ? 'complete' : 'signed',
+      email: String(state.you?.email || '').trim(),
+      emailed: !state.emailNotice,
+      link: String(state.shareLink || '').trim()
+    };
+  }
+  if (state?.step === 'share-sent' && state.shareView?.outcome === 'success') {
+    return { name, stage: 'sent', email: String(state.shareView.senderEmail || '').trim(), emailed: true, link: '' };
+  }
+  return null;
+}
+
+module.exports.finishedNote = finishedNote;

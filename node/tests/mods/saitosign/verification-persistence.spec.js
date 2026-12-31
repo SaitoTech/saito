@@ -279,7 +279,7 @@ test('repainting after photo verification leaves a valid email proof verified', 
 const pendingTitle = "Confirm it's you";
 const pendingSubtitle = 'Before you sign, we need to check your details. Anything you provide here is attached to the signed document and shared with the other signers.';
 const completeTitle = 'All done. Taking you to the document to sign.';
-const completeSubtitle = 'Any photos you provided will be attached to the signed document and shared with the other signers once everyone has signed.';
+const completeSubtitle = 'Any photos you provided are stored with the document. Everyone who can open the document can see them.';
 
 function verificationState(cryptoApp, entries, ids) {
   return applyKnownVerifications(cryptoApp, user(entries), {

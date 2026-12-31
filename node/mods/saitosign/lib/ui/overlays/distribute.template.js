@@ -1,5 +1,6 @@
 const { escapeHTML } = require('./publish.escape');
-const { SHARE_RETENTION_MS, retentionPhrase } = require('../../share-protocol');
+const { deadlineText, SIGNING_DAYS } = require('../../deadline');
+const { retentionPhrase } = require('../../share-protocol');
 
 
 function choice(action, title, note, prominent) {
@@ -52,7 +53,17 @@ function afterSending(view) {
     return `${sign(choices[0] || {}, 'Sign it now')}
             ${leave('secondary', "I'll sign later")}`;
   }
-  return leave('primary', 'Done');
+  const address = String(view.senderEmail || '').trim();
+  const next = view.outcome === 'success' && address
+    ? `<p class="share-instruction">You're done for now. When everyone has signed, we'll email <strong>${escapeHTML(address)}</strong> a link to the signed document and the certificate.</p>`
+    : '';
+  return `${next}${leave('primary', 'Done')}`;
+}
+
+function validity(view) {
+  if (view.purpose === 'access') return `valid for ${retentionPhrase()}`;
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return view.expiresAt ? `valid until the end of ${deadlineText(view.expiresAt, zone)}` : `valid for ${SIGNING_DAYS} business days`;
 }
 
 function shareFlowSlide(state) {
@@ -122,7 +133,7 @@ function shareFlowSlide(state) {
   if (step === 'share-recipients') {
     return {
       title: 'Ready to share document?',
-      subtitle: `The following email addresses will receive an invitation with a link to access this document and verify their email address. This link will be valid for ${retentionPhrase(SHARE_RETENTION_MS)}. After that, the server will delete the document and its associated information.`,
+      subtitle: `The following email addresses will receive an invitation with a link to access this document and verify their email address. They have ${SIGNING_DAYS} business days to sign. We'll email you before time runs out, so you can give them longer. Unsigned documents are then deleted.`,
       body: `
         <div class="share-step">
           ${recipientsHTML(view)}
@@ -186,8 +197,8 @@ function shareFlowSlide(state) {
             <p class="share-instruction">Is an address wrong? That person will not get the email. Start again with the right address.</p>` : ''}
             ${link}
             <p class="share-instruction">${sent
-              ? `You may also send others the above link (valid for ${retentionPhrase()}).`
-              : `Share this link instead (valid for ${retentionPhrase()})`}</p>
+              ? `You may also send others the above link (${validity(view)}).`
+              : `Share this link instead (${validity(view)})`}</p>
             ${afterSending(view)}
           </div>
         </div>
