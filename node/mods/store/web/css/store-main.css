@@ -85,6 +85,44 @@
   cursor: pointer;
 }
 
+.saito-container.store-container > .store > .store-invitation.is-preview {
+  flex-direction: column;
+  gap: 0.35rem;
+  height: auto;
+  min-height: 5.5rem;
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+
+.store-preview-notice {
+  margin: 0;
+  color: var(--saito-muted-foreground);
+}
+
+.store-preview-notice[hidden],
+.store-invitation [data-store-invitation][hidden] {
+  display: none;
+}
+
+.store-preview-notice a {
+  color: var(--saito-primary);
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+}
+
+.store-preview-notice a:hover,
+.store-preview-notice a:focus-visible {
+  color: var(--saito-primary);
+  opacity: 0.8;
+}
+
+.store-preview-notice a:focus-visible {
+  outline: none;
+  box-shadow: var(--saito-focus-ring);
+}
+
 .store.user-store {
   --store-card-width: calc(18rem * 1.15);
   --store-user-rhythm: var(--saito-space-lg);
@@ -402,6 +440,28 @@
   line-height: 1.45;
   color: var(--saito-muted-foreground);
   white-space: nowrap;
+}
+
+.store .storefront-visitor-empty .storefront-empty-link {
+  color: var(--saito-primary);
+  font: inherit;
+  line-height: inherit;
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+}
+
+.store .storefront-visitor-empty .storefront-empty-link:hover,
+.store .storefront-visitor-empty .storefront-empty-link:focus-visible {
+  color: var(--saito-primary);
+  opacity: 0.8;
+}
+
+.store .storefront-visitor-empty .storefront-empty-link:focus-visible {
+  outline: none;
+  box-shadow: var(--saito-focus-ring);
 }
 
 .nft-picker .empty p {

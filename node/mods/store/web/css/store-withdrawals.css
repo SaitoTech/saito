@@ -9,14 +9,6 @@
   min-width: 0;
 }
 
-.store-withdrawals-page .withdrawals-lead {
-  margin: 0.45rem 0 0;
-  max-width: 42rem;
-  font-size: 1.4rem;
-  line-height: 1.5;
-  color: var(--saito-muted-foreground);
-}
-
 .store-withdrawals-page .withdrawals-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

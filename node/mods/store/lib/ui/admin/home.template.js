@@ -189,6 +189,23 @@ function dashboard({
   const complete = loaded && doneCount === tasks.length;
   const lines = loaded ? revenueLines(app, home) : [];
   const url = escapeHtml(shareUrl);
+  let previewUrl = url;
+  if (shareUrl) {
+    try {
+      const parsed = new URL(
+        shareUrl,
+        typeof window !== 'undefined' && window.location?.origin
+          ? window.location.origin
+          : 'http://localhost'
+      );
+      parsed.searchParams.set('preview', 'true');
+      previewUrl = escapeHtml(parsed.toString());
+    } catch (err) {
+      previewUrl = escapeHtml(
+        shareUrl.includes('?') ? `${shareUrl}&preview=true` : `${shareUrl}?preview=true`
+      );
+    }
+  }
 
   const welcome = `
     <header class="merchant-welcome">
@@ -196,7 +213,7 @@ function dashboard({
         <h2 class="store-admin-page-title">Welcome to Your Store</h2>
         ${
           shareUrl
-            ? `<a class="merchant-welcome-link" data-action="preview-store" href="${url}">view your store</a>`
+            ? `<a class="merchant-welcome-link" data-action="preview-store" href="${previewUrl}">view your store</a>`
             : ''
         }
       </div>
@@ -205,7 +222,7 @@ function dashboard({
 
   const taskItems = tasks
     .map((task) => {
-      const href = task.action === 'preview-store' && shareUrl ? url : '#';
+      const href = task.action === 'preview-store' && shareUrl ? previewUrl : '#';
       const action = task.done
         ? '<span class="merchant-task-done">done</span>'
         : `<a class="merchant-task-action" data-action="${task.action}" href="${href}">${escapeHtml(task.label)}</a>`;

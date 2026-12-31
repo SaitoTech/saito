@@ -203,6 +203,14 @@ class StoreHeader extends SaitoHeader {
         this.mod.main?.openSell?.();
       });
     }
+    const previewReturn = document.querySelector('[data-preview-return]');
+    if (previewReturn && previewReturn.dataset.bound !== '1') {
+      previewReturn.dataset.bound = '1';
+      previewReturn.addEventListener('click', (event) => {
+        event.preventDefault();
+        this.openPreviewAdmin();
+      });
+    }
     this.syncOwnStoreBanner();
   }
 
@@ -219,8 +227,29 @@ class StoreHeader extends SaitoHeader {
     const onAdmin = !!document.querySelector('.saito-container .store.admin-store');
     const hasStore = Boolean(String(this.mod?.returnProfileStoreUrl?.() || '').trim());
     const showManage = !onAdmin && !onModerate && hasStore;
+    const preview =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('preview') === 'true';
+    const storeKey = String(this.storeKey || this.mod?.returnStorefrontKeyFromPath?.() || '').trim();
+    const showPreview = preview && !onAdmin && !onModerate && Boolean(storeKey);
     if (footer) {
-      footer.hidden = onAdmin || onModerate || hasStore;
+      footer.hidden = onAdmin || onModerate || (hasStore && !showPreview);
+      footer.classList.toggle('is-preview', showPreview);
+      const invitation = footer.querySelector('[data-store-invitation]');
+      if (invitation) {
+        invitation.hidden = hasStore;
+      }
+      const notice = footer.querySelector('[data-store-preview]');
+      if (notice) {
+        notice.hidden = !showPreview;
+      }
+      const previewReturn = footer.querySelector('[data-preview-return]');
+      if (previewReturn) {
+        previewReturn.setAttribute(
+          'href',
+          storeKey ? this.mod.returnAdminPath?.(storeKey) || '#' : '#'
+        );
+      }
     }
     this.syncManageLink(showManage);
     this.syncUtilityMenu();
@@ -465,6 +494,14 @@ class StoreHeader extends SaitoHeader {
       return;
     }
     this.mod.main?.openStorefront?.(key, { admin: true });
+  }
+
+  openPreviewAdmin() {
+    const storeKey = String(this.storeKey || this.mod?.returnStorefrontKeyFromPath?.() || '').trim();
+    if (!storeKey) {
+      return;
+    }
+    this.mod.main?.openStorefront?.(storeKey, { admin: true });
   }
 
   bindUtilityItem(id = '') {

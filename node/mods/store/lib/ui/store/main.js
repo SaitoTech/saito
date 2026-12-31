@@ -230,7 +230,7 @@ class Main {
     }
 
     if (view === 'view-store') {
-      this.openStorefront(this.mod.publicKey, { admin: false });
+      this.openStorefront(this.mod.publicKey, { admin: false, preview: true });
       return;
     }
 
@@ -311,7 +311,9 @@ class Main {
       dashboardView = 'store-admin',
       admin = false,
       category = '',
-      featured
+      featured,
+      skipStoreCreation = false,
+      preview = false
     } = {}
   ) {
     const key = String(publicKey || this.mod.publicKey || '').trim();
@@ -355,7 +357,8 @@ class Main {
       if (updateUrl || offerCreation) {
         this.setAdminUrl(key);
       }
-      if (offerCreation) {
+      this.mod.header?.syncOwnStoreBanner?.();
+      if (offerCreation && !skipStoreCreation) {
         this.maybeOfferStoreCreation(key);
       }
       return;
@@ -370,8 +373,9 @@ class Main {
     });
 
     if (updateUrl) {
-      this.setStorefrontUrl(key, showFeatured ? '' : category);
+      this.setStorefrontUrl(key, showFeatured ? '' : category, { preview });
     }
+    this.mod.header?.syncOwnStoreBanner?.();
   }
 
   /**
@@ -459,6 +463,34 @@ class Main {
     present();
   }
 
+  /**
+   * Empty-storefront owner link: initialize through the existing Profile
+   * store URL publication when needed, then open Manage Store. Do not show
+   * the first-run preparation overlay.
+   */
+  async openOwnStoreFromEmptyState() {
+    const key = String(this.mod.publicKey || '').trim();
+    if (!key) {
+      return;
+    }
+    await this.initializeOwnStoreIfNeeded();
+    await this.openStorefront(key, { admin: true, skipStoreCreation: true });
+  }
+
+  async initializeOwnStoreIfNeeded() {
+    const exists = await this.ownStoreRecordExists();
+    if (exists !== false) {
+      return;
+    }
+    try {
+      if (typeof this.prepare_store?.publishStorefrontLink === 'function') {
+        await this.prepare_store.publishStorefrontLink();
+      }
+    } catch (err) {
+      console.warn('Store: store initialization failed', err?.message || err);
+    }
+  }
+
   maybeOfferStoreCreation(key = '') {
     const own = String(key || '').trim();
     if (!own || own !== String(this.mod.publicKey || '').trim()) {
@@ -541,14 +573,23 @@ class Main {
     }
   }
 
-  setStorefrontUrl(publicKey = '', category = '') {
+  setStorefrontUrl(publicKey = '', category = '', { preview = false } = {}) {
     if (!this.app.BROWSER || typeof history === 'undefined' || !publicKey) {
       return;
     }
     const base = this.mod.returnStorefrontPath?.(publicKey);
     const path = base && category ? `${base}/${encodeURIComponent(category)}` : base;
-    if (path && window.location.pathname !== path) {
-      history.pushState({ store: 'storefront', publicKey, category }, '', path);
+    if (!path) {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    if (preview || params.get('preview') === 'true') {
+      params.set('preview', 'true');
+    }
+    const query = params.toString();
+    const next = query ? `${path}?${query}` : path;
+    if (`${window.location.pathname}${window.location.search}` !== next) {
+      history.pushState({ store: 'storefront', publicKey, category }, '', next);
     }
   }
 

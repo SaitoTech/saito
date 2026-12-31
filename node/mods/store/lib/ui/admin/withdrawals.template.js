@@ -290,10 +290,7 @@ module.exports = ({ rows = [], activity = [], filter = 'all' } = {}) => {
   return `
     <div class="storefront-admin store-withdrawals-page">
       <div class="store-admin-page-header">
-        <div>
-          <h2 class="store-admin-page-title">Withdrawals</h2>
-          <p class="withdrawals-lead">Manage cryptocurrency proceeds, withdraw available funds, and review payment history.</p>
-        </div>
+        <h2 class="store-admin-page-title">Withdrawals</h2>
       </div>
       ${
         hasActivity
@@ -309,7 +306,7 @@ module.exports = ({ rows = [], activity = [], filter = 'all' } = {}) => {
       </section>`
           : `<div class="storefront-empty">
         <div class="empty store-empty-state">
-          <p>You have no cryptocurrency payments or withdrawal balances yet.</p>
+          <p>You have no funds available for withdrawal yet.</p>
         </div>
       </div>`
       }

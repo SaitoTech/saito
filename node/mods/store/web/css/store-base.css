@@ -6,6 +6,42 @@ body.store-body #saito-header.store {
   padding-inline: var(--saito-space-lg);
 }
 
+/* Merchant colours are written onto html. Overlay surfaces follow card
+   at rest. Secondary text, borders, and supporting surfaces keep the
+   light-theme defaults until a merchant text, background, or surface
+   colour is applied, then they are derived from those values. */
+html:has(body.store-body) {
+  --saito-popover: var(--saito-card);
+  --saito-popover-foreground: var(--saito-foreground);
+  --saito-accent: var(--saito-muted);
+}
+
+html:has(body.store-body):is(
+  [style*='--saito-foreground'],
+  [style*='--saito-background']
+) {
+  --saito-muted-foreground: color-mix(
+    in srgb,
+    var(--saito-foreground) 78%,
+    var(--saito-background)
+  );
+}
+
+html:has(body.store-body):is(
+  [style*='--saito-foreground'],
+  [style*='--saito-background'],
+  [style*='--saito-card']
+) {
+  --saito-border: color-mix(in srgb, var(--saito-foreground) 42%, var(--saito-card));
+  --saito-muted: color-mix(in srgb, var(--saito-foreground) 8%, var(--saito-background));
+  --saito-secondary: color-mix(in srgb, var(--saito-foreground) 4%, var(--saito-background));
+  --saito-button-disabled-background: color-mix(
+    in srgb,
+    var(--saito-foreground) 16%,
+    var(--saito-background)
+  );
+}
+
 .saito-container.store-container {
   display: flex;
   flex-direction: column;

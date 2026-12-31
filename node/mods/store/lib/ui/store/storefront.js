@@ -19,12 +19,17 @@ class Storefront {
     this.featured = true;
     this.categories = [];
     this.teasers = new Teasers(app, mod, '');
+    this.ownerCheckToken = 0;
+    this.openingManage = false;
 
     this.app.connection.on('store-listing-lifecycle', (entry) => {
       if (!this.publicKey || entry?.phase !== 'complete') {
         return;
       }
       void this.reloadInventory();
+    });
+    this.app.connection.on('wallet-updated', () => {
+      this.refreshEmptyOwnerState();
     });
   }
 
@@ -197,13 +202,107 @@ class Storefront {
     teasersEl.innerHTML = '';
     const host = document.createElement('div');
     host.className = 'storefront-empty storefront-visitor-empty';
-    host.innerHTML = `
+    host.innerHTML = this.visitorEmptyMarkup(false);
+    teasersEl.appendChild(host);
+    void this.refreshOwnerEmptyState(host);
+  }
+
+  visitorEmptyMarkup(isOwner = false) {
+    const adminPath = this.mod.returnAdminPath?.(this.publicKey) || '#';
+    const support = isOwner
+      ? `<p>Care to <a class="storefront-empty-link" data-action="manage-store" href="${adminPath}">list something for sale</a> while you wait?</p>`
+      : `<p>Please check back soon.</p>`;
+    return `
       <div class="empty store-empty-state">
-        <h2>Your store is waiting for its first listing</h2>
-        <p>Create a listing to make your first item available in the Saito Store.</p>
+        <h2>This store is under construction…</h2>
+        ${support}
       </div>
     `;
-    teasersEl.appendChild(host);
+  }
+
+  refreshEmptyOwnerState() {
+    if (!this.publicKey || this.loading || !this.inventoryLoaded || this.loadFailed) {
+      return;
+    }
+    if (this.returnVisibleSummaries().length) {
+      return;
+    }
+    const teasersEl = document.querySelector(`${this.container} .teasers`);
+    if (!teasersEl?.querySelector('.storefront-visitor-empty')) {
+      return;
+    }
+    this.renderVisitorEmpty(teasersEl);
+  }
+
+  async refreshOwnerEmptyState(host) {
+    const token = ++this.ownerCheckToken;
+    const storeKey = String(this.publicKey || '').trim();
+    const owner = await this.confirmStorefrontOwner();
+    if (token !== this.ownerCheckToken || storeKey !== String(this.publicKey || '').trim()) {
+      return;
+    }
+    if (!owner || !host?.isConnected) {
+      return;
+    }
+    host.innerHTML = this.visitorEmptyMarkup(true);
+    this.attachOwnerEmptyLink(host);
+  }
+
+  /**
+   * Ownership is the connected wallet key plus a signed merchant dashboard
+   * load. The server accepts that request only when the signer is the store key.
+   */
+  async confirmStorefrontOwner() {
+    const storeKey = String(this.publicKey || '').trim();
+    const walletKey = String(this.app.wallet?.publicKey || '').trim();
+    const moduleKey = String(this.mod.publicKey || '').trim();
+    if (!storeKey || !walletKey || walletKey !== moduleKey || walletKey !== storeKey) {
+      return false;
+    }
+    try {
+      const response = await this.mod.requestMerchant({
+        public_key: storeKey,
+        include: ['dashboard'],
+        signed: true
+      });
+      if (!response || response.err) {
+        return false;
+      }
+      const confirmedWallet = String(this.app.wallet?.publicKey || '').trim();
+      const confirmedModule = String(this.mod.publicKey || '').trim();
+      return confirmedWallet === storeKey && confirmedModule === storeKey;
+    } catch (err) {
+      console.warn('Store: storefront owner check failed', err?.message || err);
+      return false;
+    }
+  }
+
+  attachOwnerEmptyLink(host) {
+    const link = host.querySelector('[data-action="manage-store"]');
+    if (!link) {
+      return;
+    }
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      void this.openOwnerManageStore();
+    });
+  }
+
+  async openOwnerManageStore() {
+    if (this.openingManage) {
+      return;
+    }
+    this.openingManage = true;
+    try {
+      const owner = await this.confirmStorefrontOwner();
+      if (!owner) {
+        this.refreshEmptyOwnerState();
+        return;
+      }
+      await this.mod.main?.openOwnStoreFromEmptyState?.();
+    } finally {
+      this.openingManage = false;
+    }
   }
 
   returnVisibleSummaries() {
