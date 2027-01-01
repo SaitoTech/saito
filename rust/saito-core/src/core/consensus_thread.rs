@@ -2,7 +2,6 @@ use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 use std::time::Duration;
 
-use ahash::HashMap;
 use async_trait::async_trait;
 use log::{debug, error, info, trace, warn};
 use tokio::sync::mpsc::Sender;
@@ -14,9 +13,7 @@ use crate::core::consensus::golden_ticket::GoldenTicket;
 use crate::core::consensus::mempool::Mempool;
 use crate::core::consensus::transaction::{Transaction, TransactionType};
 use crate::core::consensus::wallet::Wallet;
-use crate::core::defs::{
-    format_timestamp, BlockId, PrintForLog, SaitoHash, Timestamp, CHANNEL_SAFE_BUFFER,
-};
+use crate::core::defs::{format_timestamp, PrintForLog, SaitoHash, Timestamp, CHANNEL_SAFE_BUFFER};
 use crate::core::mining_thread::MiningEvent;
 use crate::core::network::events::NetworkEvent;
 use crate::core::network::network::Network;
@@ -520,7 +517,7 @@ impl ProcessEvent<ConsensusEvent> for ConsensusThread {
                 list.len(),
                 format_timestamp(start_time)
             );
-            let mut files_to_delete: HashMap<String, BlockId> = Default::default();
+            self.storage.reset_block_file_index(self.delete_old_blocks);
 
             while !list.is_empty() {
                 let file_names: Vec<String> =
@@ -536,14 +533,6 @@ impl ProcessEvent<ConsensusEvent> for ConsensusThread {
                         file_names.len()
                     );
                     panic!("blockchain disk load failed: incomplete batch");
-                }
-
-                {
-                    let mempool = self.mempool_lock.read().await;
-                    for block in mempool.blocks_queue.iter() {
-                        let filename = block.get_file_name();
-                        files_to_delete.insert(filename, block.id);
-                    }
                 }
 
                 blockchain
@@ -571,25 +560,9 @@ impl ProcessEvent<ConsensusEvent> for ConsensusThread {
                 let mut mempool = self.mempool_lock.write().await;
                 mempool.blocks_queue.clear();
             }
-            if self.delete_old_blocks {
-                info!(
-                    "Saito.on_init: deleting old blocks from disk. latest_block_id : {}",
-                    blockchain.get_latest_block_id()
-                );
-                let purge_id = blockchain
-                    .get_latest_block_id()
-                    .saturating_sub(blockchain.genesis_period * 2);
-                for (file_name, block_id) in files_to_delete {
-                    if block_id < purge_id {
-                        self.storage
-                            .delete_block_from_disk(
-                                (self.storage.io_interface.get_block_dir() + file_name.as_str())
-                                    .as_str(),
-                            )
-                            .await;
-                    }
-                }
-            }
+            self.storage
+                .prune_block_files(blockchain.get_latest_block_id(), blockchain.genesis_period)
+                .await;
 
             //
             // mark load as complete
@@ -1339,6 +1312,62 @@ mod tests {
             let block = blockchain.get_block(&alternate_block_4.hash).unwrap();
             assert!(block.in_longest_chain == false);
         }
+    }
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn block_file_retention_after_restart_with_saved_genesis() {
+        NodeTester::delete_data().await.unwrap();
+        let mut node = NodeTester::new(10, None, None);
+        let public_key = node.get_public_key().await;
+        let private_key = node.get_private_key().await;
+        node.set_issuance(vec![(public_key.to_base58(), 100_000 * NOLAN_PER_SAITO)])
+            .await
+            .unwrap();
+        node.set_staking_enabled(false).await;
+        node.consensus_thread.delete_old_blocks = false;
+        node.init().await.unwrap();
+        node.wait_till_block_id(1).await.unwrap();
+        let mut paths = vec![];
+        for height in 2..=22 {
+            let tx = node.create_transaction(10, 10, public_key).await.unwrap();
+            node.add_transaction(tx).await;
+            node.wait_till_block_id(height).await.unwrap();
+            if height <= 4 {
+                let block = node.get_latest_block().await;
+                paths.push(
+                    node.consensus_thread
+                        .storage
+                        .generate_block_filepath(&block),
+                );
+            }
+        }
+        // With deletion disabled the first two heights are still on disk.
+        assert_eq!(fs::read_dir("./data/blocks").unwrap().count(), 22);
+        let timer = node.consensus_thread.timer.clone();
+        drop(node);
+
+        let mut node = NodeTester::new(10, Some(private_key), Some(timer));
+        node.set_staking_enabled(false).await;
+        {
+            let mut config = node.consensus_thread.config_lock.write().await;
+            let saved = config.get_blockchain_configs_mut();
+            saved.last_block_id = 22;
+            saved.genesis_block_id = 12;
+        }
+        node.init().await.unwrap();
+        assert_eq!(node.get_latest_block_id().await, 22);
+        assert!(!Path::new(&paths[0]).exists()); // exactly at the startup cutoff
+        assert!(Path::new(&paths[1]).exists());
+        assert_eq!(fs::read_dir("./data/blocks").unwrap().count(), 20);
+
+        // Height 3 was skipped during replay and has no blockring entry.
+        let tx = node.create_transaction(10, 10, public_key).await.unwrap();
+        node.add_transaction(tx).await;
+        node.wait_till_block_id(23).await.unwrap();
+        assert!(!Path::new(&paths[1]).exists());
+        assert!(Path::new(&paths[2]).exists());
+        assert_eq!(fs::read_dir("./data/blocks").unwrap().count(), 20);
     }
 
     #[tokio::test]
